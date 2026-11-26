@@ -85,7 +85,7 @@ mygo init --template native /tmp/dayline-scaffold
 
 ### 产物去留
 
-分支 `spike/toolchain`，代码放 `spike/` 顶点目录。S0 结束后删除代码，只保留结论；`git log` 里留一次提交作为证据。
+原计划把验证代码放在 `spike/` 顶点目录并走 `spike/toolchain` 分支；实际没开分支：代码在 `586304f` 提交一次作为证据，随后在 `85468fc` 删除，结论留在本文与 ADR-0008。比留一个不再维护的目录干净。
 
 ## 2. M0 · 骨架
 
@@ -117,29 +117,40 @@ mygo init --template native /tmp/dayline-scaffold
 
 每项都要能独立验收，做完一项提交一次。
 
-| # | 内容 | 验收 |
-|---|---|---|
-| 1 | `internal/model`：Entry / Tag / Attachment / Draft、Day 推导、标签归一化（NFKC → 小写 → 去空白 → `/` 归并）、UUIDv7 | 单测覆盖不变量、跨午夜、跨时区、`Work` 与 `work` 同键 |
-| 2 | `internal/store`：打开并断言 PRAGMA、迁移框架、迁移 1（完整 schema）、CRUD、按天查询 | 集成测试用临时库；删库重建、迁移失败不启动、事务回滚 |
-| 3 | `internal/library`：库目录解析、附件暂存（写 + fsync + 相对路径）、`.cache/thumbs/` 目录 | 暂存在事务之前完成；移动库目录后路径仍有效 |
-| 4 | `internal/app`：Capture / Edit / Copy / Delete / Restore / Draft / Export 用例；异步边界 | 失败时事务回滚、草稿保留、错误可读 |
-| 5 | `internal/view`：v2 主题 token + 最小时间线（日期头 + 一条记录 + 脊线 + 印章） | `ui.NewTester` 在无窗口环境通过 |
-| 6 | `cmd/dayline`：单实例、启动顺序（开库 → 迁移 → 草稿 → 窗口）、库位置、启动错误对话框 | 关掉重开，库在预期位置；迁移失败不进界面 |
-| 7 | 导出：整库 Markdown + 附件副本 | 连续导出两次逐字节一致（除 `exported_at`） |
+| # | 内容 | 验收 | 状态 |
+|---|---|---|---|
+| 1 | `internal/model`：Entry / Tag / Attachment / Draft、Day 推导、标签归一化（NFKC → 小写 → 去空白 → `/` 归并）、UUIDv7（`internal/id`） | 单测覆盖不变量、跨午夜、跨时区、`Work` 与 `work` 同键 | ✅ 2026-11-26 |
+| 2 | `internal/store`：打开并断言 PRAGMA、迁移框架、迁移 1（完整 schema）、CRUD、按天查询 | 集成测试用临时库；删库重建、迁移失败不启动、事务回滚 | ✅ 2026-11-26 |
+| 3 | `internal/library`：库目录解析、附件暂存（写 + fsync + 相对路径）、`.cache/thumbs/` 缩略图 | 暂存在事务之前完成；移动库目录后路径仍有效 | ✅ 2026-11-26 |
+| 4 | `internal/app`：Capture / Edit / Copy / Delete / Restore / Draft / Export 用例；异步边界 | 失败时事务回滚、草稿保留、错误可读 | ✅ 2026-11-26 |
+| 5 | `internal/view`：v2 主题 token + 最小时间线（日期头 + 一条记录 + 脊线 + 印章） | `ui.NewTester` 在无窗口环境通过 | ✅ 2026-11-26 |
+| 6 | `cmd/dayline`：单实例、启动顺序（配置 → 开库 → 迁移 → 草稿 → 时间线 → 窗口）、库位置、启动错误对话框 | 关掉重开，库在预期位置；迁移失败不进界面 | ✅ 2026-11-26 |
+| 7 | 导出：整库 Markdown + 附件副本（无界面入口，留到 M1） | 连续导出两次逐字节一致（除 `exported_at`） | ✅ 2026-11-26 |
+
+计划外的两个包：`internal/id`（UUIDv7 叶子包）与 `internal/config`（设置文件读写），都只依赖外部库或标准库。M0 结束时 `go test ./...` 共 8 个包、视图测试 5 个；`go test -race ./internal/...` 通过。
 
 ### 退出条件
 
-- 删除数据库文件后重启，能自动重建 schema。
-- 视图测试在无窗口环境下通过。
-- 关掉 app 再打开，数据库文件仍在预期位置。
+- 删除数据库文件后重启，能自动重建 schema。✅ 真机验证
+- 视图测试在无窗口环境下通过。✅
+- 关掉 app 再打开，数据库文件仍在预期位置。✅
 
-## 3. M1 · 能用
+**M0 真机记录（2026-11-26）**：首次启动在 `~/Documents/Dayline` 建库（WAL，`user_version = 1`）；删掉 db 与 `-wal/-shm` 后重启自动重建；第二次启动立即退出（`exit=0`）并由第一个实例接管；设置写在 `~/Library/Application Support/Dayline Dev/config.json`。界面目前只有只读时间线，草稿只加载不写入。
+
+## 3. M1 · 能用（下一步，尚未开始）
 
 ### 3.1 范围
 
 **做**：虚拟化时间线（按天分组、吸顶日期头、倒序）、速记写作行（多行 Markdown 源、标签补全、拖入附件、⌘↩）、Markdown 渲染（含任务勾选）、图片内联与预览、文件卡片与系统打开、编辑（Markdown 源）、复制、软删除、回收站、删除撤销条与 ⌘Z、悬停 `···` 操作、搜索（关键词 + 标签组合）、草稿恢复、整库导出、设置（库位置、时间格式、语言、上次导出）、错误与降级状态。
 
 **不做**（已在路线图中排到 M2/M3）：月历跳转与 ⌘K、搜索命中高亮、结构化编辑（任务逐行 / 图片说明 / 引文出处）、标签管理界面、动效与悬停精修、边缘书签与面板、音频。
+
+**M0 遗留，M1 一并收**：
+
+- 视图文案暂时集中在 `internal/view/text.go` 的 zh/en 两张表里，要迁到 MyGo 的 locales 目录；语言也应跟随系统而不是写死中文。
+- 窗口现在用系统标题栏；`hiddenInset` 与 44px 顶栏要和速记写作行一起做。
+- 时间线只加载首屏 100 条，分页与真实滚动加载尚未接。
+- 第二实例目前只聚焦主窗口，M3 改成唤起边缘面板。
 
 ### 3.2 视觉
 

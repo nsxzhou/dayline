@@ -31,20 +31,23 @@ Dayline 是**单进程、单主窗口**的桌面应用；设置是独立的工�
 
 ```
 internal/model     领域类型与不变量，不 import 任何 IO
+internal/id        叶子包：UUIDv7（只依赖 google/uuid）
        ↑
 internal/store     SQLite 打开、迁移、CRUD 与查询
-internal/library   库目录、附件落盘、导出
+internal/library   库目录、附件落盘、缩略图缓存
        ↑
-internal/app       用例编排：Capture、Delete、Restore、Export
+internal/app       用例编排：Capture、Edit、Copy、Delete、Restore、Export
        ↑
 internal/view      视图函数（依赖 app 暴露的接口，不直接碰 store）
        ↑
 cmd/dayline        进程入口：单实例、窗口创建、依赖装配
+                  另用 internal/config 读写设置文件
 ```
 
 约束：
 
-- `model` 不 import 除标准库以外的任何包。
+- `model` 不 import 除标准库与 `golang.org/x/text/unicode/norm` 以外的任何包。
+- `id` 与 `config` 是叶子包：前者只依赖 `google/uuid`，后者只依赖标准库，都不 import 本项目其他包。
 - `store` 只对外暴露值类型与接口，不泄漏 `sqlite.Rows`。
 - `view` 不 import `store`，只通过 `app` 的接口取数据。这样视图测试可以喂假数据。
 - 包名用 `view` 而不是 `ui`，避免与 `github.com/egoist/mygo/ui` 撞名；在 `view` 里 import 框架时使用别名 `myui`。
@@ -57,7 +60,7 @@ cmd/dayline        进程入口：单实例、窗口创建、依赖装配
 ```
 view 收集草稿（正文/标签/待落盘附件）
   → app.Capture(cmd)
-      → library.StageAttachments()   把文件复制进库、fsync、返回相对路径
+      → library.StageFile()          把文件复制进库、fsync、返回相对路径
       → store.CreateEntry(batch)     一个语句批内写 entries + tags + entry_tags + attachments
   → view 清空草稿、刷新时间线
 ```
