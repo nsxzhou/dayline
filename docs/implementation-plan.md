@@ -81,6 +81,8 @@ mygo init --template native /tmp/dayline-scaffold
 
 保留插件的决定记录在 [ADR-0008](./adr/0008-statement-batch-transactions.md)。
 
+自绘证据（`ui.NewTester` 无窗口渲染，非设计稿）：[浅色](./assets/s0-render-light.png) · [深色](./assets/s0-render-dark.png)。
+
 ### 产物去留
 
 分支 `spike/toolchain`，代码放 `spike/` 顶点目录。S0 结束后删除代码，只保留结论；`git log` 里留一次提交作为证据。
@@ -188,9 +190,9 @@ M1 **落地 v2 的几何与主题 token**，因为脊线决定内容列的 x 坐
 | 10 | 允许小而稳的依赖（UUIDv7 用 `google/uuid`）；其余能用标准库就不引 |
 | 11 | 标识符与提交信息英文，注释中文只写"为什么"，文档中文 |
 
-## 6. 第一次动手
+## 6. 第一次动手（已于 2026-11-26 执行）
 
-按顺序执行，每步都应当能单独撤回：
+按顺序执行，每步都应当能单独撤回。以下是当时执行的命令，留作下次搭环境的参照：
 
 ```sh
 brew upgrade go                                  # 1.27.4
