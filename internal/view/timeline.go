@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/zhouzirui/dayline/internal/app"
 	"github.com/zhouzirui/dayline/internal/model"
@@ -30,12 +31,22 @@ const (
 // draftDelay 是草稿静默写入前的停顿。设计说明 §4.3。
 const draftDelay = 500 * time.Millisecond
 
+// 正文的行高与折叠阈值。设计说明 §5.2：超过 12 个渲染行折到 6 行。
+const (
+	bodyFontSize   = 16
+	bodyLineHeight = 1.7
+	bodyLineH      = bodyFontSize * bodyLineHeight
+	overflowLines  = 12
+	collapsedLines = 6
+)
+
 // Actions 是视图发起用例的入口，由 cmd/dayline 接到 app。
 //
 // 回调由 app 保证回到 UI 线程；视图只在回调里改状态。
 type Actions interface {
 	Capture(body string, done func(app.EntryView, error))
 	SaveDraft(body string, done func(error))
+	ToggleTask(id string, line int, checked bool, done func(app.EntryView, error))
 }
 
 // State 是主窗口的全部界面状态。
@@ -51,6 +62,16 @@ type State struct {
 
 	list     ui.ListState
 	composer composerState
+	uiTheme  *ui.Theme
+	// md 记住每条正文的测量结果与折叠状态；只在本次会话内有效。
+	md map[string]*mdState
+}
+
+type mdState struct {
+	updated  time.Time
+	height   float32
+	overflow bool
+	expanded bool
 }
 
 // composerState 是速记行的界面状态。除展开/提交外，其余是内部调度。
@@ -126,7 +147,8 @@ func (s *State) View(c *ui.Context) {
 
 	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
 	pal := PaletteFor(dark)
-	c.SetTheme(pal.Theme())
+	s.uiTheme = pal.Theme()
+	c.SetTheme(s.uiTheme)
 	t := textFor(s.Lang)
 
 	now := s.nowAt(c)
@@ -363,7 +385,7 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 			}
 			// 正文首行的视觉中心：一条 10px 刻度。
 			if ev.Entry.Body != "" {
-				y := box.Y + g.rowPadY + 16*1.7/2
+				y := box.Y + g.rowPadY + bodyLineH/2
 				p.Fill(ui.Rect{X: x - 5, Y: y - 0.5, W: 10, H: 1}, pal.BorderStrong, 0)
 			}
 		}).
@@ -375,13 +397,158 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
 			ui.Column(c).Width(g.bodyW).Gap(8).Children(func() {
 				if ev.Entry.Body != "" {
-					ui.Text(c, ev.Entry.Body).FontSize(16).LineHeight(1.7).TextColor(pal.Ink)
+					s.markdownBody(c, ev, t, pal, g)
 				}
 				if meta := metaLine(ev, t); meta != "" {
 					ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 				}
 			})
 		})
+}
+
+// markdownBody 画一条记录的正文，并在超过 12 行时折到 6 行。
+//
+// 折叠按上一帧量到的完整高度判断：markdown 视图即使被 MaxHeight 裁掉，
+// 仍然报告完整高度。状态只留在本次会话。
+func (s *State) markdownBody(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry) {
+	st := s.mdStateFor(ev.Entry)
+	opts := s.markdownOptions(c, ev.Entry.ID, pal)
+
+	// 用上一帧的结果决定这一帧怎么画；本帧量到的高度供下一帧用。
+	// 第一次见到这条正文时先按字节估一下，避免长文在首帧整段撑开。
+	overflow := st.overflow
+	if st.height == 0 && !overflow && looksLong(ev.Entry.Body, g.bodyW) {
+		overflow = true
+	}
+	maxH := float32(collapsedLines * bodyLineH)
+	if st.expanded || !overflow {
+		maxH = 1e6
+	}
+	ui.Column(c).Width(g.bodyW).Gap(4).Children(func() {
+		var md ui.Element
+		ui.Column(c).Width(g.bodyW).MaxHeight(maxH).Clip().Children(func() {
+			md = markdown.View(c, ev.Entry.Body, opts).Width(g.bodyW)
+		})
+		if h := md.Bounds().H; h > 0 {
+			st.height = h
+			st.overflow = h > overflowLines*bodyLineH
+		}
+		if overflow {
+			s.collapseButton(c, st, t, pal)
+		}
+	})
+}
+
+// looksLong 估算正文是否超过 12 行：CJK 按 16px、ASCII 按 8px 计宽。
+// 只用于第一次测量之前，之后以真实高度为准。
+func looksLong(body string, width float32) bool {
+	if width <= 0 {
+		width = 520
+	}
+	var w float32
+	lines := 1
+	for _, r := range body {
+		switch {
+		case r == '\n':
+			lines++
+			w = 0
+		case r == '\r':
+		case r < 0x80:
+			w += 8
+		default:
+			w += 16
+		}
+		if lines > overflowLines || w > overflowLines*width {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) mdStateFor(e model.Entry) *mdState {
+	if s.md == nil {
+		s.md = make(map[string]*mdState)
+	}
+	st := s.md[e.ID]
+	if st == nil || !st.updated.Equal(e.UpdatedAt) {
+		st = &mdState{updated: e.UpdatedAt}
+		s.md[e.ID] = st
+	}
+	return st
+}
+
+// markdownOptions 把 v2 的字体与颜色交给 markdown 视图。
+func (s *State) markdownOptions(c *ui.Context, id string, pal Palette) *markdown.Options {
+	base := s.uiTheme
+	if base == nil {
+		base = pal.Theme()
+	}
+	th := markdown.DefaultTheme(base)
+	th.FontSize = bodyFontSize
+	th.LineHeight = bodyLineHeight
+	th.Text = pal.Ink
+	th.Muted = pal.Muted
+	th.Link = pal.Accent
+	th.LinkWeight = 500
+	th.Strong = pal.Ink
+	th.Code = pal.Ink
+	th.CodeFont = "SF Mono"
+	th.CodeSize = 0.75
+	th.CodeBackground = withAlpha(pal.Ink, 0.06)
+	th.CodeBlockBackground = pal.Surface2
+	th.CodeBlockBorder = pal.Border
+	th.CodeBlockRadius = 4
+	th.CodeBlockPadding = 0.75
+	th.QuoteBar = pal.BorderStrong
+	th.QuoteText = pal.Ink
+	th.QuoteBarWidth = 1
+	th.Rule = pal.Border
+	th.Checkbox = pal.Checkbox
+	return &markdown.Options{
+		Theme: th,
+		// 没有外层 Selectable，正文就不提供文本选择，与设计 §5.3 一致。
+		ShareSelection: true,
+		OnTask: func(line int, checked bool) {
+			s.toggleTask(c, id, line, checked)
+		},
+	}
+}
+
+func (s *State) toggleTask(c *ui.Context, id string, line int, checked bool) {
+	if s.Actions == nil {
+		return
+	}
+	s.Actions.ToggleTask(id, line, checked, func(ev app.EntryView, err error) {
+		if err != nil {
+			return
+		}
+		for i := range s.Entries {
+			if s.Entries[i].Entry.ID == id {
+				s.Entries[i] = ev
+				break
+			}
+		}
+		if st := s.md[id]; st != nil {
+			st.updated = ev.Entry.UpdatedAt
+			st.height = 0
+		}
+		c.Invalidate()
+	})
+}
+
+func (s *State) collapseButton(c *ui.Context, st *mdState, t text, pal Palette) {
+	label := t.expand
+	if st.expanded {
+		label = t.collapse
+	}
+	b := ui.ButtonBase(c).Padding(4, 0).AlignSelf(ui.Start).Shrink(0).Label(label)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(pal.Muted)
+	})
+	if b.Clicked() {
+		st.expanded = !st.expanded
+		c.Invalidate()
+	}
 }
 
 // emptyTodayRow 是今天没有记录时的一行提示；它仍在今天的红线段里。

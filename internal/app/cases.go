@@ -126,6 +126,61 @@ func (a *App) EditAsync(ctx context.Context, cmd EditCmd, done func(EntryView, e
 	}, done)
 }
 
+// ToggleTask 勾选或取消正文里的一个任务。
+//
+// line 是 Markdown 源里的行号，从 1 开始（与 ui/markdown 的 OnTask 一致）。
+// 只改正文与 updated_at，标签与附件不动。
+func (a *App) ToggleTask(ctx context.Context, id string, line int, checked bool) (EntryView, error) {
+	e, err := a.store.Entry(ctx, id)
+	if err != nil {
+		return EntryView{}, err
+	}
+	if !e.Alive() {
+		return EntryView{}, fmt.Errorf("app: 记录 %s 在回收站里: %w", id, store.ErrNotFound)
+	}
+	body, err := toggleTaskLine(e.Body, line, checked)
+	if err != nil {
+		return EntryView{}, err
+	}
+	edited, err := e.WithBody(body, a.now())
+	if err != nil {
+		return EntryView{}, err
+	}
+	if err := a.store.UpdateBody(ctx, edited); err != nil {
+		return EntryView{}, err
+	}
+	return a.view(ctx, edited)
+}
+
+// ToggleTaskAsync 在后台执行 ToggleTask。
+func (a *App) ToggleTaskAsync(ctx context.Context, id string, line int, checked bool, done func(EntryView, error)) {
+	async(a, ctx, func(ctx context.Context) (EntryView, error) {
+		return a.ToggleTask(ctx, id, line, checked)
+	}, done)
+}
+
+// toggleTaskLine 把第 line（从 1 起）行的任务标记改成 checked 的样子。
+func toggleTaskLine(body string, line int, checked bool) (string, error) {
+	lines := strings.SplitAfter(body, "\n")
+	if line < 1 || line > len(lines) {
+		return "", fmt.Errorf("app: 第 %d 行不存在: %w", line, model.ErrInvalid)
+	}
+	text := lines[line-1]
+	old, next := "[ ]", "[x]"
+	if !checked {
+		old, next = "[x]", "[ ]"
+	}
+	i := strings.Index(text, old)
+	if i < 0 && !checked {
+		i = strings.Index(text, "[X]")
+	}
+	if i < 0 {
+		return "", fmt.Errorf("app: 第 %d 行不是任务: %w", line, model.ErrInvalid)
+	}
+	lines[line-1] = text[:i] + next + text[i+3:]
+	return strings.Join(lines, ""), nil
+}
+
 // CopyResult 包含复制结果；Skipped 是原文件缺失、没能复制的附件名。
 type CopyResult struct {
 	EntryView

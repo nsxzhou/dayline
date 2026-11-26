@@ -123,6 +123,29 @@ func (s *Store) UpdateEntry(ctx context.Context, e model.Entry, tags []model.Tag
 	return nil
 }
 
+// UpdateBody 只改正文与更新时间，标签与附件都不动。
+//
+// 任务勾选走这条路：它只改一行 Markdown，不应该重建标签关联。
+func (s *Store) UpdateBody(ctx context.Context, e model.Entry) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	if e.DeletedAt != nil {
+		return fmt.Errorf("store: 回收站里的记录只能恢复，不能编辑: %w", model.ErrInvalid)
+	}
+	results, err := s.db.Transaction(ctx, []sqlite.Statement{{
+		SQL:  `UPDATE entries SET body = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
+		Args: []any{e.Body, e.UpdatedAt.UnixMilli(), e.ID},
+	}})
+	if err != nil {
+		return fmt.Errorf("store: 更新正文 %s: %w", e.ID, err)
+	}
+	if results[0].Changes == 0 {
+		return fmt.Errorf("store: 更新正文 %s: %w", e.ID, ErrNotFound)
+	}
+	return nil
+}
+
 // DeleteEntry 软删除：只写 deleted_at，不碰附件。
 func (s *Store) DeleteEntry(ctx context.Context, id string, at time.Time) error {
 	results, err := s.db.Transaction(ctx, []sqlite.Statement{{

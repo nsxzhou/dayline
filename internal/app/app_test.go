@@ -455,3 +455,65 @@ func TestSaveDraftAsyncLatestWins(t *testing.T) {
 		t.Errorf("乱序保存后草稿 = %q，想要 v19", body)
 	}
 }
+
+func TestToggleTask(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+
+	e, err := model.NewEntry("e1", f.now, "- [ ] one\n- [x] two\nplain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := model.NormalizeTag("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateEntry(ctx, e, []model.TagKey{key}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+
+	got, err := f.app.ToggleTask(ctx, "e1", 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "- [x] one\n- [x] two\nplain"; got.Entry.Body != want {
+		t.Errorf("body = %q, want %q", got.Entry.Body, want)
+	}
+	if len(got.Tags) != 1 || got.Tags[0].Key != "work" {
+		t.Errorf("勾选后标签 = %+v", got.Tags)
+	}
+	if !got.Entry.UpdatedAt.After(e.CreatedAt) {
+		t.Errorf("updated_at 没有推进: %v", got.Entry.UpdatedAt)
+	}
+
+	got, err = f.app.ToggleTask(ctx, "e1", 2, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "- [x] one\n- [ ] two\nplain"; got.Entry.Body != want {
+		t.Errorf("body = %q, want %q", got.Entry.Body, want)
+	}
+
+	upper, err := model.NewEntry("e2", f.now, "- [X] upper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateEntry(ctx, upper, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.app.ToggleTask(ctx, "e2", 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "- [ ] upper"; got.Entry.Body != want {
+		t.Errorf("大写 X 没有取消: %q", got.Entry.Body)
+	}
+
+	if _, err := f.app.ToggleTask(ctx, "e1", 3, true); !errors.Is(err, model.ErrInvalid) {
+		t.Errorf("非任务行应当被拒，得到 %v", err)
+	}
+	if _, err := f.app.ToggleTask(ctx, "e1", 99, true); !errors.Is(err, model.ErrInvalid) {
+		t.Errorf("越界行应当被拒，得到 %v", err)
+	}
+}

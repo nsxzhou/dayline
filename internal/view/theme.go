@@ -19,6 +19,7 @@ type Palette struct {
 	SealFaint    ui.Color
 	Focus        ui.Color
 	AccentLine   ui.Color
+	Checkbox     ui.Color
 	Danger       ui.Color
 	Dark         bool
 }
@@ -39,6 +40,7 @@ func PaletteFor(dark bool) Palette {
 			SealFaint:    ui.Hex("#8A4A3C"),
 			Focus:        ui.RGBA(208, 106, 84, 0.6),
 			AccentLine:   ui.RGBA(208, 106, 84, 0.28),
+			Checkbox:     ui.Hex("#6E6457"),
 			Danger:       ui.Hex("#D65C4B"),
 			Dark:         true,
 		}
@@ -56,6 +58,7 @@ func PaletteFor(dark bool) Palette {
 		SealFaint:    ui.Hex("#DDB4A8"),
 		Focus:        ui.RGBA(184, 64, 42, 0.55),
 		AccentLine:   ui.RGBA(184, 64, 42, 0.28),
+		Checkbox:     ui.Hex("#6E6457"),
 		Danger:       ui.Hex("#A83226"),
 	}
 }

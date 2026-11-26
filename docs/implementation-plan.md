@@ -137,13 +137,13 @@ mygo init --template native /tmp/dayline-scaffold
 
 **M0 真机记录（2026-11-26）**：首次启动在 `~/Documents/Dayline` 建库（WAL，`user_version = 1`）；删掉 db 与 `-wal/-shm` 后重启自动重建；第二次启动立即退出（`exit=0`）并由第一个实例接管；设置写在 `~/Library/Application Support/Dayline Dev/config.json`。界面目前只有只读时间线，草稿只加载不写入。
 
-## 3. M1 · 能用（进行中：S1 已完成）
+## 3. M1 · 能用（进行中：S1、S2 已完成）
 
 ### 3.1 切片顺序（2026-11-26 定）
 
 M1 不按交付物平铺，按**可独立验收的竖切片**推进：每片做完提交一次，前一片不依赖后一片。S4 之后开始日常使用，正式的一周验收仍放在 M1 末尾。
 
-**进度：S1 ✅ 2026-11-26；S2–S10 待开始。**
+**进度：S1 ✅、S2 ✅（2026-11-26）；S3–S10 待开始。**
 
 | # | 切片 | 内容 | 验收 |
 |---|---|---|---|
@@ -181,6 +181,18 @@ M1 不按交付物平铺，按**可独立验收的竖切片**推进：每片做�
 - 证据：[收起 · 浅色](./assets/s1-composer-collapsed-light.png) · [展开 · 浅色](./assets/s1-composer-expanded-light.png) · [展开 · 深色](./assets/s1-composer-expanded-dark.png) · [展开 · 窄窗](./assets/s1-composer-narrow.png)。
 - 与设计的偏差：宽窄分界按 **680px**（设计写 560，但宽档正文列需要 88+520+72=680 才不溢出）；窄窗收起态按 §12 隐藏 `⌘↩` 提示；收起态的「草稿」标记放在行右端；焦点环由 `⌘N` 与键盘焦点触发，鼠标点击只显示光标；MyGo 没有公开的 blur，提交成功收起后输入焦点仍留在速记行（再输入会展开）。
 - 草稿写入与提交清空在 `app` 里串行并用代次淘汰旧请求，避免快速输入后提交时旧草稿被写回。
+
+#### S2 结果（2026-11-26）
+
+- 正文改用 `ui/markdown.View`（CommonMark + GFM）：标题、列表、任务、表格、代码、引用、链接；任务勾选经 `app.ToggleTask` 回写正文与 `updated_at`（新增 `store.UpdateBody`，标签与附件不动）；链接用框架默认行为交给系统浏览器；长正文按完整布局高度折到 6 行，`展开 / 收起` 只在本次会话记忆。
+- 测试：Markdown 语法渲染、任务复选框与行号、勾选后正文、链接打开、折叠/展开；`app.ToggleTask` 覆盖标签保留、`updated_at`、非任务行、越界行与大写 `[X]`。`go test ./...`、`go vet ./...`、`go test -race ./internal/...` 通过。
+- 证据：[渲染 · 浅色](./assets/s2-markdown-light.png) · [展开 · 浅色](./assets/s2-markdown-expanded.png) · [渲染 · 深色](./assets/s2-markdown-dark.png)。
+- 与设计的偏差：
+  - 勾选框沿用 markdown 主题的「实心框 + 白勾」，把填充色定为中性深灰以避免红色；设计的「无填充 + `TextMuted` 勾」需要自定义任务块，留到 M2 评估。
+  - 正文内文本选择保持关闭：`Options.ShareSelection` 在没有外层 Selectable 时不给选择，与设计 §5.3 一致。
+  - 代码块带框架自带的语言标签与 Copy 按钮。
+  - 折叠按 6×27.2px 像素裁切，带头部等不同行高的结构化正文可能在裁切线上出现半行；完整 Markdown 仍会为测量布局一次，5000 字级别的性能留到 S10 压测。
+  - 链接使用主题 Accent 色（朱红），不是下划线；设计没有规定链接样式。
 
 ### 3.2 范围
 

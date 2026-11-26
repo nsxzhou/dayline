@@ -13,16 +13,24 @@ import (
 	"github.com/zhouzirui/dayline/internal/app"
 )
 
+type toggleCall struct {
+	id      string
+	line    int
+	checked bool
+}
+
 type fakeActions struct {
-	t     *testing.T
-	at    time.Time
-	fail  error
-	calls []string
-	saves []string
+	t       *testing.T
+	at      time.Time
+	fail    error
+	calls   []string
+	saves   []string
+	toggles []toggleCall
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
 	deferCapture bool
 	done         func(app.EntryView, error)
+	onToggle     func(id string, line int, checked bool, done func(app.EntryView, error))
 }
 
 func (f *fakeActions) Capture(body string, done func(app.EntryView, error)) {
@@ -42,6 +50,13 @@ func (f *fakeActions) SaveDraft(body string, done func(error)) {
 	f.saves = append(f.saves, body)
 	if done != nil {
 		done(nil)
+	}
+}
+
+func (f *fakeActions) ToggleTask(id string, line int, checked bool, done func(app.EntryView, error)) {
+	f.toggles = append(f.toggles, toggleCall{id: id, line: line, checked: checked})
+	if f.onToggle != nil {
+		f.onToggle(id, line, checked, done)
 	}
 }
 

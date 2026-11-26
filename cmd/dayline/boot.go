@@ -99,6 +99,10 @@ func (v viewActions) SaveDraft(body string, done func(error)) {
 	v.app.SaveDraftAsync(context.Background(), body, done)
 }
 
+func (v viewActions) ToggleTask(id string, line int, checked bool, done func(app.EntryView, error)) {
+	v.app.ToggleTaskAsync(context.Background(), id, line, checked, done)
+}
+
 // startupMessage 把启动错误翻成用户能看懂、能行动的话。
 func startupMessage(err error) string {
 	switch {

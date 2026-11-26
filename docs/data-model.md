@@ -165,6 +165,7 @@ v1 需要支持的全部读取：
 |---|---|
 | 新建 Entry | insert `entries` + upsert `tags` + insert `entry_tags` + insert `attachments` |
 | 编辑 Entry | update `entries.body/updated_at` + 重建该 Entry 的 `entry_tags` + 增删 `attachments` 行 |
+| 勾选任务 | update `entries.body/updated_at`（标签与附件不动） |
 | 删除 | update `entries.deleted_at` |
 | 恢复 | update `entries.deleted_at = NULL` |
 

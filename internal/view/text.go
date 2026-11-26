@@ -32,6 +32,8 @@ type text struct {
 	record       string
 	retry        string
 	composerName string
+	expand       string
+	collapse     string
 
 	saveDiskFull string
 	saveReadOnly string
@@ -54,6 +56,8 @@ var zhText = text{
 	record:       "记录",
 	retry:        "重试",
 	composerName: "速记",
+	expand:       "展开",
+	collapse:     "收起",
 	saveDiskFull: "无法保存：磁盘已满。请腾出空间后重试。草稿已保留。",
 	saveReadOnly: "无法保存：库是只读的。请检查文件夹权限后重试。草稿已保留。",
 	saveOther:    "无法保存。请重试；如果问题持续，检查库文件夹是否可写。草稿已保留。",
@@ -75,12 +79,14 @@ var enText = text{
 	nowLabel:     "Now",
 	placeholder:  "Capture this moment…",
 	draftLabel:   "Draft",
-	record:       "Record",
+	record:       "Save",
 	retry:        "Retry",
 	composerName: "Capture",
-	saveDiskFull: "Couldn't save: the disk is full. Free some space and try again. Your draft is kept.",
-	saveReadOnly: "Couldn't save: the library is read-only. Check the folder's permissions and try again. Your draft is kept.",
-	saveOther:    "Couldn't save. Try again; if it keeps happening, check that the library folder is writable. Your draft is kept.",
+	expand:       "Show more",
+	collapse:     "Show less",
+	saveDiskFull: "Couldn't save: the disk is full. Free up space and try again. Your draft is safe.",
+	saveReadOnly: "Couldn't save: the library is read-only. Check the folder permissions and try again. Your draft is safe.",
+	saveOther:    "Couldn't save. Try again; if it keeps happening, check that the library folder is writable. Your draft is safe.",
 	attachments: func(n int) string {
 		if n == 1 {
 			return "1 attachment"
