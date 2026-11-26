@@ -147,6 +147,43 @@ func (v viewActions) TagUsages(done func([]model.TagUsage, error)) {
 	v.app.TagUsagesAsync(context.Background(), done)
 }
 
+func (v viewActions) Trash(done func([]app.EntryView, error)) {
+	v.app.TrashAsync(context.Background(), done)
+}
+
+// Purge 与 PurgeOld 先弹原生确认，再调用例；Dialog 会阻塞，放到后台等。
+func (v viewActions) Purge(id, title, message, confirm, cancel string, done func(bool, error)) {
+	go func() {
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: mainWindow, Type: mygo.MessageWarning,
+			Title: title, Message: message,
+			Buttons: []string{confirm, cancel}, DefaultButton: 0, CancelButton: 1,
+			DestructiveButtons: []int{0},
+		})
+		if err != nil || res.Button != 0 {
+			postToMain(func() { done(false, err) })
+			return
+		}
+		v.app.PurgeAsync(context.Background(), id, func(err error) { done(err == nil, err) })
+	}()
+}
+
+func (v viewActions) PurgeOld(before time.Time, title, message, confirm, cancel string, done func(int, error)) {
+	go func() {
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: mainWindow, Type: mygo.MessageWarning,
+			Title: title, Message: message,
+			Buttons: []string{confirm, cancel}, DefaultButton: 0, CancelButton: 1,
+			DestructiveButtons: []int{0},
+		})
+		if err != nil || res.Button != 0 {
+			postToMain(func() { done(0, err) })
+			return
+		}
+		v.app.PurgeOldAsync(context.Background(), before, done)
+	}()
+}
+
 func (v viewActions) Stage(files []string, done func([]app.Staged, error)) {
 	v.app.StageAsync(context.Background(), files, done)
 }

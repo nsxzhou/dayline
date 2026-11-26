@@ -82,6 +82,25 @@ type text struct {
 	attachments func(n int) string
 
 	searchLabel           string
+	recycleBin            string
+	backToTimeline        string
+	restore               string
+	deletePermanently     string
+	restoredTo            func(day string) string
+	view                  string
+	cleanable             string
+	cleanableCount        func(n int) string
+	cleanUp               string
+	cleanUpConfirm        string
+	cleanUpTitle          string
+	cleanUpMessage        func(n int) string
+	cleanedUp             func(n int) string
+	purgeTitle            string
+	purgeMessage          string
+	emptyTrash            string
+	trashLoadFailed       string
+	purgeFailed           string
+	cleanUpFailed         string
 	searchPlaceholder     string
 	clearSearch           string
 	filterByTag           string
@@ -162,6 +181,25 @@ func textFor(l Lang) text {
 		attachments: lc.AttachmentsCount,
 
 		searchLabel:           lc.Search(),
+		recycleBin:            lc.RecycleBin(),
+		backToTimeline:        lc.BackToTimeline(),
+		restore:               lc.Restore(),
+		deletePermanently:     lc.DeletePermanently(),
+		restoredTo:            lc.RestoredTo,
+		view:                  lc.View(),
+		cleanable:             lc.Cleanable(),
+		cleanableCount:        lc.CleanableCount,
+		cleanUp:               lc.CleanUp(),
+		cleanUpConfirm:        lc.CleanUpConfirm(),
+		cleanUpTitle:          lc.CleanUpTitle(),
+		cleanUpMessage:        lc.CleanUpMessage,
+		cleanedUp:             lc.CleanedUp,
+		purgeTitle:            lc.PurgeTitle(),
+		purgeMessage:          lc.PurgeMessage(),
+		emptyTrash:            lc.EmptyTrash(),
+		trashLoadFailed:       lc.TrashLoadFailed(),
+		purgeFailed:           lc.PurgeFailed(),
+		cleanUpFailed:         lc.CleanUpFailed(),
 		searchPlaceholder:     lc.SearchPlaceholder(),
 		clearSearch:           lc.ClearSearch(),
 		filterByTag:           lc.FilterByTag(),

@@ -14,6 +14,10 @@ import (
 //
 // 窗口用 hiddenInset，红绿灯由系统画在这一行左侧；内容整体从顶栏下方开始。
 func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
+	if s.trash != nil {
+		s.trashTopBar(c, t, pal, g, w)
+		return
+	}
 	bar := c.TitleBar()
 	left := bar.Left + 10
 	if left < 16 {
@@ -136,6 +140,10 @@ func (s *State) moreButton(c *ui.Context, t text, pal Palette) ui.Element {
 		ui.Text(c, "···").FontSize(14).TextColor(pal.Muted)
 	})
 	b.Menu(func(m *ui.Menu) {
+		if m.Item(t.recycleBin).Chosen() {
+			s.enterTrash(c)
+		}
+		m.Separator()
 		if m.Item(t.filterByTag).Chosen() {
 			s.openFilter(c)
 		}

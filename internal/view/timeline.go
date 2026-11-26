@@ -58,6 +58,11 @@ type Actions interface {
 	Search(query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error))
 	TagUsages(done func([]model.TagUsage, error))
 
+	// 回收站：读列表、彻底删除单条与清理旧条目（对话框在装配层）。
+	Trash(done func([]app.EntryView, error))
+	Purge(id, title, message, confirm, cancel string, done func(bool, error))
+	PurgeOld(before time.Time, title, message, confirm, cancel string, done func(int, error))
+
 	// 附件：先落盘（Stage），再解码缩略图，最后按路径交给系统打开。
 	Stage(files []string, done func([]app.Staged, error))
 	PickFiles(done func([]string))
@@ -104,6 +109,10 @@ type State struct {
 
 	// viewportH 是上一帧窗口高度，空结果占位用。
 	viewportH float32
+
+	// trash 非 nil 时主窗口显示回收站；trashReturn 是返回时间线后的落点。
+	trash       *trashState
+	trashReturn *trashReturnState
 
 	// 搜索与标签筛选；绘制与查询调度在 search.go / topbar.go。
 	search      searchState
@@ -194,10 +203,13 @@ type rowKind uint8
 const (
 	rowHeader rowKind = iota
 	rowSearchHeader
+	rowTrashHeader
 	rowComposer
 	rowEmptyToday
 	rowNoResults
+	rowTrashEmpty
 	rowEntry
+	rowTrashEntry
 )
 
 type row struct {
@@ -208,6 +220,9 @@ type row struct {
 
 // rows 在搜索时给出结果行，否则给普通时间线。
 func (s *State) rows(today model.Day) []row {
+	if s.trash != nil {
+		return s.trashRows(today)
+	}
 	if s.searchActive() {
 		return s.searchRows()
 	}
@@ -286,26 +301,37 @@ func (s *State) View(c *ui.Context) {
 	s.list.Selected = &s.selected
 	s.list.NearEnd = 8
 	s.list.EndReached = func(int) {
-		if s.searchActive() {
+		switch {
+		case s.trash != nil:
+			// 回收站一次取完，不分页。
+		case s.searchActive():
 			s.loadMoreSearch(c)
-		} else {
+		default:
 			s.loadMore(c)
 		}
 	}
 	s.hoverSet = false
 	s.list.Header = func(i int) bool {
-		return rows[i].kind == rowHeader || rows[i].kind == rowSearchHeader
+		switch rows[i].kind {
+		case rowHeader, rowSearchHeader, rowTrashHeader:
+			return true
+		}
+		return false
 	}
 	s.list.Key = func(i int) any {
 		switch r := rows[i]; r.kind {
 		case rowHeader, rowSearchHeader:
 			return "day:" + string(r.day)
+		case rowTrashHeader:
+			return "tday:" + string(r.day)
 		case rowComposer:
 			return "composer"
 		case rowEmptyToday:
 			return "empty:" + string(r.day)
 		case rowNoResults:
 			return "search-empty"
+		case rowTrashEmpty:
+			return "trash-empty"
 		default:
 			return r.entry.Entry.ID
 		}
@@ -320,9 +346,16 @@ func (s *State) View(c *ui.Context) {
 			return t.composerName
 		case rowEmptyToday:
 			return t.emptyToday
+		case rowTrashHeader:
+			return t.dayLabel(r.day, today) + " " + t.daySub(r.day)
 		case rowNoResults:
 			return t.noResults(s.search.appliedQuery)
+		case rowTrashEmpty:
+			return t.emptyTrash
 		default:
+			if s.trash != nil {
+				return trashClock(r.entry) + " " + r.entry.Entry.Body
+			}
 			if s.searchActive() {
 				return t.openResult(clock(r.entry.Entry))
 			}
@@ -340,6 +373,7 @@ func (s *State) View(c *ui.Context) {
 	if s.search.restoreID != "" {
 		s.restoreScroll(rows)
 	}
+	s.applyTrashReturn(rows)
 
 	var listEl ui.Element
 	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
@@ -352,6 +386,12 @@ func (s *State) View(c *ui.Context) {
 						s.headerRow(c, r, today, t, pal, g)
 					case rowSearchHeader:
 						s.searchHeaderRow(c, r, today, t, pal, g)
+					case rowTrashHeader:
+						s.trashHeaderRow(c, r, today, t, pal, g)
+					case rowTrashEmpty:
+						s.trashEmptyRow(c, t, pal, g)
+					case rowTrashEntry:
+						s.trashEntryRow(c, r, today, t, pal, g, i)
 					case rowComposer:
 						s.composerBlock(c, t, pal, g)
 					case rowEmptyToday:
@@ -425,14 +465,24 @@ func (s *State) finishList(c *ui.Context, listEl ui.Element, rows []row) {
 		}
 		return
 	}
-	if s.selected >= 0 && (s.selected >= len(rows) || rows[s.selected].kind != rowEntry) {
+	if s.selected >= 0 && (s.selected >= len(rows) || !selectableRow(rows[s.selected])) {
 		s.list.Choose(firstEntryRow(rows))
 	}
 	if !listEl.Submitted() {
 		return
 	}
-	if s.selected >= 0 && s.selected < len(rows) && rows[s.selected].kind == rowEntry {
-		s.startEdit(c, rows[s.selected].entry)
+	if s.selected < 0 || s.selected >= len(rows) {
+		return
+	}
+	r := rows[s.selected]
+	if r.kind == rowTrashEntry && s.trash != nil {
+		id := r.entry.Entry.ID
+		s.trash.expanded[id] = !s.trash.expanded[id]
+		c.Invalidate()
+		return
+	}
+	if r.kind == rowEntry {
+		s.startEdit(c, r.entry)
 	}
 }
 
@@ -466,9 +516,11 @@ func (s *State) loadMore(c *ui.Context) {
 	})
 }
 
+func selectableRow(r row) bool { return r.kind == rowEntry || r.kind == rowTrashEntry }
+
 func firstEntryRow(rows []row) int {
 	for i, r := range rows {
-		if r.kind == rowEntry {
+		if selectableRow(r) {
 			return i
 		}
 	}
@@ -489,9 +541,20 @@ func (s *State) expireFlash(c *ui.Context) {
 
 // bindKeys 声明速记的键盘入口：⌘N 聚焦、⌘↩ 提交、Esc 收起。
 func (s *State) bindKeys(c *ui.Context) {
-	c.OnWindowShortcut(ui.Cmd, ui.KeyN, func() { s.focusComposer(c) })
-	c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { s.openSearch(c) })
+	c.OnWindowShortcut(ui.Cmd, ui.KeyN, func() {
+		if s.trash == nil {
+			s.focusComposer(c)
+		}
+	})
+	c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() {
+		if s.trash == nil {
+			s.openSearch(c)
+		}
+	})
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEnter, func() {
+		if s.trash != nil {
+			return
+		}
 		if s.edit != nil {
 			if !s.edit.composing {
 				s.saveEdit(c)
@@ -507,6 +570,8 @@ func (s *State) bindKeys(c *ui.Context) {
 		case s.preview != nil:
 			s.preview = nil
 			c.Invalidate()
+		case s.trash != nil:
+			s.exitTrash(c)
 		case s.search.open || s.searchActive():
 			s.clearSearch(c)
 		case s.edit != nil:
@@ -543,6 +608,14 @@ func (s *State) space(c *ui.Context) {
 		return
 	}
 	r := s.visible[s.selected]
+	if s.trash != nil {
+		if r.kind == rowTrashEntry && s.trash.expanded != nil {
+			id := r.entry.Entry.ID
+			s.trash.expanded[id] = !s.trash.expanded[id]
+			c.Invalidate()
+		}
+		return
+	}
 	if r.kind != rowEntry {
 		return
 	}
@@ -555,14 +628,14 @@ func (s *State) space(c *ui.Context) {
 }
 
 func (s *State) deleteKey(c *ui.Context) {
-	if s.edit != nil || s.preview != nil || c.FocusTakesText() {
+	if s.edit != nil || s.preview != nil || s.trash != nil || c.FocusTakesText() {
 		return
 	}
 	s.deleteSelected(c)
 }
 
 func (s *State) undoKey(c *ui.Context) {
-	if s.edit != nil || s.preview != nil || c.FocusTakesText() {
+	if s.edit != nil || s.preview != nil || s.trash != nil || c.FocusTakesText() {
 		return
 	}
 	s.restoreUndo(c)
@@ -764,7 +837,7 @@ func (s *State) cancelEdit(c *ui.Context) {
 
 func (s *State) chooseEntry(id string) {
 	for i, r := range s.visible {
-		if r.kind == rowEntry && r.entry.Entry.ID == id {
+		if selectableRow(r) && r.entry.Entry.ID == id {
 			s.list.Choose(i)
 			return
 		}
@@ -890,7 +963,7 @@ func insertEntry(list []app.EntryView, ev app.EntryView) []app.EntryView {
 func (s *State) moveSelection(c *ui.Context, dir int) {
 	i := s.selected + dir
 	for i >= 0 && i < len(s.visible) {
-		if s.visible[i].kind == rowEntry {
+		if selectableRow(s.visible[i]) {
 			s.list.Choose(i)
 			s.list.Handle.Focus(c)
 			c.Invalidate()

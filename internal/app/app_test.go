@@ -825,3 +825,52 @@ func TestSearchAndTagUsages(t *testing.T) {
 		t.Errorf("首屏 = %d 条", len(first.Entries))
 	}
 }
+
+func TestTrashAndPurge(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	first, err := f.app.Capture(ctx, CaptureCmd{Body: "要删的", Tags: []string{"work"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Delete(ctx, first.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	trash, err := f.app.Trash(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trash) != 1 || len(trash[0].Tags) != 1 || trash[0].Tags[0].Key != "work" {
+		t.Fatalf("回收站 = %+v", trash)
+	}
+
+	if err := f.app.Purge(ctx, first.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	trash, err = f.app.Trash(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trash) != 0 {
+		t.Errorf("彻底删除后回收站 = %+v", trash)
+	}
+
+	f.now = f.now.Add(time.Hour)
+	kept, err := f.app.Capture(ctx, CaptureCmd{Body: "保留的"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Delete(ctx, kept.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, err := f.app.PurgeOld(ctx, f.now.Add(-30*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("刚删的记录不该被清理: %d", n)
+	}
+	if trash, _ := f.app.Trash(ctx); len(trash) != 1 {
+		t.Errorf("保留的条目没了: %+v", trash)
+	}
+}

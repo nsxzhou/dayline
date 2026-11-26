@@ -56,6 +56,9 @@ type fakeActions struct {
 	stageCalls     [][]string
 	searches       []searchCall
 	firstCalls     int
+	trashEntries   []app.EntryView
+	purges         []string
+	purgeOlds      []time.Time
 	tagUsages      []model.TagUsage
 	searchEntries  []app.EntryView
 	firstEntries   []app.EntryView
@@ -82,6 +85,9 @@ type fakeActions struct {
 	onSearch     func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
 	onTagUsages  func(done func([]model.TagUsage, error))
 	onFirst      func(done func(app.TimelinePage, error))
+	onTrash      func(done func([]app.EntryView, error))
+	onPurge      func(id, title, message, confirm, cancel string, done func(bool, error))
+	onPurgeOld   func(before time.Time, title, message, confirm, cancel string, done func(int, error))
 }
 
 func (f *fakeActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
@@ -131,6 +137,32 @@ func (f *fakeActions) Edit(id, body string, tags []string, add []app.Staged, rem
 	if f.onEdit != nil {
 		f.onEdit(id, body, tags, done)
 	}
+}
+
+func (f *fakeActions) Trash(done func([]app.EntryView, error)) {
+	if f.onTrash != nil {
+		f.onTrash(done)
+		return
+	}
+	done(f.trashEntries, nil)
+}
+
+func (f *fakeActions) Purge(id, title, message, confirm, cancel string, done func(bool, error)) {
+	f.purges = append(f.purges, id)
+	if f.onPurge != nil {
+		f.onPurge(id, title, message, confirm, cancel, done)
+		return
+	}
+	done(true, nil)
+}
+
+func (f *fakeActions) PurgeOld(before time.Time, title, message, confirm, cancel string, done func(int, error)) {
+	f.purgeOlds = append(f.purgeOlds, before)
+	if f.onPurgeOld != nil {
+		f.onPurgeOld(before, title, message, confirm, cancel, done)
+		return
+	}
+	done(0, nil)
 }
 
 func (f *fakeActions) FirstPage(done func(app.TimelinePage, error)) {

@@ -685,3 +685,193 @@ func ClearTagFilter() string { return In(i18n.Locale()).ClearTagFilter() }
 func (msgs Messages) ClearTagFilter() string {
 	return Catalog.Format(msgs.locale, "clearTagFilter", nil)
 }
+
+// RecycleBin says "回收站"
+// in the language the app shows.
+func RecycleBin() string { return In(i18n.Locale()).RecycleBin() }
+
+// RecycleBin says "回收站"
+// in the language of msgs.
+func (msgs Messages) RecycleBin() string {
+	return Catalog.Format(msgs.locale, "recycleBin", nil)
+}
+
+// BackToTimeline says "返回时间线"
+// in the language the app shows.
+func BackToTimeline() string { return In(i18n.Locale()).BackToTimeline() }
+
+// BackToTimeline says "返回时间线"
+// in the language of msgs.
+func (msgs Messages) BackToTimeline() string {
+	return Catalog.Format(msgs.locale, "backToTimeline", nil)
+}
+
+// Restore says "恢复"
+// in the language the app shows.
+func Restore() string { return In(i18n.Locale()).Restore() }
+
+// Restore says "恢复"
+// in the language of msgs.
+func (msgs Messages) Restore() string {
+	return Catalog.Format(msgs.locale, "restore", nil)
+}
+
+// DeletePermanently says "彻底删除"
+// in the language the app shows.
+func DeletePermanently() string { return In(i18n.Locale()).DeletePermanently() }
+
+// DeletePermanently says "彻底删除"
+// in the language of msgs.
+func (msgs Messages) DeletePermanently() string {
+	return Catalog.Format(msgs.locale, "deletePermanently", nil)
+}
+
+// RestoredTo says "已恢复到 {day}"
+// in the language the app shows.
+func RestoredTo(day string) string { return In(i18n.Locale()).RestoredTo(day) }
+
+// RestoredTo says "已恢复到 {day}"
+// in the language of msgs.
+func (msgs Messages) RestoredTo(day string) string {
+	return Catalog.Format(msgs.locale, "restoredTo", map[string]any{"day": day})
+}
+
+// View says "查看"
+// in the language the app shows.
+func View() string { return In(i18n.Locale()).View() }
+
+// View says "查看"
+// in the language of msgs.
+func (msgs Messages) View() string {
+	return Catalog.Format(msgs.locale, "view", nil)
+}
+
+// Cleanable says "可清理"
+// in the language the app shows.
+func Cleanable() string { return In(i18n.Locale()).Cleanable() }
+
+// Cleanable says "可清理"
+// in the language of msgs.
+func (msgs Messages) Cleanable() string {
+	return Catalog.Format(msgs.locale, "cleanable", nil)
+}
+
+// CleanableCount says "{count, plural, other {# 条可清理}}"
+// in the language the app shows.
+func CleanableCount(count int) string { return In(i18n.Locale()).CleanableCount(count) }
+
+// CleanableCount says "{count, plural, other {# 条可清理}}"
+// in the language of msgs.
+func (msgs Messages) CleanableCount(count int) string {
+	return Catalog.Format(msgs.locale, "cleanableCount", map[string]any{"count": count})
+}
+
+// CleanUp says "清理可删除项…"
+// in the language the app shows.
+func CleanUp() string { return In(i18n.Locale()).CleanUp() }
+
+// CleanUp says "清理可删除项…"
+// in the language of msgs.
+func (msgs Messages) CleanUp() string {
+	return Catalog.Format(msgs.locale, "cleanUp", nil)
+}
+
+// CleanUpTitle says "清理可删除项？"
+// in the language the app shows.
+func CleanUpTitle() string { return In(i18n.Locale()).CleanUpTitle() }
+
+// CleanUpTitle says "清理可删除项？"
+// in the language of msgs.
+func (msgs Messages) CleanUpTitle() string {
+	return Catalog.Format(msgs.locale, "cleanUpTitle", nil)
+}
+
+// CleanUpMessage says "{count, plural, other {清理 # 条超过 30 天的记录？附件文件会保留。}}"
+// in the language the app shows.
+func CleanUpMessage(count int) string { return In(i18n.Locale()).CleanUpMessage(count) }
+
+// CleanUpMessage says "{count, plural, other {清理 # 条超过 30 天的记录？附件文件会保留。}}"
+// in the language of msgs.
+func (msgs Messages) CleanUpMessage(count int) string {
+	return Catalog.Format(msgs.locale, "cleanUpMessage", map[string]any{"count": count})
+}
+
+// CleanedUp says "{count, plural, other {已清理 # 条记录}}"
+// in the language the app shows.
+func CleanedUp(count int) string { return In(i18n.Locale()).CleanedUp(count) }
+
+// CleanedUp says "{count, plural, other {已清理 # 条记录}}"
+// in the language of msgs.
+func (msgs Messages) CleanedUp(count int) string {
+	return Catalog.Format(msgs.locale, "cleanedUp", map[string]any{"count": count})
+}
+
+// PurgeTitle says "彻底删除这条记录？"
+// in the language the app shows.
+func PurgeTitle() string { return In(i18n.Locale()).PurgeTitle() }
+
+// PurgeTitle says "彻底删除这条记录？"
+// in the language of msgs.
+func (msgs Messages) PurgeTitle() string {
+	return Catalog.Format(msgs.locale, "purgeTitle", nil)
+}
+
+// PurgeMessage says "记录会被永久删除，无法恢复。附件文件仍会保留在库中。"
+// in the language the app shows.
+func PurgeMessage() string { return In(i18n.Locale()).PurgeMessage() }
+
+// PurgeMessage says "记录会被永久删除，无法恢复。附件文件仍会保留在库中。"
+// in the language of msgs.
+func (msgs Messages) PurgeMessage() string {
+	return Catalog.Format(msgs.locale, "purgeMessage", nil)
+}
+
+// EmptyTrash says "回收站是空的。删除的记录会在这里保留，附件文件不会被删除。"
+// in the language the app shows.
+func EmptyTrash() string { return In(i18n.Locale()).EmptyTrash() }
+
+// EmptyTrash says "回收站是空的。删除的记录会在这里保留，附件文件不会被删除。"
+// in the language of msgs.
+func (msgs Messages) EmptyTrash() string {
+	return Catalog.Format(msgs.locale, "emptyTrash", nil)
+}
+
+// TrashLoadFailed says "无法加载回收站。请重试。"
+// in the language the app shows.
+func TrashLoadFailed() string { return In(i18n.Locale()).TrashLoadFailed() }
+
+// TrashLoadFailed says "无法加载回收站。请重试。"
+// in the language of msgs.
+func (msgs Messages) TrashLoadFailed() string {
+	return Catalog.Format(msgs.locale, "trashLoadFailed", nil)
+}
+
+// PurgeFailed says "无法彻底删除。请重试。"
+// in the language the app shows.
+func PurgeFailed() string { return In(i18n.Locale()).PurgeFailed() }
+
+// PurgeFailed says "无法彻底删除。请重试。"
+// in the language of msgs.
+func (msgs Messages) PurgeFailed() string {
+	return Catalog.Format(msgs.locale, "purgeFailed", nil)
+}
+
+// CleanUpFailed says "无法清理。请重试。"
+// in the language the app shows.
+func CleanUpFailed() string { return In(i18n.Locale()).CleanUpFailed() }
+
+// CleanUpFailed says "无法清理。请重试。"
+// in the language of msgs.
+func (msgs Messages) CleanUpFailed() string {
+	return Catalog.Format(msgs.locale, "cleanUpFailed", nil)
+}
+
+// CleanUpConfirm says "清理"
+// in the language the app shows.
+func CleanUpConfirm() string { return In(i18n.Locale()).CleanUpConfirm() }
+
+// CleanUpConfirm says "清理"
+// in the language of msgs.
+func (msgs Messages) CleanUpConfirm() string {
+	return Catalog.Format(msgs.locale, "cleanUpConfirm", nil)
+}

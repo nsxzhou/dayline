@@ -178,6 +178,8 @@ v1 需要支持的全部读取：
 | 删除 | update `entries.deleted_at` |
 | 草稿 | insert/update `drafts.body`、`drafts.tags`、`drafts.updated_at` |
 | 恢复 | update `entries.deleted_at = NULL` |
+| 彻底删除 | delete `entries`；`entry_tags` 与 `attachments` 行随外键级联删除，磁盘文件保留 |
+| 清理回收站 | delete `entries` where `deleted_at < ?`；同样只删行 |
 
 每行的操作是**一个语句批**（MyGo SQLite 插件的事务模型不允许批内读，见 [conventions](./conventions.md#事务模型)）。标签关联不先查 `tag_id`：先用 `INSERT ... ON CONFLICT(key) DO NOTHING` 保证存在，再用 `INSERT INTO entry_tags SELECT ?, id FROM tags WHERE key = ?` 建立关联。所有 id 在 Go 侧生成。
 
