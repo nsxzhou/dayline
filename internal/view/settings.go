@@ -1,0 +1,338 @@
+package view
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/zhouzirui/dayline/internal/app"
+)
+
+// SettingsActions 是设置窗口发起的操作；实现放在 cmd/dayline。
+type SettingsActions interface {
+	SetLocale(tag string) error
+	SetTimeFormat(f TimeFormat) error
+	// PickFolder 打开文件夹选择器；message 说明这个文件夹用来做什么。
+	PickFolder(title, message string, done func(string, error))
+	// Export 开始导出；返回取消函数。
+	Export(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
+	// ChangeLibrary 检查目标、必要时复制当前库并切换；返回取消函数。
+	ChangeLibrary(target string, progress func(copied, total int64), done func(LibraryChange, error)) func()
+}
+
+// LibraryChange 是换库结果。
+type LibraryChange struct {
+	// OpenedExisting 表示目标本来就是一个 Dayline 库，没有复制。
+	OpenedExisting bool
+	// OldRoot 是复制换库后保留的旧库路径。
+	OldRoot string
+}
+
+// SettingsState 是设置窗口的状态。
+type SettingsState struct {
+	Clock      *ClockPrefs
+	Library    string
+	LastExport time.Time
+	Version    string
+	Locale     string // 空表示跟随系统
+	Theme      ThemeMode
+	Actions    SettingsActions
+
+	langIdx   int
+	timeIdx   int
+	inited    bool
+	busy      string
+	busyMode  string
+	progress  string
+	cancel    func()
+	err       string
+	exportErr string
+	notice    string
+	exportDir string
+	oldRoot   string
+	exported  string
+}
+
+// Settings 画设置窗口。
+func (s *SettingsState) View(c *ui.Context) {
+	if !s.inited {
+		s.inited = true
+		switch s.Locale {
+		case "zh-Hans":
+			s.langIdx = 1
+		case "en":
+			s.langIdx = 2
+		default:
+			s.langIdx = 0
+		}
+		if s.Clock != nil && s.Clock.Format == TimeFormat12 {
+			s.timeIdx = 1
+		}
+	}
+	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
+	pal := PaletteFor(dark)
+	c.SetTheme(pal.Theme())
+	t := textFor(Lang(c.Locale()))
+	w, _ := c.Size()
+	if w <= 0 {
+		w = 520
+	}
+	const inner = float32(452)
+	if w < 500 {
+		// 固定窗口是 520 宽；这里只兜底测试与缩放。
+	}
+
+	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
+		ui.Scroll(c).Fill().Padding(28, 24, 24, 24).Children(func() {
+			s.section(c, t, pal, t.general, func() {
+				s.languageRow(c, t, pal, inner)
+				s.timeRow(c, t, pal, inner)
+			})
+			s.section(c, t, pal, t.librarySection, func() {
+				s.libraryRows(c, t, pal, inner)
+			})
+			s.section(c, t, pal, t.exportSection, func() {
+				s.exportRows(c, t, pal, inner)
+			})
+			s.section(c, t, pal, t.about, func() {
+				ui.Text(c, t.version(s.Version)).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+			})
+		})
+	})
+}
+
+func (s *SettingsState) section(c *ui.Context, t text, pal Palette, title string, body func()) {
+	ui.Column(c).Width(452).Padding(0, 0, 22, 0).Children(func() {
+		ui.Box(c).Width(452).Height(1).Background(pal.Border)
+		ui.Text(c, title).Padding(12, 0, 10, 0).
+			FontSize(11).TextColor(pal.Muted).Role(ui.RoleHeading)
+		body()
+	})
+}
+
+func (s *SettingsState) languageRow(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, t.language).Width(140).FontSize(13).TextColor(pal.Ink)
+		seg := ui.Segmented(c, &s.langIdx, t.systemLanguage, t.simplifiedChinese, t.english).
+			Width(300).Label(t.language)
+		if seg.Changed() {
+			tag := []string{"", "zh-Hans", "en"}[s.langIdx]
+			s.Locale = tag
+			if err := s.Actions.SetLocale(tag); err != nil {
+				s.err = t.settingsLoadFailed
+			}
+		}
+	})
+}
+
+func (s *SettingsState) timeRow(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(10, 0, 0, 0).Children(func() {
+		ui.Text(c, t.timeFormat).Width(140).FontSize(13).TextColor(pal.Ink)
+		seg := ui.Segmented(c, &s.timeIdx, t.hour24, t.hour12).Width(300).Label(t.timeFormat)
+		if seg.Changed() {
+			f := TimeFormat24
+			if s.timeIdx == 1 {
+				f = TimeFormat12
+			}
+			if s.Clock != nil {
+				s.Clock.Format = f
+			}
+			if err := s.Actions.SetTimeFormat(f); err != nil {
+				s.err = t.settingsLoadFailed
+			}
+		}
+	})
+}
+
+func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Start).Children(func() {
+		ui.Text(c, t.libraryLocation).Width(140).FontSize(13).TextColor(pal.Ink)
+		ui.Column(c).Width(width - 140).Gap(6).Children(func() {
+			ui.Text(c, s.Library).Width(width - 140).Font("SF Mono").FontSize(11).
+				LineHeight(1.4).TextColor(pal.Muted)
+			ui.Row(c).Gap(12).Children(func() {
+				s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.Library) })
+				if s.busy == "" {
+					s.linkButton(c, t.change, pal, func() {
+						s.Actions.PickFolder(t.chooseLibraryFolder, "", func(path string, err error) {
+							if err != nil || path == "" {
+								return
+							}
+							s.startLibraryChange(c, path)
+						})
+					})
+				}
+			})
+		})
+	})
+	if s.busyMode == "copy" {
+		s.progressRow(c, t, pal, width)
+	}
+	if s.err != "" {
+		ui.Text(c, s.err).Width(width).Padding(8, 0, 0, 0).FontSize(11).
+			LineHeight(1.4).TextColor(pal.Danger)
+	}
+	if s.oldRoot != "" {
+		ui.Column(c).Width(width).Padding(10, 0, 0, 0).Gap(4).Children(func() {
+			ui.Text(c, t.oldLibraryRemains(s.oldRoot)).Width(width).Font("SF Mono").
+				FontSize(11).LineHeight(1.4).TextColor(pal.Muted)
+			s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.oldRoot) })
+		})
+	}
+}
+
+func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, t.lastExport).Width(140).FontSize(13).TextColor(pal.Ink)
+		last := t.never
+		if !s.LastExport.IsZero() {
+			last = i18n.FormatDate(string(Lang(c.Locale())), s.LastExport,
+				i18n.DateOptions{Skeleton: "yMMMdjm"})
+		}
+		ui.Text(c, last).Grow(1).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+		if s.busy == "" {
+			s.linkButton(c, t.exportAction, pal, func() {
+				s.Actions.PickFolder(t.chooseExportFolder, t.exportNote, func(path string, err error) {
+					if err != nil || path == "" {
+						return
+					}
+					s.startExport(c, path)
+				})
+			})
+		}
+	})
+	if s.busyMode == "export" {
+		s.progressRow(c, t, pal, width)
+	}
+	if s.notice != "" {
+		ui.Row(c).Width(width).AlignItems(ui.Center).Gap(12).Padding(8, 0, 0, 0).Children(func() {
+			ui.Text(c, s.notice).Grow(1).FontSize(11).LineHeight(1.4).TextColor(pal.Muted)
+			if s.exportDir != "" {
+				s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.exportDir) })
+			}
+		})
+	}
+	if s.exportErr != "" {
+		ui.Text(c, s.exportErr).Width(width).Padding(8, 0, 0, 0).FontSize(11).
+			LineHeight(1.4).TextColor(pal.Danger)
+	}
+}
+
+// progressRow 是复制/导出的进度与取消。
+func (s *SettingsState) progressRow(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(8, 0, 0, 0).Gap(8).Children(func() {
+		ui.Text(c, s.busy).FontSize(11).TextColor(pal.Muted)
+		if s.progress != "" {
+			ui.Text(c, s.progress).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+		}
+		if s.cancel != nil {
+			s.linkButton(c, t.cancel, pal, func() {
+				s.cancel()
+				s.cancel = nil
+			})
+		}
+	})
+}
+
+// linkButton 是设置页里没有边框的文字按钮。
+func (s *SettingsState) linkButton(c *ui.Context, label string, pal Palette, fn func()) {
+	b := ui.ButtonBase(c).Height(24).Padding(0, 10).Radius(4).
+		Border(1, pal.BorderStrong).Label(label)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(12).TextColor(pal.Ink)
+	})
+	if b.Clicked() {
+		fn()
+	}
+}
+
+func (s *SettingsState) startExport(c *ui.Context, parent string) {
+	if s.Actions == nil || s.busy != "" {
+		return
+	}
+	s.busy = s.textFor(c).exportAction
+	s.busyMode = "export"
+	s.exportErr = ""
+	s.notice = ""
+	s.progress = ""
+	s.cancel = s.Actions.Export(parent, func(d, total int) {
+		s.progress = fmt.Sprintf("%d / %d", d, total)
+		c.Invalidate()
+	}, func(res app.ExportResult, err error) {
+		s.busy = ""
+		s.busyMode = ""
+		s.cancel = nil
+		s.progress = ""
+		if err != nil {
+			if !errors.Is(err, context.Canceled) {
+				s.exportErr = s.textFor(c).exportFailed
+			}
+			c.Invalidate()
+			return
+		}
+		s.LastExport = time.Now()
+		s.exportDir = res.Dir
+		s.notice = s.textFor(c).exportSuccess(res.Days, res.Entries)
+		c.Invalidate()
+	})
+}
+
+func (s *SettingsState) startLibraryChange(c *ui.Context, target string) {
+	if s.Actions == nil || s.busy != "" {
+		return
+	}
+	s.busy = s.textFor(c).copyingLibrary
+	s.busyMode = "copy"
+	s.err = ""
+	s.notice = ""
+	s.oldRoot = ""
+	s.progress = ""
+	s.cancel = s.Actions.ChangeLibrary(target, func(copied, total int64) {
+		s.progress = sizeLabel(copied) + " / " + sizeLabel(total)
+		c.Invalidate()
+	}, func(res LibraryChange, err error) {
+		s.busy = ""
+		s.busyMode = ""
+		s.cancel = nil
+		s.progress = ""
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				c.Invalidate()
+				return
+			}
+			s.err = s.copyError(c, err)
+			c.Invalidate()
+			return
+		}
+		s.Library = target
+		if res.OldRoot != "" {
+			s.oldRoot = res.OldRoot
+		}
+		c.Invalidate()
+	})
+}
+
+func (s *SettingsState) copyError(c *ui.Context, err error) string {
+	t := s.textFor(c)
+	switch {
+	case errors.Is(err, app.ErrUnsafeLocation):
+		return t.unsafePath
+	case errors.Is(err, app.ErrTargetNotEmpty):
+		return t.folderNotEmpty
+	}
+	return t.libraryCopyFailed(err.Error())
+}
+
+func (s *SettingsState) textFor(c *ui.Context) text { return textFor(Lang(c.Locale())) }
+
+func revealPath(c *ui.Context, path string) {
+	if path == "" {
+		return
+	}
+	c.OpenURL((&url.URL{Scheme: "file", Path: path}).String())
+}

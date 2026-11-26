@@ -207,3 +207,17 @@ func TestEntryTagClickFilters(t *testing.T) {
 		t.Errorf("筛选结果 = %+v", s.search.entries)
 	}
 }
+
+func TestClockFormat(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := &State{
+		Entries: searchEntries(t), Now: at(t), Lang: LangZh, Theme: ThemeLight,
+		Actions: fake, Clock: &ClockPrefs{Format: TimeFormat12},
+	}
+	tt := ui.NewTester(s.View, 760, 820)
+	for _, want := range []string{"10:00 AM", "9:00 AM", "8:00 AM"} {
+		if !tt.HasText(want) {
+			t.Errorf("12 小时制缺少 %q；现有文本 %q", want, tt.Texts())
+		}
+	}
+}

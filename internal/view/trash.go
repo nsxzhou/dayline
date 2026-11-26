@@ -56,11 +56,11 @@ func deletionDay(ev app.EntryView) model.Day {
 	return model.Day(ev.Entry.DeletedAt.In(time.Local).Format("2006-01-02"))
 }
 
-func trashClock(ev app.EntryView) string {
+func (s *State) trashClock(ev app.EntryView) string {
 	if ev.Entry.DeletedAt == nil {
 		return ""
 	}
-	return ev.Entry.DeletedAt.In(time.Local).Format("15:04")
+	return formatClock(ev.Entry.DeletedAt.In(time.Local), s.timeFormat())
 }
 
 // enterTrash 切到回收站，记住时间线的视口与选中。
@@ -272,7 +272,7 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 		}).
 		Children(func() {
 			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
-				ui.Text(c, trashClock(ev)).TextAlign(ui.End).
+				ui.Text(c, s.trashClock(ev)).TextAlign(ui.End).
 					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
@@ -480,6 +480,12 @@ func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w fl
 		more.Menu(func(m *ui.Menu) {
 			if m.Item(t.backToTimeline).Chosen() {
 				s.exitTrash(c)
+			}
+			if m.Item(t.exportAction).Chosen() {
+				s.chooseExport(c)
+			}
+			if m.Item(t.settingsAction).Chosen() && s.Actions != nil {
+				s.Actions.OpenSettings()
 			}
 		})
 	})

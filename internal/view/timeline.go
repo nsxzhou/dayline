@@ -63,6 +63,11 @@ type Actions interface {
 	Purge(id, title, message, confirm, cancel string, done func(bool, error))
 	PurgeOld(before time.Time, title, message, confirm, cancel string, done func(int, error))
 
+	// 设置与导出。
+	OpenSettings()
+	PickFolder(title, message string, done func(string, error))
+	Export(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
+
 	// 附件：先落盘（Stage），再解码缩略图，最后按路径交给系统打开。
 	Stage(files []string, done func([]app.Staged, error))
 	PickFiles(done func([]string))
@@ -109,6 +114,12 @@ type State struct {
 
 	// viewportH 是上一帧窗口高度，空结果占位用。
 	viewportH float32
+
+	// Clock 是主窗口与设置窗口共享的时间格式。
+	Clock *ClockPrefs
+
+	// export 非 nil 时显示导出进度层。
+	export *exportState
 
 	// trash 非 nil 时主窗口显示回收站；trashReturn 是返回时间线后的落点。
 	trash       *trashState
@@ -354,12 +365,12 @@ func (s *State) View(c *ui.Context) {
 			return t.emptyTrash
 		default:
 			if s.trash != nil {
-				return trashClock(r.entry) + " " + r.entry.Entry.Body
+				return s.trashClock(r.entry) + " " + r.entry.Entry.Body
 			}
 			if s.searchActive() {
-				return t.openResult(clock(r.entry.Entry))
+				return t.openResult(s.clock(r.entry.Entry))
 			}
-			return clock(r.entry.Entry) + " " + r.entry.Entry.Body
+			return s.clock(r.entry.Entry) + " " + r.entry.Entry.Body
 		}
 	}
 	if s.composer.scrollTop {
@@ -411,6 +422,7 @@ func (s *State) View(c *ui.Context) {
 	}
 	s.trimImages()
 	s.previewLayer(c, t, pal, w, h)
+	s.exportLayer(c, t, pal)
 }
 
 func (s *State) addPendingToast(c *ui.Context) {
@@ -551,6 +563,12 @@ func (s *State) bindKeys(c *ui.Context) {
 			s.openSearch(c)
 		}
 	})
+	c.OnWindowShortcut(ui.Cmd, ui.KeyComma, func() {
+		if s.Actions != nil {
+			s.Actions.OpenSettings()
+		}
+	})
+	c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyE, func() { s.chooseExport(c) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEnter, func() {
 		if s.trash != nil {
 			return
@@ -1061,7 +1079,7 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 		}).
 		Children(func() {
 			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(ev.Entry)).TextAlign(ui.End).
+				ui.Text(c, s.clock(ev.Entry)).TextAlign(ui.End).
 					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
@@ -1429,7 +1447,7 @@ func (s *State) nowTick(c *ui.Context, t text, pal Palette, g geometry) {
 			ui.Column(c).Width(g.timeSlot).Children(func() {
 				ui.Text(c, t.nowLabel).Width(g.timeSlot).TextAlign(ui.End).
 					FontSize(10).TextColor(pal.Muted)
-				ui.Text(c, clockAt(now)).Width(g.timeSlot).TextAlign(ui.End).
+				ui.Text(c, s.clockNow(now)).Width(g.timeSlot).TextAlign(ui.End).
 					Font("SF Mono").FontSize(11).FontWeight(500).TextColor(pal.Accent)
 			})
 		})
@@ -1595,11 +1613,11 @@ func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
 }
 
 // clock 按记录发生时的时区偏移显示时间。
-func clock(e model.Entry) string {
-	return e.CreatedAt.In(time.FixedZone("", e.TZOffsetMin*60)).Format("15:04")
+func (s *State) clock(e model.Entry) string {
+	return formatClock(e.CreatedAt.In(time.FixedZone("", e.TZOffsetMin*60)), s.timeFormat())
 }
 
-func clockAt(t time.Time) string { return t.Format("15:04") }
+func (s *State) clockNow(t time.Time) string { return formatClock(t, s.timeFormat()) }
 
 // todaySpineW 是今天脊线的宽度：浅色 2px，深色 1px。
 func todaySpineW(pal Palette) float32 {

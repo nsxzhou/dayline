@@ -8,9 +8,21 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/zhouzirui/dayline/internal/config"
+	"github.com/zhouzirui/dayline/internal/view"
 )
 
-var mainWindow *mygo.Window
+var (
+	mainWindow     *mygo.Window
+	settingsWindow *mygo.Window
+	settingsState  *view.SettingsState
+
+	sess       *session
+	appCfg     config.Config
+	cfgFile    string
+	clockPrefs = &view.ClockPrefs{}
+)
 
 // postToMain 把用例的后台结果送回 UI 线程并重绘。
 //
@@ -32,10 +44,7 @@ func main() {
 	ctx := context.Background()
 	cfgPath, cfgErr := configPath()
 
-	var (
-		sess    *session
-		bootErr error
-	)
+	var bootErr error
 	if cfgErr != nil {
 		bootErr = cfgErr
 	} else {
@@ -56,17 +65,10 @@ func main() {
 			mygo.App.Quit()
 			return
 		}
-		mainWindow = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Dayline",
-			Width:     760,
-			Height:    820,
-			MinWidth:  480,
-			MinHeight: 600,
-			StateKey:  "main",
-			// 44px 自绘顶栏：红绿灯嵌在顶栏左侧，内容从顶栏下方开始。
-			TitleBarStyle: mygo.TitleBarHiddenInset,
-			Content:       ui.View(sess.state.View),
-		})
+		if appCfg.Language != "" {
+			mygo.App.SetLocale(appCfg.Language)
+		}
+		mainWindow = newMainWindow(sess)
 	})
 
 	if err := mygo.App.Run(); err != nil {
@@ -80,6 +82,21 @@ func main() {
 			log.Printf("dayline: 关闭库: %v", err)
 		}
 	}
+}
+
+// newMainWindow 用会话状态建主窗口。换库时也走这里。
+func newMainWindow(st *session) *mygo.Window {
+	return mygo.NewWindow(mygo.WindowOptions{
+		Title:     "Dayline",
+		Width:     760,
+		Height:    820,
+		MinWidth:  480,
+		MinHeight: 600,
+		StateKey:  "main",
+		// 44px 自绘顶栏：红绿灯嵌在顶栏左侧，内容从顶栏下方开始。
+		TitleBarStyle: mygo.TitleBarHiddenInset,
+		Content:       ui.View(st.state.View),
+	})
 }
 
 // configPath 返回用户数据目录下的设置文件。

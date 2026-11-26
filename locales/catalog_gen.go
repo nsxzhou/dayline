@@ -875,3 +875,365 @@ func CleanUpConfirm() string { return In(i18n.Locale()).CleanUpConfirm() }
 func (msgs Messages) CleanUpConfirm() string {
 	return Catalog.Format(msgs.locale, "cleanUpConfirm", nil)
 }
+
+// Settings says "设置"
+// in the language the app shows.
+func Settings() string { return In(i18n.Locale()).Settings() }
+
+// Settings says "设置"
+// in the language of msgs.
+func (msgs Messages) Settings() string {
+	return Catalog.Format(msgs.locale, "settings", nil)
+}
+
+// General says "通用"
+// in the language the app shows.
+func General() string { return In(i18n.Locale()).General() }
+
+// General says "通用"
+// in the language of msgs.
+func (msgs Messages) General() string {
+	return Catalog.Format(msgs.locale, "general", nil)
+}
+
+// LibrarySection says "库"
+// in the language the app shows.
+func LibrarySection() string { return In(i18n.Locale()).LibrarySection() }
+
+// LibrarySection says "库"
+// in the language of msgs.
+func (msgs Messages) LibrarySection() string {
+	return Catalog.Format(msgs.locale, "librarySection", nil)
+}
+
+// ExportSection says "导出"
+// in the language the app shows.
+func ExportSection() string { return In(i18n.Locale()).ExportSection() }
+
+// ExportSection says "导出"
+// in the language of msgs.
+func (msgs Messages) ExportSection() string {
+	return Catalog.Format(msgs.locale, "exportSection", nil)
+}
+
+// About says "关于"
+// in the language the app shows.
+func About() string { return In(i18n.Locale()).About() }
+
+// About says "关于"
+// in the language of msgs.
+func (msgs Messages) About() string {
+	return Catalog.Format(msgs.locale, "about", nil)
+}
+
+// Language says "语言"
+// in the language the app shows.
+func Language() string { return In(i18n.Locale()).Language() }
+
+// Language says "语言"
+// in the language of msgs.
+func (msgs Messages) Language() string {
+	return Catalog.Format(msgs.locale, "language", nil)
+}
+
+// System says "跟随系统"
+// in the language the app shows.
+func System() string { return In(i18n.Locale()).System() }
+
+// System says "跟随系统"
+// in the language of msgs.
+func (msgs Messages) System() string {
+	return Catalog.Format(msgs.locale, "system", nil)
+}
+
+// SimplifiedChinese says "简体中文"
+// in the language the app shows.
+func SimplifiedChinese() string { return In(i18n.Locale()).SimplifiedChinese() }
+
+// SimplifiedChinese says "简体中文"
+// in the language of msgs.
+func (msgs Messages) SimplifiedChinese() string {
+	return Catalog.Format(msgs.locale, "simplifiedChinese", nil)
+}
+
+// English says "English"
+// in the language the app shows.
+func English() string { return In(i18n.Locale()).English() }
+
+// English says "English"
+// in the language of msgs.
+func (msgs Messages) English() string {
+	return Catalog.Format(msgs.locale, "english", nil)
+}
+
+// TimeFormat says "时间格式"
+// in the language the app shows.
+func TimeFormat() string { return In(i18n.Locale()).TimeFormat() }
+
+// TimeFormat says "时间格式"
+// in the language of msgs.
+func (msgs Messages) TimeFormat() string {
+	return Catalog.Format(msgs.locale, "timeFormat", nil)
+}
+
+// Hour24 says "24 小时"
+// in the language the app shows.
+func Hour24() string { return In(i18n.Locale()).Hour24() }
+
+// Hour24 says "24 小时"
+// in the language of msgs.
+func (msgs Messages) Hour24() string {
+	return Catalog.Format(msgs.locale, "hour24", nil)
+}
+
+// Hour12 says "12 小时"
+// in the language the app shows.
+func Hour12() string { return In(i18n.Locale()).Hour12() }
+
+// Hour12 says "12 小时"
+// in the language of msgs.
+func (msgs Messages) Hour12() string {
+	return Catalog.Format(msgs.locale, "hour12", nil)
+}
+
+// LibraryLocation says "库位置"
+// in the language the app shows.
+func LibraryLocation() string { return In(i18n.Locale()).LibraryLocation() }
+
+// LibraryLocation says "库位置"
+// in the language of msgs.
+func (msgs Messages) LibraryLocation() string {
+	return Catalog.Format(msgs.locale, "libraryLocation", nil)
+}
+
+// ShowInFinder says "在 Finder 中显示"
+// in the language the app shows.
+func ShowInFinder() string { return In(i18n.Locale()).ShowInFinder() }
+
+// ShowInFinder says "在 Finder 中显示"
+// in the language of msgs.
+func (msgs Messages) ShowInFinder() string {
+	return Catalog.Format(msgs.locale, "showInFinder", nil)
+}
+
+// Change says "更改…"
+// in the language the app shows.
+func Change() string { return In(i18n.Locale()).Change() }
+
+// Change says "更改…"
+// in the language of msgs.
+func (msgs Messages) Change() string {
+	return Catalog.Format(msgs.locale, "change", nil)
+}
+
+// LastExport says "上次导出"
+// in the language the app shows.
+func LastExport() string { return In(i18n.Locale()).LastExport() }
+
+// LastExport says "上次导出"
+// in the language of msgs.
+func (msgs Messages) LastExport() string {
+	return Catalog.Format(msgs.locale, "lastExport", nil)
+}
+
+// Never says "从未导出"
+// in the language the app shows.
+func Never() string { return In(i18n.Locale()).Never() }
+
+// Never says "从未导出"
+// in the language of msgs.
+func (msgs Messages) Never() string {
+	return Catalog.Format(msgs.locale, "never", nil)
+}
+
+// ExportAction says "导出…"
+// in the language the app shows.
+func ExportAction() string { return In(i18n.Locale()).ExportAction() }
+
+// ExportAction says "导出…"
+// in the language of msgs.
+func (msgs Messages) ExportAction() string {
+	return Catalog.Format(msgs.locale, "exportAction", nil)
+}
+
+// Version says "版本 {version}"
+// in the language the app shows.
+func Version(version string) string { return In(i18n.Locale()).Version(version) }
+
+// Version says "版本 {version}"
+// in the language of msgs.
+func (msgs Messages) Version(version string) string {
+	return Catalog.Format(msgs.locale, "version", map[string]any{"version": version})
+}
+
+// OldLibraryRemains says "旧库保留在：{path}"
+// in the language the app shows.
+func OldLibraryRemains(path string) string { return In(i18n.Locale()).OldLibraryRemains(path) }
+
+// OldLibraryRemains says "旧库保留在：{path}"
+// in the language of msgs.
+func (msgs Messages) OldLibraryRemains(path string) string {
+	return Catalog.Format(msgs.locale, "oldLibraryRemains", map[string]any{"path": path})
+}
+
+// CopyingLibrary says "正在复制库…"
+// in the language the app shows.
+func CopyingLibrary() string { return In(i18n.Locale()).CopyingLibrary() }
+
+// CopyingLibrary says "正在复制库…"
+// in the language of msgs.
+func (msgs Messages) CopyingLibrary() string {
+	return Catalog.Format(msgs.locale, "copyingLibrary", nil)
+}
+
+// UnsafePath says "这个位置会损坏数据库，请选择本地磁盘上的文件夹。"
+// in the language the app shows.
+func UnsafePath() string { return In(i18n.Locale()).UnsafePath() }
+
+// UnsafePath says "这个位置会损坏数据库，请选择本地磁盘上的文件夹。"
+// in the language of msgs.
+func (msgs Messages) UnsafePath() string {
+	return Catalog.Format(msgs.locale, "unsafePath", nil)
+}
+
+// OpenExistingLibrary says "打开这个库？"
+// in the language the app shows.
+func OpenExistingLibrary() string { return In(i18n.Locale()).OpenExistingLibrary() }
+
+// OpenExistingLibrary says "打开这个库？"
+// in the language of msgs.
+func (msgs Messages) OpenExistingLibrary() string {
+	return Catalog.Format(msgs.locale, "openExistingLibrary", nil)
+}
+
+// OpenLibrary says "打开"
+// in the language the app shows.
+func OpenLibrary() string { return In(i18n.Locale()).OpenLibrary() }
+
+// OpenLibrary says "打开"
+// in the language of msgs.
+func (msgs Messages) OpenLibrary() string {
+	return Catalog.Format(msgs.locale, "openLibrary", nil)
+}
+
+// FolderNotEmpty says "这个文件夹里有 Dayline 不认识的文件。"
+// in the language the app shows.
+func FolderNotEmpty() string { return In(i18n.Locale()).FolderNotEmpty() }
+
+// FolderNotEmpty says "这个文件夹里有 Dayline 不认识的文件。"
+// in the language of msgs.
+func (msgs Messages) FolderNotEmpty() string {
+	return Catalog.Format(msgs.locale, "folderNotEmpty", nil)
+}
+
+// ExportNote says "Dayline Export/ 的现有内容会被替换。"
+// in the language the app shows.
+func ExportNote() string { return In(i18n.Locale()).ExportNote() }
+
+// ExportNote says "Dayline Export/ 的现有内容会被替换。"
+// in the language of msgs.
+func (msgs Messages) ExportNote() string {
+	return Catalog.Format(msgs.locale, "exportNote", nil)
+}
+
+// ExportSuccess says "已导出 {days, number} 天、{entries, number} 条记录"
+// in the language the app shows.
+func ExportSuccess(days int, entries int) string {
+	return In(i18n.Locale()).ExportSuccess(days, entries)
+}
+
+// ExportSuccess says "已导出 {days, number} 天、{entries, number} 条记录"
+// in the language of msgs.
+func (msgs Messages) ExportSuccess(days int, entries int) string {
+	return Catalog.Format(msgs.locale, "exportSuccess", map[string]any{"days": days, "entries": entries})
+}
+
+// ExportFailed says "导出失败：目标文件夹不可写。没有生成任何文件。"
+// in the language the app shows.
+func ExportFailed() string { return In(i18n.Locale()).ExportFailed() }
+
+// ExportFailed says "导出失败：目标文件夹不可写。没有生成任何文件。"
+// in the language of msgs.
+func (msgs Messages) ExportFailed() string {
+	return Catalog.Format(msgs.locale, "exportFailed", nil)
+}
+
+// ChooseExportFolder says "选择导出到的文件夹"
+// in the language the app shows.
+func ChooseExportFolder() string { return In(i18n.Locale()).ChooseExportFolder() }
+
+// ChooseExportFolder says "选择导出到的文件夹"
+// in the language of msgs.
+func (msgs Messages) ChooseExportFolder() string {
+	return Catalog.Format(msgs.locale, "chooseExportFolder", nil)
+}
+
+// ChooseLibraryFolder says "选择库文件夹"
+// in the language the app shows.
+func ChooseLibraryFolder() string { return In(i18n.Locale()).ChooseLibraryFolder() }
+
+// ChooseLibraryFolder says "选择库文件夹"
+// in the language of msgs.
+func (msgs Messages) ChooseLibraryFolder() string {
+	return Catalog.Format(msgs.locale, "chooseLibraryFolder", nil)
+}
+
+// Cancel says "取消"
+// in the language the app shows.
+func Cancel() string { return In(i18n.Locale()).Cancel() }
+
+// Cancel says "取消"
+// in the language of msgs.
+func (msgs Messages) Cancel() string {
+	return Catalog.Format(msgs.locale, "cancel", nil)
+}
+
+// SettingsLoadFailed says "无法读取设置。"
+// in the language the app shows.
+func SettingsLoadFailed() string { return In(i18n.Locale()).SettingsLoadFailed() }
+
+// SettingsLoadFailed says "无法读取设置。"
+// in the language of msgs.
+func (msgs Messages) SettingsLoadFailed() string {
+	return Catalog.Format(msgs.locale, "settingsLoadFailed", nil)
+}
+
+// LibraryCopyFailed says "无法复制库：{reason}。当前库未改变。"
+// in the language the app shows.
+func LibraryCopyFailed(reason string) string { return In(i18n.Locale()).LibraryCopyFailed(reason) }
+
+// LibraryCopyFailed says "无法复制库：{reason}。当前库未改变。"
+// in the language of msgs.
+func (msgs Messages) LibraryCopyFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "libraryCopyFailed", map[string]any{"reason": reason})
+}
+
+// Exporting says "正在导出…"
+// in the language the app shows.
+func Exporting() string { return In(i18n.Locale()).Exporting() }
+
+// Exporting says "正在导出…"
+// in the language of msgs.
+func (msgs Messages) Exporting() string {
+	return Catalog.Format(msgs.locale, "exporting", nil)
+}
+
+// ExportCanceling says "正在取消…"
+// in the language the app shows.
+func ExportCanceling() string { return In(i18n.Locale()).ExportCanceling() }
+
+// ExportCanceling says "正在取消…"
+// in the language of msgs.
+func (msgs Messages) ExportCanceling() string {
+	return Catalog.Format(msgs.locale, "exportCanceling", nil)
+}
+
+// SettingsAction says "设置…"
+// in the language the app shows.
+func SettingsAction() string { return In(i18n.Locale()).SettingsAction() }
+
+// SettingsAction says "设置…"
+// in the language of msgs.
+func (msgs Messages) SettingsAction() string {
+	return Catalog.Format(msgs.locale, "settingsAction", nil)
+}

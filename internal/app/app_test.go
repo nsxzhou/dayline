@@ -874,3 +874,80 @@ func TestTrashAndPurge(t *testing.T) {
 		t.Errorf("保留的条目没了: %+v", trash)
 	}
 }
+
+func TestCopyLibraryTo(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "pic.png")
+	writePNG(t, src, 10, 8)
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "要复制过去", Files: []string{src}}); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "newlib")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var copied int64
+	if err := f.app.CopyLibraryTo(ctx, target, func(c, n int64) { copied = c }); err != nil {
+		t.Fatal(err)
+	}
+	if copied == 0 {
+		t.Errorf("没有进度")
+	}
+	if err := ValidateLibrary(ctx, target); err != nil {
+		t.Errorf("副本校验失败: %v", err)
+	}
+	attDir := filepath.Join(target, "attachments")
+	var files int
+	_ = filepath.WalkDir(attDir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files++
+		}
+		return nil
+	})
+	if files != 1 {
+		t.Errorf("附件复制了 %d 个", files)
+	}
+
+	if err := f.app.CopyLibraryTo(ctx, "/Users/me/Library/Mobile Documents/x", nil); !errors.Is(err, ErrUnsafeLocation) {
+		t.Errorf("iCloud 路径应当被拒，得到 %v", err)
+	}
+	notEmpty := t.TempDir()
+	if err := os.WriteFile(filepath.Join(notEmpty, "x.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.CopyLibraryTo(ctx, notEmpty, nil); !errors.Is(err, ErrTargetNotEmpty) {
+		t.Errorf("非空目录应当被拒，得到 %v", err)
+	}
+}
+
+func TestExportProgressAndCancel(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "导出进度"}); err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	var steps []int
+	res, err := f.app.ExportWith(ctx, parent, func(done, total int) {
+		if done == 0 || done == total {
+			steps = append(steps, done)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) < 2 || steps[0] != 0 || steps[len(steps)-1] != res.Days {
+		t.Errorf("进度 = %v，天数 = %d", steps, res.Days)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	parent2 := t.TempDir()
+	if _, err := f.app.ExportWith(canceled, parent2, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("取消后 = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(parent2, "Dayline Export")); !os.IsNotExist(err) {
+		t.Errorf("取消后留下了导出目录")
+	}
+}

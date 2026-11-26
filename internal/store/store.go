@@ -93,3 +93,37 @@ func (s *Store) configure(ctx context.Context) error {
 
 // ErrInvalidStore 表示库本身不可用（损坏、位于不支持的磁盘等）。
 var ErrInvalidStore = errors.New("store: 库不可用")
+
+// Checkpoint 把 WAL 合并回主库，供复制库前调用。
+func (s *Store) Checkpoint(ctx context.Context) error {
+	if _, err := s.db.Execute(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		return fmt.Errorf("store: checkpoint: %w", err)
+	}
+	return nil
+}
+
+// CheckReadable 打开数据库并确认版本不高于本程序；不写、不迁移。
+//
+// 换库前用它校验复制下来的文件；失败时调用方保持当前库不变。
+func CheckReadable(ctx context.Context, path string) error {
+	db, err := sqlite.Open(ctx, path, sqlite.OpenOptions{})
+	if err != nil {
+		return fmt.Errorf("store: 打开 %s: %w", path, err)
+	}
+	defer db.Close()
+	rows, err := db.Query(ctx, `PRAGMA user_version`)
+	if err != nil {
+		return fmt.Errorf("store: 读取 %s 的版本: %w", path, err)
+	}
+	if len(rows.Values) == 0 {
+		return fmt.Errorf("store: %s 没有版本号", path)
+	}
+	v, err := asInt64(rows.Values[0][0])
+	if err != nil {
+		return err
+	}
+	if int(v) > latestVersion() {
+		return ErrSchemaTooNew
+	}
+	return nil
+}

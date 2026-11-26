@@ -81,6 +81,43 @@ type text struct {
 
 	attachments func(n int) string
 
+	settings            string
+	settingsAction      string
+	exporting           string
+	exportCanceling     string
+	general             string
+	librarySection      string
+	exportSection       string
+	about               string
+	language            string
+	systemLanguage      string
+	simplifiedChinese   string
+	english             string
+	timeFormat          string
+	hour24              string
+	hour12              string
+	libraryLocation     string
+	showInFinder        string
+	change              string
+	lastExport          string
+	never               string
+	exportAction        string
+	version             func(version string) string
+	oldLibraryRemains   func(path string) string
+	copyingLibrary      string
+	libraryCopyFailed   func(reason string) string
+	unsafePath          string
+	openExistingLibrary string
+	openLibrary         string
+	folderNotEmpty      string
+	exportNote          string
+	exportSuccess       func(days, entries int) string
+	exportFailed        string
+	chooseExportFolder  string
+	chooseLibraryFolder string
+	cancel              string
+	settingsLoadFailed  string
+
 	searchLabel           string
 	recycleBin            string
 	backToTimeline        string
@@ -179,6 +216,43 @@ func textFor(l Lang) text {
 		editOther:    lc.EditOther(),
 
 		attachments: lc.AttachmentsCount,
+
+		settings:            lc.Settings(),
+		settingsAction:      lc.SettingsAction(),
+		exporting:           lc.Exporting(),
+		exportCanceling:     lc.ExportCanceling(),
+		general:             lc.General(),
+		librarySection:      lc.LibrarySection(),
+		exportSection:       lc.ExportSection(),
+		about:               lc.About(),
+		language:            lc.Language(),
+		systemLanguage:      lc.System(),
+		simplifiedChinese:   lc.SimplifiedChinese(),
+		english:             lc.English(),
+		timeFormat:          lc.TimeFormat(),
+		hour24:              lc.Hour24(),
+		hour12:              lc.Hour12(),
+		libraryLocation:     lc.LibraryLocation(),
+		showInFinder:        lc.ShowInFinder(),
+		change:              lc.Change(),
+		lastExport:          lc.LastExport(),
+		never:               lc.Never(),
+		exportAction:        lc.ExportAction(),
+		version:             lc.Version,
+		oldLibraryRemains:   lc.OldLibraryRemains,
+		copyingLibrary:      lc.CopyingLibrary(),
+		libraryCopyFailed:   lc.LibraryCopyFailed,
+		unsafePath:          lc.UnsafePath(),
+		openExistingLibrary: lc.OpenExistingLibrary(),
+		openLibrary:         lc.OpenLibrary(),
+		folderNotEmpty:      lc.FolderNotEmpty(),
+		exportNote:          lc.ExportNote(),
+		exportSuccess:       lc.ExportSuccess,
+		exportFailed:        lc.ExportFailed(),
+		chooseExportFolder:  lc.ChooseExportFolder(),
+		chooseLibraryFolder: lc.ChooseLibraryFolder(),
+		cancel:              lc.Cancel(),
+		settingsLoadFailed:  lc.SettingsLoadFailed(),
 
 		searchLabel:           lc.Search(),
 		recycleBin:            lc.RecycleBin(),

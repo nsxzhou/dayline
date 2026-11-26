@@ -19,6 +19,12 @@ var ErrNoLibrary = errors.New("config: 没有库位置")
 type Config struct {
 	// Library 是库目录的绝对路径；空表示还没选过，用默认位置。
 	Library string `json:"library"`
+	// Language 是界面语言；空表示跟随系统。
+	Language string `json:"language,omitempty"`
+	// TimeFormat 是 "24" 或 "12"；空按 24 小时。
+	TimeFormat string `json:"timeFormat,omitempty"`
+	// LastExportUnix 是上次成功导出的 Unix 毫秒；0 表示从未导出。
+	LastExportUnix int64 `json:"lastExport,omitempty"`
 }
 
 // Load 读取配置；文件不存在不是错误，返回零值。

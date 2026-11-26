@@ -59,6 +59,8 @@ type fakeActions struct {
 	trashEntries   []app.EntryView
 	purges         []string
 	purgeOlds      []time.Time
+	settingsOpened int
+	exportCalls    []string
 	tagUsages      []model.TagUsage
 	searchEntries  []app.EntryView
 	firstEntries   []app.EntryView
@@ -88,6 +90,8 @@ type fakeActions struct {
 	onTrash      func(done func([]app.EntryView, error))
 	onPurge      func(id, title, message, confirm, cancel string, done func(bool, error))
 	onPurgeOld   func(before time.Time, title, message, confirm, cancel string, done func(int, error))
+	onPick       func(title, message string, done func(string, error))
+	onExport     func(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
 }
 
 func (f *fakeActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
@@ -137,6 +141,25 @@ func (f *fakeActions) Edit(id, body string, tags []string, add []app.Staged, rem
 	if f.onEdit != nil {
 		f.onEdit(id, body, tags, done)
 	}
+}
+
+func (f *fakeActions) OpenSettings() { f.settingsOpened++ }
+
+func (f *fakeActions) PickFolder(title, message string, done func(string, error)) {
+	if f.onPick != nil {
+		f.onPick(title, message, done)
+		return
+	}
+	done("", nil)
+}
+
+func (f *fakeActions) Export(parent string, progress func(done, total int), done func(app.ExportResult, error)) func() {
+	f.exportCalls = append(f.exportCalls, parent)
+	if f.onExport != nil {
+		return f.onExport(parent, progress, done)
+	}
+	done(app.ExportResult{}, nil)
+	return func() {}
 }
 
 func (f *fakeActions) Trash(done func([]app.EntryView, error)) {

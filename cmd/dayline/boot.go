@@ -29,6 +29,7 @@ type session struct {
 // 启动顺序固定：配置 → 开库 → 迁移 → 草稿 → 时间线 → 窗口。
 // 任何一步失败都返回错误，由调用方在 app 线程里弹对话框而不是进界面。
 func boot(ctx context.Context, cfgPath string) (*session, error) {
+	cfgFile = cfgPath
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return nil, err
@@ -43,11 +44,22 @@ func boot(ctx context.Context, cfgPath string) (*session, error) {
 			return nil, err
 		}
 	}
+	appCfg = cfg
+	if cfg.TimeFormat == string(view.TimeFormat12) {
+		clockPrefs.Format = view.TimeFormat12
+	} else {
+		clockPrefs.Format = view.TimeFormat24
+	}
 	return openSession(ctx, cfg)
 }
 
 // openSession 打开库并取好首屏数据；它不碰界面，测试可以直接调用。
 func openSession(ctx context.Context, cfg config.Config) (*session, error) {
+	if cfg.TimeFormat == string(view.TimeFormat12) {
+		clockPrefs.Format = view.TimeFormat12
+	} else {
+		clockPrefs.Format = view.TimeFormat24
+	}
 	if cfg.Library == "" {
 		return nil, fmt.Errorf("启动: 没有库位置: %w", config.ErrNoLibrary)
 	}
@@ -93,6 +105,7 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 			Now:          now,
 			Theme:        view.ThemeAuto,
 			Live:         true,
+			Clock:        clockPrefs,
 			Actions:      viewActions{a},
 		},
 	}, nil

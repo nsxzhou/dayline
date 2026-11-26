@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"errors"
 	"image"
 	"image/color"
@@ -303,5 +304,85 @@ func TestThumbErrors(t *testing.T) {
 	}
 	if _, err := l.Thumb(bs.Attachment("e1", at), 256); err == nil {
 		t.Error("损坏的图片没有报错")
+	}
+}
+
+func TestInspectDirStates(t *testing.T) {
+	dir := t.TempDir()
+	state, err := InspectDir(dir)
+	if err != nil || state != DirEmpty {
+		t.Fatalf("空目录 = %v, %v", state, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".DS_Store"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := InspectDir(dir); state != DirEmpty {
+		t.Errorf("只有 .DS_Store 应当是空目录，得到 %v", state)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "other.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := InspectDir(dir); state != DirUnknown {
+		t.Errorf("陌生文件应当 Unknown，得到 %v", state)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dayline.db"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := InspectDir(dir); state != DirLibrary {
+		t.Errorf("有 dayline.db 应当 Library，得到 %v", state)
+	}
+}
+
+func TestUnsafeLocation(t *testing.T) {
+	for _, p := range []string{
+		"/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Dayline",
+		"/Users/me/CloudStorage/Dropbox/Dayline",
+	} {
+		if !UnsafeLocation(p) {
+			t.Errorf("%s 应当被拒", p)
+		}
+	}
+	if UnsafeLocation("/Users/me/Documents/Dayline") {
+		t.Errorf("本地目录被拒")
+	}
+}
+
+func TestCopyLibrary(t *testing.T) {
+	src := newLib(t)
+	att := filepath.Join(src.AttachmentsDir(), "2026", "11", "a.png")
+	if err := os.MkdirAll(filepath.Dir(att), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, att, 4, 4)
+	if err := os.WriteFile(filepath.Join(src.Root(), "dayline.db"), []byte("db"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src.ThumbsDir(), "thumb.png"), []byte("cache"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var copied, total int64
+	if err := CopyLibrary(context.Background(), src.Root(), dst, func(c, n int64) {
+		copied, total = c, n
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if copied == 0 || copied != total {
+		t.Errorf("进度 = %d / %d", copied, total)
+	}
+	for _, rel := range []string{"dayline.db", filepath.Join("attachments", "2026", "11", "a.png")} {
+		if _, err := os.Stat(filepath.Join(dst, rel)); err != nil {
+			t.Errorf("%s 没有复制: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dst, ".cache")); !os.IsNotExist(err) {
+		t.Errorf(".cache 不该复制")
+	}
+	RemoveCopy(dst)
+	if _, err := os.Stat(filepath.Join(dst, "dayline.db")); !os.IsNotExist(err) {
+		t.Errorf("RemoveCopy 没删数据库")
 	}
 }

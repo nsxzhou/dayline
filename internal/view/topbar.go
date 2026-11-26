@@ -139,15 +139,7 @@ func (s *State) moreButton(c *ui.Context, t text, pal Palette) ui.Element {
 	b.Children(func() {
 		ui.Text(c, "···").FontSize(14).TextColor(pal.Muted)
 	})
-	b.Menu(func(m *ui.Menu) {
-		if m.Item(t.recycleBin).Chosen() {
-			s.enterTrash(c)
-		}
-		m.Separator()
-		if m.Item(t.filterByTag).Chosen() {
-			s.openFilter(c)
-		}
-	})
+	b.Menu(s.moreMenu(c, t))
 	return b
 }
 
@@ -229,3 +221,24 @@ func (s *State) tagTreeRow(c *ui.Context, t text, pal Palette, depth int, tag *m
 var magnifierSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.4 15.4 21 21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`))
 
 var filterSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`))
+
+// moreMenu 是主窗口的「更多」菜单。
+func (s *State) moreMenu(c *ui.Context, t text) func(*ui.Menu) {
+	return func(m *ui.Menu) {
+		if m.Item(t.recycleBin).Chosen() {
+			s.enterTrash(c)
+		}
+		if m.Item(t.exportAction).Chosen() {
+			s.chooseExport(c)
+		}
+		if m.Item(t.settingsAction).Chosen() {
+			if s.Actions != nil {
+				s.Actions.OpenSettings()
+			}
+		}
+		m.Separator()
+		if m.Item(t.filterByTag).Chosen() {
+			s.openFilter(c)
+		}
+	}
+}

@@ -19,7 +19,7 @@ func TestLoadMissingIsZero(t *testing.T) {
 
 func TestSaveAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
-	want := Config{Library: "/Users/me/Documents/Dayline"}
+	want := Config{Library: "/Users/me/Documents/Dayline", Language: "en", TimeFormat: "12", LastExportUnix: 1700000000000}
 	if err := want.Save(path); err != nil {
 		t.Fatal(err)
 	}

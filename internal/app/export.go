@@ -22,10 +22,15 @@ type ExportResult struct {
 }
 
 // Export 把整个库渲染成一组 Markdown 文件。
+func (a *App) Export(ctx context.Context, parent string) (ExportResult, error) {
+	return a.ExportWith(ctx, parent, nil)
+}
+
+// ExportWith 导出并报告进度（已完成天数 / 总天数），可用 ctx 取消。
 //
 // 先写到同级临时目录，成功后再整体替换 `Dayline Export/`：
 // 半途失败不会留下半份导出，也不会破坏上一次的导出。
-func (a *App) Export(ctx context.Context, parent string) (ExportResult, error) {
+func (a *App) ExportWith(ctx context.Context, parent string, progress func(done, total int)) (ExportResult, error) {
 	st, err := os.Stat(parent)
 	if err != nil {
 		return ExportResult{}, fmt.Errorf("app: 导出目标 %s: %w", parent, err)
@@ -60,8 +65,15 @@ func (a *App) Export(ctx context.Context, parent string) (ExportResult, error) {
 	exportedAt := a.now().UTC()
 	res := ExportResult{Dir: final}
 	copied := make(map[string]bool)
+	totalDays := len(days)
+	if progress != nil {
+		progress(0, totalDays)
+	}
 
 	for _, day := range days {
+		if err := ctx.Err(); err != nil {
+			return ExportResult{}, err
+		}
 		entries, err := a.store.EntriesOnDayAsc(ctx, day)
 		if err != nil {
 			return ExportResult{}, err
@@ -120,6 +132,9 @@ func (a *App) Export(ctx context.Context, parent string) (ExportResult, error) {
 		}
 		res.Days++
 		res.Entries += len(entries)
+		if progress != nil {
+			progress(res.Days, totalDays)
+		}
 	}
 
 	if err := os.RemoveAll(final); err != nil {
@@ -134,8 +149,13 @@ func (a *App) Export(ctx context.Context, parent string) (ExportResult, error) {
 
 // ExportAsync 在后台执行 Export。
 func (a *App) ExportAsync(ctx context.Context, parent string, done func(ExportResult, error)) {
+	a.ExportAsyncWith(ctx, parent, nil, done)
+}
+
+// ExportAsyncWith 在后台导出并报告进度。
+func (a *App) ExportAsyncWith(ctx context.Context, parent string, progress func(done, total int), done func(ExportResult, error)) {
 	async(a, ctx, func(ctx context.Context) (ExportResult, error) {
-		return a.Export(ctx, parent)
+		return a.ExportWith(ctx, parent, progress)
 	}, done)
 }
 
