@@ -557,3 +557,45 @@ func TestDeleteRestoreAsync(t *testing.T) {
 		t.Errorf("RestoreAsync 后条目仍在回收站")
 	}
 }
+
+func TestTimelinePaging(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	day := model.DayOf(f.now)
+	for i, id := range []string{"e1", "e2", "e3", "e4", "e5"} {
+		e, err := model.NewEntry(id, f.now.Add(-time.Duration(i)*time.Hour), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.CreateEntry(ctx, e, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var got []string
+	page, err := f.app.Timeline(ctx, day, nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		for _, e := range page.Entries {
+			got = append(got, e.Entry.ID)
+		}
+		if page.Next == nil {
+			break
+		}
+		page, err = f.app.TimelineAfter(ctx, *page.Next, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"e1", "e2", "e3", "e4", "e5"}
+	if len(got) != len(want) {
+		t.Fatalf("翻页结果 = %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("翻页结果 = %v，想要 %v", got, want)
+		}
+	}
+}

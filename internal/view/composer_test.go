@@ -36,6 +36,7 @@ type fakeActions struct {
 	copies  []string
 	deletes []string
 	restore []string
+	mores   []app.TimelineCursor
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
 	deferCapture bool
@@ -45,6 +46,7 @@ type fakeActions struct {
 	onCopy       func(id string, done func(app.CopyResult, error))
 	onDelete     func(id string, done func(error))
 	onRestore    func(id string, done func(error))
+	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
 }
 
 func (f *fakeActions) Capture(body string, done func(app.EntryView, error)) {
@@ -99,6 +101,13 @@ func (f *fakeActions) Restore(id string, done func(error)) {
 	f.restore = append(f.restore, id)
 	if f.onRestore != nil {
 		f.onRestore(id, done)
+	}
+}
+
+func (f *fakeActions) More(after app.TimelineCursor, done func(app.TimelinePage, error)) {
+	f.mores = append(f.mores, after)
+	if f.onMore != nil {
+		f.onMore(after, done)
 	}
 }
 

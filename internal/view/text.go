@@ -47,6 +47,7 @@ type text struct {
 	deleteFailed  string
 	restoreFailed string
 	copyFailed    string
+	loadFailed    string
 
 	saveDiskFull string
 	saveReadOnly string
@@ -86,6 +87,7 @@ var zhText = text{
 	deleteFailed:  "无法移到回收站。请重试。",
 	restoreFailed: "无法恢复。请重试。",
 	copyFailed:    "无法复制。请重试。",
+	loadFailed:    "无法加载更多记录。请重试。",
 
 	saveDiskFull: "无法保存：磁盘已满。请腾出空间后重试。草稿已保留。",
 	saveReadOnly: "无法保存：库是只读的。请检查文件夹权限后重试。草稿已保留。",
@@ -128,6 +130,7 @@ var enText = text{
 	deleteFailed:  "Couldn't move to the Recycle Bin. Try again.",
 	restoreFailed: "Couldn't restore. Try again.",
 	copyFailed:    "Couldn't duplicate. Try again.",
+	loadFailed:    "Couldn't load more entries. Try again.",
 
 	saveDiskFull: "Couldn't save: the disk is full. Free up space and try again. Your draft is safe.",
 	saveReadOnly: "Couldn't save: the library is read-only. Check the folder permissions and try again. Your draft is safe.",

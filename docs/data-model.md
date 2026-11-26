@@ -153,7 +153,7 @@ v1 需要支持的全部读取：
 | 场景 | 查询 |
 |---|---|
 | 今天 | `WHERE day = ? AND deleted_at IS NULL ORDER BY created_at DESC` |
-| 最近 N 天（时间线分页） | `WHERE day <= ? AND deleted_at IS NULL ORDER BY day DESC, created_at DESC LIMIT ?` |
+| 最近 N 天（时间线分页） | 第一页 `WHERE day <= ? AND deleted_at IS NULL ORDER BY day DESC, created_at DESC, id DESC LIMIT ?`；后续页用 `(day, created_at, id)` 键集 |
 | 按标签 | join `entry_tags` on `tag_id = ?` |
 | 按标签前缀（层级） | `tags.key LIKE 'work/%'` |
 | 关键词搜索 | `body LIKE '%' || ? || '%'` OR 标签 `name LIKE ...` |

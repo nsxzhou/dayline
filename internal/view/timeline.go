@@ -51,11 +51,13 @@ type Actions interface {
 	Copy(id string, done func(app.CopyResult, error))
 	Delete(id string, done func(error))
 	Restore(id string, done func(error))
+	More(after app.TimelineCursor, done func(app.TimelinePage, error))
 }
 
 // State 是主窗口的全部界面状态。
 type State struct {
 	Entries []app.EntryView // 已按 day 倒序、组内时间倒序排好
+	Next    *app.TimelineCursor
 	Draft   string
 	Now     time.Time
 	Theme   ThemeMode
@@ -70,6 +72,7 @@ type State struct {
 	// md 记住每条正文的测量结果与折叠状态；只在本次会话内有效。
 	md map[string]*mdState
 
+	loadingMore  bool
 	selected     int
 	selectionSet bool
 	hoverRow     int
@@ -78,6 +81,7 @@ type State struct {
 	edit         *editState
 	undo         *undoState
 	flash        *flashState
+	pendingToast *toastRequest
 }
 
 type mdState struct {
@@ -105,6 +109,15 @@ type undoState struct {
 type flashState struct {
 	id    string
 	until time.Time
+}
+
+// toastRequest 由后台回调排队，等下一帧在视图里真正显示：
+// Context.Toast 只能在构建视图时调用。
+type toastRequest struct {
+	id, title, action string
+	timeout           time.Duration
+	onAction          func()
+	onClose           func()
 }
 
 // composerState 是速记行的界面状态。除展开/提交外，其余是内部调度。
@@ -189,6 +202,7 @@ func (s *State) View(c *ui.Context) {
 	today := model.DayOf(now)
 	s.initComposer()
 	s.initSelection()
+	s.addPendingToast(c)
 	s.armDraft(c)
 	s.bindKeys(c)
 	if s.Live {
@@ -200,6 +214,8 @@ func (s *State) View(c *ui.Context) {
 	rows := s.rows(today)
 	s.visible = rows
 	s.list.Selected = &s.selected
+	s.list.NearEnd = 8
+	s.list.EndReached = func(int) { s.loadMore(c) }
 	s.hoverSet = false
 	s.list.Header = func(i int) bool { return rows[i].kind == rowHeader }
 	s.list.Key = func(i int) any {
@@ -256,6 +272,22 @@ func (s *State) View(c *ui.Context) {
 	}
 }
 
+func (s *State) addPendingToast(c *ui.Context) {
+	p := s.pendingToast
+	if p == nil {
+		return
+	}
+	s.pendingToast = nil
+	c.AddToast(ui.Toast{
+		ID: p.id, Title: p.title, Timeout: p.timeout,
+		Action: p.action, OnAction: p.onAction, OnClose: p.onClose,
+	})
+}
+
+func (s *State) queueToast(msg string) {
+	s.pendingToast = &toastRequest{id: msg, title: msg}
+}
+
 func (s *State) initSelection() {
 	if s.selectionSet {
 		return
@@ -283,6 +315,36 @@ func (s *State) finishList(c *ui.Context, listEl ui.Element, rows []row) {
 	if s.selected >= 0 && s.selected < len(rows) && rows[s.selected].kind == rowEntry {
 		s.startEdit(c, rows[s.selected].entry)
 	}
+}
+
+// loadMore 滚到接近底部时取下一页；同一时间只允许一个请求。
+func (s *State) loadMore(c *ui.Context) {
+	if s.loadingMore || s.Next == nil || s.Actions == nil {
+		return
+	}
+	s.loadingMore = true
+	after := *s.Next
+	s.Actions.More(after, func(page app.TimelinePage, err error) {
+		s.loadingMore = false
+		if err != nil {
+			s.queueToast(textFor(s.Lang).loadFailed)
+			c.Invalidate()
+			return
+		}
+		seen := make(map[string]struct{}, len(s.Entries))
+		for _, e := range s.Entries {
+			seen[e.Entry.ID] = struct{}{}
+		}
+		for _, e := range page.Entries {
+			if _, ok := seen[e.Entry.ID]; ok {
+				continue
+			}
+			seen[e.Entry.ID] = struct{}{}
+			s.Entries = append(s.Entries, e)
+		}
+		s.Next = page.Next
+		c.Invalidate()
+	})
 }
 
 func firstEntryRow(rows []row) int {
@@ -565,7 +627,8 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Copy(ev.Entry.ID, func(res app.CopyResult, err error) {
 		if err != nil {
-			c.Toast(textFor(s.Lang).copyFailed)
+			s.queueToast(textFor(s.Lang).copyFailed)
+			c.Invalidate()
 			return
 		}
 		s.Entries = append([]app.EntryView{res.EntryView}, s.Entries...)
@@ -582,7 +645,8 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 	s.Actions.Delete(ev.Entry.ID, func(err error) {
 		t := textFor(s.Lang)
 		if err != nil {
-			c.Toast(t.deleteFailed)
+			s.queueToast(t.deleteFailed)
+			c.Invalidate()
 			return
 		}
 		for i := range s.Entries {
@@ -601,18 +665,16 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 			}
 		}
 		s.undo = &undoState{ev: ev}
-		c.AddToast(ui.Toast{
-			ID:       "undo-delete",
-			Title:    t.movedToTrash,
-			Timeout:  5 * time.Second,
-			Action:   t.undo,
-			OnAction: func() { s.undo = nil; s.restore(c, ev) },
-			OnClose: func() {
+		s.pendingToast = &toastRequest{
+			id: "undo-delete", title: t.movedToTrash, action: t.undo,
+			timeout:  5 * time.Second,
+			onAction: func() { s.undo = nil; s.restore(c, ev) },
+			onClose: func() {
 				if s.undo != nil && s.undo.ev.Entry.ID == ev.Entry.ID {
 					s.undo = nil
 				}
 			},
-		})
+		}
 		c.Invalidate()
 	})
 }
@@ -643,7 +705,8 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Restore(ev.Entry.ID, func(err error) {
 		if err != nil {
-			c.Toast(textFor(s.Lang).restoreFailed)
+			s.queueToast(textFor(s.Lang).restoreFailed)
+			c.Invalidate()
 			return
 		}
 		s.Entries = insertEntry(s.Entries, ev)

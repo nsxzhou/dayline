@@ -33,7 +33,7 @@
 
 **这是 v1 的主体。** 完成时应该可以不再打开 Obsidian 插件。
 
-实施顺序拆成 10 个可独立验收的切片（S1–S10），S4 之后开始日常使用；顺序、每片验收与 M0 遗留项的归属见 [implementation-plan.md](./implementation-plan.md) 的「切片顺序」。**进度：S1 速记、S2 Markdown 渲染、S3 编辑 / 复制 / 删除已完成（2026-11-26），S4 分页待开始。**
+实施顺序拆成 10 个可独立验收的切片（S1–S10），S4 之后开始日常使用；顺序、每片验收与 M0 遗留项的归属见 [implementation-plan.md](./implementation-plan.md) 的「切片顺序」。**进度：S1 速记、S2 Markdown 渲染、S3 编辑 / 复制 / 删除、S4 分页已完成（2026-11-26），S5 标签待开始。**
 
 **交付物**
 

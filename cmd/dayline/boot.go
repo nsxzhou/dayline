@@ -68,7 +68,7 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 		return nil, err
 	}
 	now := time.Now()
-	entries, err := a.Timeline(ctx, model.DayOf(now), 100)
+	page, err := a.Timeline(ctx, model.DayOf(now), nil, app.TimelinePageSize)
 	if err != nil {
 		st.Close()
 		return nil, err
@@ -77,7 +77,8 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 		store: st,
 		app:   a,
 		state: view.State{
-			Entries: entries,
+			Entries: page.Entries,
+			Next:    page.Next,
 			Draft:   draft,
 			Now:     now,
 			Theme:   view.ThemeAuto,
@@ -117,6 +118,10 @@ func (v viewActions) Delete(id string, done func(error)) {
 
 func (v viewActions) Restore(id string, done func(error)) {
 	v.app.RestoreAsync(context.Background(), id, done)
+}
+
+func (v viewActions) More(after app.TimelineCursor, done func(app.TimelinePage, error)) {
+	v.app.TimelineAfterAsync(context.Background(), after, done)
 }
 
 // startupMessage 把启动错误翻成用户能看懂、能行动的话。

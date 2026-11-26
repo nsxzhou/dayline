@@ -107,6 +107,7 @@ func TestEntryContextMenuDeleteUndo(t *testing.T) {
 	if len(s.Entries) != 0 {
 		t.Errorf("删除后仍有条目: %+v", s.Entries)
 	}
+	t.Logf("after delete texts=%q", tt.Texts())
 	if !tt.HasText("已移到回收站") || !tt.HasText("撤销") {
 		t.Errorf("没有撤销条；现有文本 %q", tt.Texts())
 	}
@@ -342,5 +343,72 @@ func TestComposerClickKeepsSelectionEmpty(t *testing.T) {
 	}
 	if s.selected != -1 {
 		t.Errorf("点击写作行顺带选中了行 %d", s.selected)
+	}
+}
+
+func TestTimelineLoadMore(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onMore = func(after app.TimelineCursor, done func(app.TimelinePage, error)) {
+		done(app.TimelinePage{
+			Entries: []app.EntryView{ev(t, "e3", at(t).Add(-2*time.Hour), "第三条记录", nil, 0)},
+		}, nil)
+	}
+	e2 := ev(t, "e2", at(t).Add(-time.Hour), "第二条记录", nil, 0)
+	s := &State{
+		Entries: []app.EntryView{ev(t, "e1", at(t), "第一条记录", nil, 0), e2},
+		Next:    &app.TimelineCursor{Day: e2.Entry.Day, CreatedAt: e2.Entry.CreatedAt, ID: e2.Entry.ID},
+		Now:     at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake,
+	}
+	tt := ui.NewTester(s.View, 760, 820)
+	s.list.EndReached(0)
+	if len(fake.mores) != 1 {
+		t.Fatalf("加载更多调用 = %d", len(fake.mores))
+	}
+	if got := fake.mores[0]; got.ID != "e2" || !got.CreatedAt.Equal(e2.Entry.CreatedAt) {
+		t.Errorf("游标 = %+v", got)
+	}
+	if len(s.Entries) != 3 || s.Entries[2].Entry.ID != "e3" {
+		t.Errorf("追加后条目 = %+v", s.Entries)
+	}
+	if s.Next != nil {
+		t.Errorf("到底后 Next = %+v", s.Next)
+	}
+	tt.Frame()
+	if !tt.HasText("第三条记录") {
+		t.Errorf("加载的记录没有显示；现有文本 %q", tt.Texts())
+	}
+
+	// 到底后再次触发不应请求。
+	s.list.EndReached(0)
+	if len(fake.mores) != 1 {
+		t.Errorf("到底后仍请求了下一頁: %d", len(fake.mores))
+	}
+}
+
+func TestTimelineLoadMoreFailure(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onMore = func(after app.TimelineCursor, done func(app.TimelinePage, error)) {
+		done(app.TimelinePage{}, errors.New("boom"))
+	}
+	e2 := ev(t, "e2", at(t).Add(-time.Hour), "第二条记录", nil, 0)
+	s := &State{
+		Entries: []app.EntryView{ev(t, "e1", at(t), "第一条记录", nil, 0), e2},
+		Next:    &app.TimelineCursor{Day: e2.Entry.Day, CreatedAt: e2.Entry.CreatedAt, ID: e2.Entry.ID},
+		Now:     at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake,
+	}
+	tt := ui.NewTester(s.View, 760, 820)
+	s.list.EndReached(0)
+	if s.loadingMore {
+		t.Errorf("失败后仍在加载")
+	}
+	if len(s.Entries) != 2 {
+		t.Errorf("失败后条目 = %d", len(s.Entries))
+	}
+	if s.Next == nil {
+		t.Errorf("失败后游标被清掉了")
+	}
+	tt.Frame()
+	if !tt.HasText("无法加载更多记录") {
+		t.Errorf("没有加载错误提示；现有文本 %q", tt.Texts())
 	}
 }

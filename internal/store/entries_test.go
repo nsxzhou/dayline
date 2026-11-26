@@ -163,7 +163,7 @@ func TestTimelineOrderingAndPaging(t *testing.T) {
 		}
 	}
 
-	page, err := s.Timeline(ctx, model.Day("2026-11-27"), 10)
+	page, err := s.Timeline(ctx, model.Day("2026-11-27"), nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestTimelineOrderingAndPaging(t *testing.T) {
 		t.Errorf("时间线顺序 = %v", ids(page))
 	}
 
-	limited, err := s.Timeline(ctx, model.Day("2026-11-26"), 2)
+	limited, err := s.Timeline(ctx, model.Day("2026-11-26"), nil, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestTimelineOrderingAndPaging(t *testing.T) {
 	if err := s.DeleteEntry(ctx, "e2", day26.Add(11*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	page, err = s.Timeline(ctx, model.Day("2026-11-27"), 10)
+	page, err = s.Timeline(ctx, model.Day("2026-11-27"), nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,4 +385,50 @@ func ids(entries []model.Entry) []string {
 		out[i] = e.ID
 	}
 	return out
+}
+
+func TestTimelineCursorSameDay(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	base := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+
+	entries := []struct {
+		id string
+		at time.Time
+	}{
+		{"e1", base},
+		{"e2", base}, // 同一毫秒：靠 id 稳定排序
+		{"e3", base.Add(time.Hour)},
+		{"e4", base.Add(2 * time.Hour)},
+		{"e5", base.Add(3 * time.Hour)},
+	}
+	for _, it := range entries {
+		if err := s.CreateEntry(ctx, mustEntry(t, it.id, it.at, it.id), nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var got []string
+	var cursor *TimelineCursor
+	for {
+		page, err := s.Timeline(ctx, model.Day("2026-11-26"), cursor, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, ids(page)...)
+		if len(page) < 2 {
+			break
+		}
+		last := page[len(page)-1]
+		cursor = &TimelineCursor{Day: last.Day, CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+	want := []string{"e5", "e4", "e3", "e2", "e1"}
+	if len(got) != len(want) {
+		t.Fatalf("翻页结果 = %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("翻页结果 = %v，想要 %v", got, want)
+		}
+	}
 }

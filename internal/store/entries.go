@@ -229,17 +229,41 @@ func (s *Store) Days(ctx context.Context) ([]model.Day, error) {
 	return out, nil
 }
 
+// TimelineCursor 是键集分页的位置：最后一条记录的 (day, created_at, id)。
+//
+// id 是 UUIDv7，作为同一毫秒内的时间次序，保证翻页不重不漏。
+type TimelineCursor struct {
+	Day       model.Day
+	CreatedAt time.Time
+	ID        string
+}
+
 // Timeline 返回不晚于 upto 的存活记录，按 day 倒序、组内时间倒序。
 //
-// 查询一次取完全部行，所以必须分页：limit 是页大小，后续页用更早的 day。
-func (s *Store) Timeline(ctx context.Context, upto model.Day, limit int) ([]model.Entry, error) {
+// after 为 nil 时取第一页；否则从游标之后继续。查询一次取完全部行，
+// 所以必须分页：limit 是页大小。
+func (s *Store) Timeline(ctx context.Context, upto model.Day, after *TimelineCursor, limit int) ([]model.Entry, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+entryCols+` FROM entries
-		WHERE deleted_at IS NULL AND day <= ?
-		ORDER BY day DESC, created_at DESC
-		LIMIT ?`, string(upto), limit)
+
+	query := `SELECT ` + entryCols + ` FROM entries WHERE deleted_at IS NULL`
+	var args []any
+	if after == nil {
+		query += ` AND day <= ?`
+		args = append(args, string(upto))
+	} else {
+		if after.Day == "" || after.CreatedAt.IsZero() || after.ID == "" {
+			return nil, fmt.Errorf("store: 时间线游标不完整: %w", model.ErrInvalid)
+		}
+		at := after.CreatedAt.UTC().UnixMilli()
+		query += ` AND (day < ? OR (day = ? AND (created_at < ? OR (created_at = ? AND id < ?))))`
+		args = append(args, string(after.Day), string(after.Day), at, at, after.ID)
+	}
+	query += ` ORDER BY day DESC, created_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: 读取时间线: %w", err)
 	}
