@@ -17,6 +17,8 @@ var (
 	ErrNotFound = errors.New("store: 找不到记录")
 	// ErrSchemaTooNew 表示库的版本高于本程序支持的版本。
 	ErrSchemaTooNew = errors.New("store: 库的版本高于程序支持的版本")
+	// ErrMigration 表示升级库时失败；原库由 SQLite 事务回滚。
+	ErrMigration = errors.New("store: 迁移失败")
 )
 
 // Store 持有一个数据库连接。它可跨 goroutine，操作在连接上串行。

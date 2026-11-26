@@ -101,6 +101,8 @@ type State struct {
 	md map[string]*mdState
 
 	loadingMore   bool
+	loadingSince  time.Time
+	loadingShown  bool
 	backspaceDown bool
 	selected      int
 	selectionSet  bool
@@ -111,6 +113,7 @@ type State struct {
 	undo          *undoState
 	flash         *flashState
 	pendingToast  *toastRequest
+	errBar        *errorBar
 
 	// viewportH 是上一帧窗口高度，空结果占位用。
 	viewportH float32
@@ -221,6 +224,7 @@ const (
 	rowTrashEmpty
 	rowEntry
 	rowTrashEntry
+	rowLoading
 )
 
 type row struct {
@@ -266,6 +270,9 @@ func (s *State) timelineRows(today model.Day) []row {
 		}
 		out = append(out, row{kind: rowEntry, entry: ev})
 	}
+	if s.loadingShown {
+		out = append(out, row{kind: rowLoading})
+	}
 	return out
 }
 
@@ -278,7 +285,7 @@ func (s *State) View(c *ui.Context) {
 	if h <= 0 {
 		h = 820
 	}
-	g := geometryFor(w)
+	g := geometryFor(w, s.timeFormat())
 
 	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
 	pal := PaletteFor(dark)
@@ -300,6 +307,7 @@ func (s *State) View(c *ui.Context) {
 	s.handleTagBackspace(c)
 	s.armDraft(c)
 	s.armSearch(c)
+	s.armLoading(c)
 	s.bindKeys(c)
 	if s.Live {
 		// 让"现在"刻度在跨分钟时自己走。
@@ -343,6 +351,8 @@ func (s *State) View(c *ui.Context) {
 			return "search-empty"
 		case rowTrashEmpty:
 			return "trash-empty"
+		case rowLoading:
+			return "loading-more"
 		default:
 			return r.entry.Entry.ID
 		}
@@ -363,6 +373,8 @@ func (s *State) View(c *ui.Context) {
 			return t.noResults(s.search.appliedQuery)
 		case rowTrashEmpty:
 			return t.emptyTrash
+		case rowLoading:
+			return t.loadingImage
 		default:
 			if s.trash != nil {
 				return s.trashClock(r.entry) + " " + r.entry.Entry.Body
@@ -401,6 +413,8 @@ func (s *State) View(c *ui.Context) {
 						s.trashHeaderRow(c, r, today, t, pal, g)
 					case rowTrashEmpty:
 						s.trashEmptyRow(c, t, pal, g)
+					case rowLoading:
+						s.loadingRow(c, t, pal, g)
 					case rowTrashEntry:
 						s.trashEntryRow(c, r, today, t, pal, g, i)
 					case rowComposer:
@@ -423,6 +437,7 @@ func (s *State) View(c *ui.Context) {
 	s.trimImages()
 	s.previewLayer(c, t, pal, w, h)
 	s.exportLayer(c, t, pal)
+	s.errorBarLayer(c, t, pal, g)
 }
 
 func (s *State) addPendingToast(c *ui.Context) {
@@ -504,11 +519,15 @@ func (s *State) loadMore(c *ui.Context) {
 		return
 	}
 	s.loadingMore = true
+	s.loadingSince = c.Now()
+	s.loadingShown = false
 	after := *s.Next
 	s.Actions.More(after, func(page app.TimelinePage, err error) {
 		s.loadingMore = false
+		s.loadingSince = time.Time{}
+		s.loadingShown = false
 		if err != nil {
-			s.queueToast(s.text().loadFailed)
+			s.showError(s.text().loadFailed, func() { s.errBar = nil; s.loadMore(c) })
 			c.Invalidate()
 			return
 		}
@@ -529,6 +548,26 @@ func (s *State) loadMore(c *ui.Context) {
 }
 
 func selectableRow(r row) bool { return r.kind == rowEntry || r.kind == rowTrashEntry }
+
+// armLoading 在分页超过 150ms 时显示一行小 spinner。
+func (s *State) armLoading(c *ui.Context) {
+	loading := s.loadingMore || s.search.loading
+	if !loading {
+		s.loadingSince = time.Time{}
+		s.loadingShown = false
+		return
+	}
+	if s.loadingSince.IsZero() {
+		s.loadingSince = c.Now()
+	}
+	now := c.Now()
+	due := s.loadingSince.Add(150 * time.Millisecond)
+	if !s.loadingShown && now.Before(due) {
+		c.After(due.Sub(now))
+		return
+	}
+	s.loadingShown = true
+}
 
 func firstEntryRow(rows []row) int {
 	for i, r := range rows {
@@ -868,7 +907,7 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Copy(ev.Entry.ID, func(res app.CopyResult, err error) {
 		if err != nil {
-			s.queueToast(s.text().copyFailed)
+			s.showError(s.text().copyFailed, func() { s.errBar = nil; s.copyEntry(c, ev) })
 			c.Invalidate()
 			return
 		}
@@ -893,7 +932,7 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 	s.Actions.Delete(ev.Entry.ID, func(err error) {
 		t := s.text()
 		if err != nil {
-			s.queueToast(t.deleteFailed)
+			s.showError(t.deleteFailed, func() { s.errBar = nil; s.deleteEntry(c, ev) })
 			c.Invalidate()
 			return
 		}
@@ -949,7 +988,7 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Restore(ev.Entry.ID, func(err error) {
 		if err != nil {
-			s.queueToast(s.text().restoreFailed)
+			s.showError(s.text().restoreFailed, func() { s.errBar = nil; s.restore(c, ev) })
 			c.Invalidate()
 			return
 		}
@@ -1079,7 +1118,7 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 		}).
 		Children(func() {
 			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
-				ui.Text(c, s.clock(ev.Entry)).TextAlign(ui.End).
+				ui.Text(c, s.clock(ev.Entry)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
 					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
@@ -1447,7 +1486,7 @@ func (s *State) nowTick(c *ui.Context, t text, pal Palette, g geometry) {
 			ui.Column(c).Width(g.timeSlot).Children(func() {
 				ui.Text(c, t.nowLabel).Width(g.timeSlot).TextAlign(ui.End).
 					FontSize(10).TextColor(pal.Muted)
-				ui.Text(c, s.clockNow(now)).Width(g.timeSlot).TextAlign(ui.End).
+				ui.Text(c, s.clockNow(now)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
 					Font("SF Mono").FontSize(11).FontWeight(500).TextColor(pal.Accent)
 			})
 		})
@@ -1614,10 +1653,10 @@ func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
 
 // clock 按记录发生时的时区偏移显示时间。
 func (s *State) clock(e model.Entry) string {
-	return formatClock(e.CreatedAt.In(time.FixedZone("", e.TZOffsetMin*60)), s.timeFormat())
+	return formatClock(e.CreatedAt.In(time.FixedZone("", e.TZOffsetMin*60)), s.timeFormat(), s.localeTag())
 }
 
-func (s *State) clockNow(t time.Time) string { return formatClock(t, s.timeFormat()) }
+func (s *State) clockNow(t time.Time) string { return formatClock(t, s.timeFormat(), s.localeTag()) }
 
 // todaySpineW 是今天脊线的宽度：浅色 2px，深色 1px。
 func todaySpineW(pal Palette) float32 {
@@ -1638,4 +1677,13 @@ func dayNumber(d model.Day) string {
 
 func inset(r ui.Rect, by float32) ui.Rect {
 	return ui.Rect{X: r.X + by, Y: r.Y + by, W: r.W - 2*by, H: r.H - 2*by}
+}
+
+// loadingRow 是分页加载超过 150ms 后的小 spinner 行。
+func (s *State) loadingRow(c *ui.Context, t text, pal Palette, g geometry) {
+	ui.Row(c).Width(g.contentW).Height(32).PaddingStart(g.bodyX).AlignItems(ui.Center).Gap(8).
+		Children(func() {
+			ui.Spinner(c).Size(12, 12).Label(t.loadingImage)
+			ui.Text(c, t.loadingImage).FontSize(11).TextColor(pal.Muted).Role(ui.RoleStatus)
+		})
 }

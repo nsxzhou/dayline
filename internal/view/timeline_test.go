@@ -131,3 +131,19 @@ func TestDarkPalettePaintsPaper(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadingSpinnerAppearsAfterDelay(t *testing.T) {
+	now := time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai)
+	s := &State{
+		Entries: sample(t), Now: now, Lang: LangZh, Theme: ThemeLight,
+		loadingMore: true,
+	}
+	tt := ui.NewTester(s.View, 760, 820)
+	if tt.HasText("加载中") {
+		t.Errorf("150ms 内不该显示 spinner；现有文本 %q", tt.Texts())
+	}
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("加载中") {
+		t.Errorf("150ms 后没有 spinner；现有文本 %q", tt.Texts())
+	}
+}

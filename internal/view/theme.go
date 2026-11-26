@@ -124,10 +124,14 @@ type geometry struct {
 	narrow    bool
 }
 
-func geometryFor(w float32) geometry {
+func geometryFor(w float32, f TimeFormat) geometry {
 	if w >= wideContentW {
+		timeSlot, spineX, bodyX, bodyW := float32(48), float32(56), float32(88), float32(520)
+		if f == TimeFormat12 {
+			timeSlot, spineX, bodyX, bodyW = 60, 72, 104, 504
+		}
 		return geometry{
-			contentW: wideContentW, timeSlot: 48, spineX: 56, bodyX: 88, bodyW: 520,
+			contentW: wideContentW, timeSlot: timeSlot, spineX: spineX, bodyX: bodyX, bodyW: bodyW,
 			headerH: 84, sealSize: 44, pastSeal: 36, rowPadY: 16,
 			nowH: 44, composerH: 56, titleSize: 17, subSize: 11,
 		}
@@ -135,6 +139,17 @@ func geometryFor(w float32) geometry {
 	content := w
 	if content > narrowContentW {
 		content = narrowContentW
+	}
+	if f == TimeFormat12 {
+		bodyW := content - 96 - 20
+		if bodyW < 200 {
+			bodyW = 200
+		}
+		return geometry{
+			contentW: content, timeSlot: 56, spineX: 64, bodyX: 96, bodyW: bodyW,
+			headerH: 72, sealSize: 36, pastSeal: 36, rowPadY: 14,
+			nowH: 40, composerH: 52, titleSize: 15, subSize: 11, narrow: true,
+		}
 	}
 	return geometry{
 		contentW: content, timeSlot: 40, spineX: 48, bodyX: 72, bodyW: 348,

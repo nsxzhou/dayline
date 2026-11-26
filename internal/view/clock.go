@@ -1,6 +1,10 @@
 package view
 
-import "time"
+import (
+	"time"
+
+	"github.com/egoist/mygo/i18n"
+)
 
 // TimeFormat 是时间槽的 24/12 小时显示。
 type TimeFormat string
@@ -20,10 +24,19 @@ func (s *State) timeFormat() TimeFormat {
 	return s.Clock.Format
 }
 
-// formatClock 只用固定的 AM/PM；日期与区域的本地化留到 S10。
-func formatClock(t time.Time, f TimeFormat) string {
-	if f == TimeFormat12 {
-		return t.Format("3:04 PM")
+// localeTag 是本帧的 BCP 47 标签；回调在主线程之外触发时用上一帧。
+func (s *State) localeTag() string {
+	if s.uiLang != LangAuto {
+		return string(s.uiLang)
 	}
-	return t.Format("15:04")
+	return string(s.Lang)
+}
+
+// formatClock 用 CLDR 的 jm 骨架写时间，12 小时制的上午/下午随语言。
+func formatClock(t time.Time, f TimeFormat, locale string) string {
+	cycle := 24
+	if f == TimeFormat12 {
+		cycle = 12
+	}
+	return i18n.FormatDate(locale, t, i18n.DateOptions{Skeleton: "jm", HourCycle: cycle})
 }

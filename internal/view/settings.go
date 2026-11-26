@@ -325,7 +325,7 @@ func (s *SettingsState) copyError(c *ui.Context, err error) string {
 	case errors.Is(err, app.ErrTargetNotEmpty):
 		return t.folderNotEmpty
 	}
-	return t.libraryCopyFailed(err.Error())
+	return t.libraryCopyGeneric
 }
 
 func (s *SettingsState) textFor(c *ui.Context) text { return textFor(Lang(c.Locale())) }

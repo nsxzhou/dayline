@@ -251,8 +251,11 @@ func startupMessage(err error) string {
 	case errors.Is(err, store.ErrInvalidStore):
 		return "库文件无法读取，可能已经损坏。\n\n" +
 			"原文件保留在原处。建议从时间机器或最近一次 Markdown 导出恢复。"
+	case errors.Is(err, store.ErrMigration):
+		return "无法升级库。升级过程中出错，原库未被修改。\n\n" +
+			"请检查磁盘空间与文件夹权限后重试；原库仍保留在原处。"
 	case errors.Is(err, config.ErrNoLibrary):
 		return "设置里没有库位置。\n\n请检查设置文件，或删掉它让 Dayline 重新使用默认位置。"
 	}
-	return "启动时出错：\n\n" + err.Error()
+	return "启动时出错。原库没有被修改。\n\n请检查库文件夹是否可读写，或从最近的备份恢复。"
 }

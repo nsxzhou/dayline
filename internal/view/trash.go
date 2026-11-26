@@ -60,7 +60,7 @@ func (s *State) trashClock(ev app.EntryView) string {
 	if ev.Entry.DeletedAt == nil {
 		return ""
 	}
-	return formatClock(ev.Entry.DeletedAt.In(time.Local), s.timeFormat())
+	return formatClock(ev.Entry.DeletedAt.In(time.Local), s.timeFormat(), s.localeTag())
 }
 
 // enterTrash 切到回收站，记住时间线的视口与选中。
@@ -132,7 +132,7 @@ func (s *State) loadTrash(c *ui.Context) {
 		s.trash.loading = false
 		s.trash.loaded = true
 		if err != nil {
-			s.queueToast(s.text().trashLoadFailed)
+			s.showError(s.text().trashLoadFailed, func() { s.errBar = nil; s.loadTrash(c) })
 			c.Invalidate()
 			return
 		}
@@ -272,7 +272,7 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 		}).
 		Children(func() {
 			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
-				ui.Text(c, s.trashClock(ev)).TextAlign(ui.End).
+				ui.Text(c, s.trashClock(ev)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
 					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
@@ -368,7 +368,7 @@ func (s *State) restoreFromTrash(c *ui.Context, ev app.EntryView) {
 	s.Actions.Restore(ev.Entry.ID, func(err error) {
 		t := s.text()
 		if err != nil {
-			s.queueToast(t.restoreFailed)
+			s.showError(t.restoreFailed, func() { s.errBar = nil; s.restoreFromTrash(c, ev) })
 			c.Invalidate()
 			return
 		}
@@ -391,7 +391,7 @@ func (s *State) purgeFromTrash(c *ui.Context, ev app.EntryView) {
 	s.Actions.Purge(ev.Entry.ID, t.purgeTitle, t.purgeMessage, t.deletePermanently, t.cancelEdit,
 		func(ok bool, err error) {
 			if err != nil {
-				s.queueToast(s.text().purgeFailed)
+				s.showError(s.text().purgeFailed, func() { s.errBar = nil; s.purgeFromTrash(c, ev) })
 				c.Invalidate()
 				return
 			}
@@ -418,7 +418,7 @@ func (s *State) cleanUpTrash(c *ui.Context) {
 	s.Actions.PurgeOld(cutoff, t.cleanUpTitle, t.cleanUpMessage(n), t.cleanUpConfirm, t.cancelEdit,
 		func(removed int, err error) {
 			if err != nil {
-				s.queueToast(s.text().cleanUpFailed)
+				s.showError(s.text().cleanUpFailed, func() { s.errBar = nil; s.cleanUpTrash(c) })
 				c.Invalidate()
 				return
 			}

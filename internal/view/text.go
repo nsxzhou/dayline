@@ -83,6 +83,7 @@ type text struct {
 
 	settings            string
 	settingsAction      string
+	dismiss             string
 	exporting           string
 	exportCanceling     string
 	general             string
@@ -106,6 +107,7 @@ type text struct {
 	oldLibraryRemains   func(path string) string
 	copyingLibrary      string
 	libraryCopyFailed   func(reason string) string
+	libraryCopyGeneric  string
 	unsafePath          string
 	openExistingLibrary string
 	openLibrary         string
@@ -219,6 +221,7 @@ func textFor(l Lang) text {
 
 		settings:            lc.Settings(),
 		settingsAction:      lc.SettingsAction(),
+		dismiss:             lc.Dismiss(),
 		exporting:           lc.Exporting(),
 		exportCanceling:     lc.ExportCanceling(),
 		general:             lc.General(),
@@ -242,6 +245,7 @@ func textFor(l Lang) text {
 		oldLibraryRemains:   lc.OldLibraryRemains,
 		copyingLibrary:      lc.CopyingLibrary(),
 		libraryCopyFailed:   lc.LibraryCopyFailed,
+		libraryCopyGeneric:  lc.LibraryCopyGeneric(),
 		unsafePath:          lc.UnsafePath(),
 		openExistingLibrary: lc.OpenExistingLibrary(),
 		openLibrary:         lc.OpenLibrary(),

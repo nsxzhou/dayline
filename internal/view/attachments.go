@@ -160,7 +160,7 @@ func (s *State) addPendingFiles(c *ui.Context, files []string, target *[]attachm
 		// 占位可能已经被用户移除；只清掉这一批还在的。
 		*target = dropPendingPaths(*target, paths)
 		if err != nil {
-			s.queueToast(s.text().attachFailed)
+			s.showError(s.text().attachFailed, nil)
 			c.Invalidate()
 			return
 		}
@@ -566,7 +566,7 @@ func (s *State) openAttachment(c *ui.Context, att model.Attachment) {
 	}
 	path, err := s.Actions.AttachmentPath(att)
 	if err != nil {
-		s.queueToast(s.text().openFailed)
+		s.showError(s.text().openFailed, nil)
 		c.Invalidate()
 		return
 	}

@@ -152,6 +152,7 @@ func TestStartupMessages(t *testing.T) {
 	cases := map[error]string{
 		fmt.Errorf("x: %w", store.ErrSchemaTooNew): "升级",
 		fmt.Errorf("x: %w", store.ErrInvalidStore): "损坏",
+		fmt.Errorf("x: %w", store.ErrMigration):    "升级",
 		config.ErrNoLibrary:                        "库位置",
 	}
 	for err, want := range cases {
@@ -159,7 +160,7 @@ func TestStartupMessages(t *testing.T) {
 			t.Errorf("startupMessage(%v) = %q，缺少 %q", err, got, want)
 		}
 	}
-	if got := startupMessage(errors.New("boom")); !strings.Contains(got, "boom") {
-		t.Errorf("未知错误应当原样带出，得到 %q", got)
+	if got := startupMessage(errors.New("boom")); strings.Contains(got, "boom") || !strings.Contains(got, "原库没有被修改") {
+		t.Errorf("未知错误不该直出 Go error，得到 %q", got)
 	}
 }

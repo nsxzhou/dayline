@@ -1237,3 +1237,23 @@ func SettingsAction() string { return In(i18n.Locale()).SettingsAction() }
 func (msgs Messages) SettingsAction() string {
 	return Catalog.Format(msgs.locale, "settingsAction", nil)
 }
+
+// Dismiss says "关闭"
+// in the language the app shows.
+func Dismiss() string { return In(i18n.Locale()).Dismiss() }
+
+// Dismiss says "关闭"
+// in the language of msgs.
+func (msgs Messages) Dismiss() string {
+	return Catalog.Format(msgs.locale, "dismiss", nil)
+}
+
+// LibraryCopyGeneric says "无法复制库。当前库未改变。"
+// in the language the app shows.
+func LibraryCopyGeneric() string { return In(i18n.Locale()).LibraryCopyGeneric() }
+
+// LibraryCopyGeneric says "无法复制库。当前库未改变。"
+// in the language of msgs.
+func (msgs Messages) LibraryCopyGeneric() string {
+	return Catalog.Format(msgs.locale, "libraryCopyGeneric", nil)
+}

@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -96,5 +97,28 @@ func TestExportCancel(t *testing.T) {
 	}
 	if tt.HasText("导出失败") {
 		t.Errorf("用户取消被显示成失败")
+	}
+}
+
+func TestExportFailureToast(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onPick = func(title, message string, done func(string, error)) {
+		done("/tmp/exports", nil)
+	}
+	fake.onExport = func(parent string, progress func(done, total int), done func(app.ExportResult, error)) func() {
+		done(app.ExportResult{}, errors.New("disk"))
+		return func() {}
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("更多"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("导出…"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("导出失败：目标文件夹不可写。没有生成任何文件。") {
+		t.Errorf("没有导出失败提示；现有文本 %q", tt.Texts())
 	}
 }

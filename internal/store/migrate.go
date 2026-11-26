@@ -116,7 +116,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 			SQL: fmt.Sprintf(`PRAGMA user_version = %d`, m.Version),
 		})
 		if _, err := s.db.Transaction(ctx, batch); err != nil {
-			return fmt.Errorf("store: 迁移到版本 %d: %w", m.Version, err)
+			return fmt.Errorf("%w（版本 %d）: %v", ErrMigration, m.Version, err)
 		}
 	}
 	return nil

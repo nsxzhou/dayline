@@ -58,7 +58,7 @@ func (s *State) startExport(c *ui.Context, parent string) {
 				c.Invalidate()
 				return
 			}
-			s.queueToast(t.exportFailed)
+			s.showError(t.exportFailed, func() { s.errBar = nil; s.startExport(c, st.parent) })
 			c.Invalidate()
 			return
 		}

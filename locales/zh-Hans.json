@@ -119,5 +119,7 @@
   "libraryCopyFailed": "无法复制库：{reason}。当前库未改变。",
   "exporting": "正在导出…",
   "exportCanceling": "正在取消…",
-  "settingsAction": "设置…"
+  "settingsAction": "设置…",
+  "dismiss": "关闭",
+  "libraryCopyGeneric": "无法复制库。当前库未改变。"
 }

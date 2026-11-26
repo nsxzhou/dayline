@@ -181,14 +181,18 @@ func (s *State) issueSearch(c *ui.Context, query, tag string, after *app.Timelin
 	s.search.appliedQuery = query
 	s.search.appliedTag = tag
 	s.search.loading = true
+	s.loadingSince = c.Now()
+	s.loadingShown = false
 	s.Actions.Search(query, tag, after, func(page app.SearchPage, err error) {
 		if gen != s.search.gen {
 			return
 		}
 		s.search.loading = false
+		s.loadingSince = time.Time{}
+		s.loadingShown = false
 		s.search.settled = true
 		if err != nil {
-			s.queueToast(s.text().searchFailed)
+			s.showError(s.text().searchFailed, func() { s.errBar = nil; s.issueSearch(c, s.search.appliedQuery, s.search.appliedTag, nil) })
 			c.Invalidate()
 			return
 		}
@@ -275,11 +279,14 @@ func (s *State) filteredTags() []model.TagUsage {
 
 // searchRows 是搜索结果的行：写作行、40px 日期头与条目。
 func (s *State) searchRows() []row {
-	out := make([]row, 0, len(s.search.entries)+4)
+	out := make([]row, 0, len(s.search.entries)+5)
 	out = append(out, row{kind: rowComposer})
 	if len(s.search.entries) == 0 {
 		if s.search.settled {
 			out = append(out, row{kind: rowNoResults})
+		}
+		if s.loadingShown {
+			out = append(out, row{kind: rowLoading})
 		}
 		return out
 	}
@@ -290,6 +297,9 @@ func (s *State) searchRows() []row {
 			last = ev.Entry.Day
 		}
 		out = append(out, row{kind: rowEntry, entry: ev})
+	}
+	if s.loadingShown {
+		out = append(out, row{kind: rowLoading})
 	}
 	return out
 }
@@ -472,7 +482,7 @@ func (s *State) refreshFirst(c *ui.Context, flashID string) {
 	}
 	s.Actions.FirstPage(func(page app.TimelinePage, err error) {
 		if err != nil {
-			s.queueToast(s.text().loadFailed)
+			s.showError(s.text().loadFailed, nil)
 			c.Invalidate()
 			return
 		}

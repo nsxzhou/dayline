@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -19,6 +20,9 @@ type fakeSettings struct {
 	exportRes   app.ExportResult
 	changeRes   LibraryChange
 	changeErr   error
+	changeDefer bool
+	changeDone  func(LibraryChange, error)
+	cancelCalls int
 	pickTitle   string
 	pickMessage string
 }
@@ -46,6 +50,10 @@ func (f *fakeSettings) Export(parent string, progress func(done, total int), don
 
 func (f *fakeSettings) ChangeLibrary(target string, progress func(copied, total int64), done func(LibraryChange, error)) func() {
 	progress(10, 10)
+	if f.changeDefer {
+		f.changeDone = done
+		return func() { f.cancelCalls++ }
+	}
 	done(f.changeRes, f.changeErr)
 	return func() {}
 }
@@ -146,7 +154,7 @@ func TestSettingsLibraryErrors(t *testing.T) {
 	}{
 		{app.ErrUnsafeLocation, "这个位置会损坏数据库，请选择本地磁盘上的文件夹。"},
 		{app.ErrTargetNotEmpty, "这个文件夹里有 Dayline 不认识的文件。"},
-		{errors.New("copy failed"), "无法复制库："},
+		{errors.New("copy failed"), "无法复制库。当前库未改变。"},
 	}
 	for _, c := range cases {
 		fake := &fakeSettings{pickPath: "/tmp/bad", changeErr: c.err}
@@ -158,6 +166,32 @@ func TestSettingsLibraryErrors(t *testing.T) {
 		}
 		if !tt.HasText(c.want) {
 			t.Errorf("%v：缺少 %q；现有文本 %q", c.err, c.want, tt.Texts())
+		}
+	}
+}
+
+func TestSettingsExportFailure(t *testing.T) {
+	fake := &fakeSettings{pickPath: "/tmp/exports", exportErr: errors.New("disk")}
+	s := settingsStateFor(fake)
+	tt := ui.NewTester(s.View, 520, 560)
+	tt.Frame()
+	if err := tt.Click("导出…"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("导出失败：目标文件夹不可写。没有生成任何文件。") {
+		t.Errorf("没有导出失败提示；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestSettingsEnglish(t *testing.T) {
+	fake := &fakeSettings{}
+	s := settingsStateFor(fake)
+	tt := ui.NewTester(s.View, 520, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, want := range []string{"General", "Library", "Export", "About", "Language", "Time Format"} {
+		if !tt.HasText(want) {
+			t.Errorf("英文设置缺少 %q；现有文本 %q", want, tt.Texts())
 		}
 	}
 }
@@ -174,5 +208,25 @@ func TestSettingsLastExport(t *testing.T) {
 	}
 	if !tt.HasText("2026") || !tt.HasText("11月") {
 		t.Errorf("上次导出格式不对；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestSettingsCopyCancel(t *testing.T) {
+	fake := &fakeSettings{pickPath: "/tmp/newlib", changeDefer: true}
+	s := settingsStateFor(fake)
+	tt := ui.NewTester(s.View, 520, 560)
+	tt.Frame()
+	if err := tt.Click("更改…"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	if fake.cancelCalls != 1 {
+		t.Errorf("取消调用 = %d", fake.cancelCalls)
+	}
+	fake.changeDone(LibraryChange{}, context.Canceled)
+	if s.busy != "" || s.err != "" {
+		t.Errorf("取消后 busy=%q err=%q", s.busy, s.err)
 	}
 }

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +232,68 @@ func TestTrashBackReturnsTimeline(t *testing.T) {
 	}
 	if !tt.HasText("今天还在这里") {
 		t.Errorf("时间线没有恢复；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestTrashLoadFailureShowsToast(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onTrash = func(done func([]app.EntryView, error)) {
+		done(nil, errors.New("db"))
+	}
+	s := trashStateFor(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+	openTrash(t, tt)
+	if !tt.HasText("无法加载回收站。请重试。") {
+		t.Errorf("没有加载失败提示；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestTrashRestoreFailureShowsToast(t *testing.T) {
+	now := at(t)
+	fake := &fakeActions{t: t, at: now}
+	fake.trashEntries = []app.EntryView{trashed(t, "d1", now.Add(-time.Hour), "恢复失败", nil, 0)}
+	fake.onRestore = func(id string, done func(error)) { done(errors.New("db")) }
+	s := trashStateFor(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+	openTrash(t, tt)
+	if err := tt.Click("恢复失败"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("无法恢复。请重试。") {
+		t.Errorf("没有恢复失败提示；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestTrashPurgeFailureShowsToast(t *testing.T) {
+	now := at(t)
+	fake := &fakeActions{t: t, at: now}
+	fake.trashEntries = []app.EntryView{trashed(t, "d1", now.Add(-time.Hour), "删不掉", nil, 0)}
+	fake.onPurge = func(id, title, message, confirm, cancel string, done func(bool, error)) {
+		done(false, errors.New("db"))
+	}
+	s := trashStateFor(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+	openTrash(t, tt)
+	if err := tt.Click("删不掉"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("彻底删除"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("无法彻底删除。请重试。") {
+		t.Errorf("没有彻底删除失败提示；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestTrashEmptyState(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := trashStateFor(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+	openTrash(t, tt)
+	if !tt.HasText("回收站是空的。删除的记录会在这里保留，附件文件不会被删除。") {
+		t.Errorf("没有空态；现有文本 %q", tt.Texts())
 	}
 }

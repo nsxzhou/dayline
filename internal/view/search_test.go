@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -215,9 +216,102 @@ func TestClockFormat(t *testing.T) {
 		Actions: fake, Clock: &ClockPrefs{Format: TimeFormat12},
 	}
 	tt := ui.NewTester(s.View, 760, 820)
-	for _, want := range []string{"10:00 AM", "9:00 AM", "8:00 AM"} {
+	for _, want := range []string{"上午10:00", "上午9:00", "上午8:00"} {
 		if !tt.HasText(want) {
 			t.Errorf("12 小时制缺少 %q；现有文本 %q", want, tt.Texts())
 		}
+	}
+}
+
+func TestClockFormatEnglish(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := &State{
+		Entries: searchEntries(t), Now: at(t), Lang: LangAuto, Theme: ThemeLight,
+		Actions: fake, Clock: &ClockPrefs{Format: TimeFormat12},
+	}
+	tt := ui.NewTester(s.View, 760, 820)
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, want := range []string{"10:00 AM", "9:00 AM", "8:00 AM"} {
+		if !tt.HasText(want) {
+			t.Errorf("英文 12 小时制缺少 %q；现有文本 %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestSearchFailureShowsToast(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onSearch = func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error)) {
+		done(app.SearchPage{}, errors.New("db"))
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("评审")
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("无法搜索。请重试。") {
+		t.Errorf("没有搜索失败提示；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestErrorBarRetryAndDismiss(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	calls := 0
+	fake.onSearch = func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error)) {
+		calls++
+		if calls == 1 {
+			done(app.SearchPage{}, errors.New("db"))
+			return
+		}
+		done(app.SearchPage{Entries: searchEntries(t), Total: 3}, nil)
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("评审")
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("无法搜索。请重试。") {
+		t.Fatalf("没有错误条；现有文本 %q", tt.Texts())
+	}
+	if err := tt.Click("重试"); err != nil {
+		t.Fatal(err)
+	}
+	if s.errBar != nil {
+		t.Errorf("重试后错误条还在")
+	}
+	if !tt.HasText("3 条结果") {
+		t.Errorf("重试后没有结果；现有文本 %q", tt.Texts())
+	}
+
+	// 再失败一次，用关闭按钮收起。
+	calls = 0
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("又")
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("无法搜索。请重试。") {
+		t.Fatalf("第二次失败没有错误条")
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if s.errBar != nil {
+		t.Errorf("关闭后错误条还在")
+	}
+}
+
+func TestSearchIMEDoesNotTrigger(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Compose("shen", 4)
+	tt.Advance(250 * time.Millisecond)
+	if len(fake.searches) != 0 {
+		t.Fatalf("组合期间发起了搜索: %+v", fake.searches)
+	}
+	tt.Type("评审")
+	tt.Advance(250 * time.Millisecond)
+	if len(fake.searches) == 0 || fake.searches[0].query != "评审" {
+		t.Fatalf("组合结束后没有搜索: %+v", fake.searches)
 	}
 }
