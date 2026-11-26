@@ -9,7 +9,7 @@ cmd/dayline → internal/view → internal/app → internal/library → internal
 ```
 
 - 依赖只能**向左**。任何反向 import 都是错误，包括"就这一次"。
-- `internal/model` 不 import 除标准库外的任何包，不认识 SQLite，也不认识 MyGo。
+- `internal/model` 不 import 除标准库与 `golang.org/x/text/unicode/norm` 外的任何包，不认识 SQLite，也不认识 MyGo。唯一的例外是 NFKC：标签归一化需要它，而且它是纯计算，不引入 IO。
 - `internal/store` 返回值和参数只用 `model` 里的类型与标准库类型，**不暴露** `sqlite.Rows`、`Rows.Values` 之类的东西。
 - `internal/view` 不 import `store`。它拿到的数据来自 `app` 暴露的只读接口，这样视图测试可以喂构造好的假数据。
 - `cmd/dayline` 只做装配：读配置、开库、迁移、建窗口、启动。**不允许**在这里写业务逻辑。
@@ -123,6 +123,11 @@ MyGo 的 native UI 在 v0.10.0 时只有约 7 周历史，已发生过多次破�
 - 能用标准库就不引依赖。MyGo 本身已经很大，额外的库必须换来明确的东西。
 - 允许小而稳的库（例如 UUIDv7 用 `github.com/google/uuid`），不手写加密相关的格式与位运算。
 - 每新增一个依赖，在本节记一行：包名、用途、为什么标准库不行。没有这一行，依赖不合并。
+
+| 依赖 | 用途 | 为什么标准库不行 |
+|---|---|---|
+| `github.com/google/uuid` | 生成 UUIDv7（`internal/id`） | 标准库没有 UUID，手写版本位与单调性容易出错 |
+| `golang.org/x/text` | 标签键的 NFKC 归一化 | 标准库没有 Unicode 规范化 |
 
 ## 语言
 
