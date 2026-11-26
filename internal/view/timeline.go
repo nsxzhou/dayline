@@ -15,11 +15,21 @@ import (
 	"github.com/zhouzirui/dayline/internal/model"
 )
 
+// ThemeMode 选择浅色、深色，或跟随系统。
+type ThemeMode int
+
+const (
+	ThemeAuto ThemeMode = iota
+	ThemeLight
+	ThemeDark
+)
+
 // State 是主窗口的全部界面状态。
 type State struct {
 	Entries []app.EntryView // 已按 day 倒序、组内时间倒序排好
+	Draft   string
 	Now     time.Time
-	Dark    bool
+	Theme   ThemeMode
 	Lang    Lang
 
 	list ui.ListState
@@ -53,7 +63,8 @@ func (s *State) rows() []row {
 
 // View 画主窗口。
 func (s *State) View(c *ui.Context) {
-	pal := PaletteFor(s.Dark)
+	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
+	pal := PaletteFor(dark)
 	c.SetTheme(pal.Theme())
 	t := textFor(s.Lang)
 	today := s.today()

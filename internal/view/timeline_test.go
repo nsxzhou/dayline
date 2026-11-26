@@ -56,6 +56,7 @@ func TestTimelineChinese(t *testing.T) {
 		Entries: sample(t),
 		Now:     time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai),
 		Lang:    LangZh,
+		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
 
@@ -77,6 +78,7 @@ func TestTimelineEnglish(t *testing.T) {
 		Entries: sample(t),
 		Now:     time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai),
 		Lang:    LangEn,
+		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
 	for _, want := range []string{"Today", "Yesterday", "Nov 23", "November", "1 attachment"} {
@@ -87,7 +89,7 @@ func TestTimelineEnglish(t *testing.T) {
 }
 
 func TestEmptyState(t *testing.T) {
-	s := &State{Now: time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai), Lang: LangZh}
+	s := &State{Now: time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
 	if !tt.HasText("今天还没有记录。") {
 		t.Errorf("空态文案缺失；现有文本 %q", tt.Texts())
@@ -100,7 +102,7 @@ func TestStickyHeaderSurvivesScroll(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		many = append(many, ev(t, fmt.Sprintf("e%d", i), base.Add(-time.Duration(i)*30*time.Minute), "一条", nil, 0))
 	}
-	s := &State{Entries: many, Now: base.Add(time.Hour), Lang: LangZh}
+	s := &State{Entries: many, Now: base.Add(time.Hour), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
 	if !tt.HasText("今天") {
 		t.Fatalf("首屏没有日期头；现有文本 %q", tt.Texts())
@@ -109,23 +111,23 @@ func TestStickyHeaderSurvivesScroll(t *testing.T) {
 
 func TestDarkPalettePaintsPaper(t *testing.T) {
 	for _, tc := range []struct {
-		dark bool
-		want ui.Color
+		theme ThemeMode
+		want  ui.Color
 	}{
-		{false, PaletteFor(false).Paper},
-		{true, PaletteFor(true).Paper},
+		{ThemeLight, PaletteFor(false).Paper},
+		{ThemeDark, PaletteFor(true).Paper},
 	} {
 		s := &State{
 			Entries: sample(t),
 			Now:     time.Date(2026, 11, 26, 10, 0, 0, 0, shanghai),
 			Lang:    LangZh,
-			Dark:    tc.dark,
+			Theme:   tc.theme,
 		}
 		tt := ui.NewTester(s.View, 760, 820)
 		r, g, b, _ := tt.Image().At(4, 4).RGBA()
 		got := ui.RGBA(uint8(r>>8), uint8(g>>8), uint8(b>>8), 1)
 		if got.R != tc.want.R || got.G != tc.want.G || got.B != tc.want.B {
-			t.Errorf("dark=%v 的底色 = %v，想要 %v", tc.dark, got, tc.want)
+			t.Errorf("theme=%v 的底色 = %v，想要 %v", tc.theme, got, tc.want)
 		}
 	}
 }

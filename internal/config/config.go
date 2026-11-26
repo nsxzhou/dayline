@@ -1,0 +1,71 @@
+// Package config 读写应用设置。
+//
+// 设置不进库：库要能被单独复制和迁移，设置跟着这台机器走。
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// ErrNoLibrary 表示设置里没有库位置。
+var ErrNoLibrary = errors.New("config: 没有库位置")
+
+// Config 是用户数据目录下的配置。
+type Config struct {
+	// Library 是库目录的绝对路径；空表示还没选过，用默认位置。
+	Library string `json:"library"`
+}
+
+// Load 读取配置；文件不存在不是错误，返回零值。
+//
+// 文件损坏是错误：不要静默回到默认库，那会让用户以为数据丢了。
+func Load(path string) (Config, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Config{}, nil
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("config: 读取 %s: %w", path, err)
+	}
+	var c Config
+	if err := json.Unmarshal(b, &c); err != nil {
+		return Config{}, fmt.Errorf("config: %s 不是有效的 JSON: %w", path, err)
+	}
+	return c, nil
+}
+
+// Save 原子地写入配置：先写临时文件，再改名。
+func (c Config) Save(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("config: 创建目录: %w", err)
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return fmt.Errorf("config: 编码: %w", err)
+	}
+	b = append(b, '\n')
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	if err != nil {
+		return fmt.Errorf("config: 写临时文件: %w", err)
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return fmt.Errorf("config: 写 %s: %w", name, err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return fmt.Errorf("config: 关闭 %s: %w", name, err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return fmt.Errorf("config: 替换 %s: %w", path, err)
+	}
+	return nil
+}

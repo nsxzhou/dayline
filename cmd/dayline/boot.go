@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/zhouzirui/dayline/internal/app"
+	"github.com/zhouzirui/dayline/internal/config"
+	"github.com/zhouzirui/dayline/internal/library"
+	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/zhouzirui/dayline/internal/view"
+)
+
+// session 是启动完成后交给窗口的全部依赖。
+type session struct {
+	store *store.Store
+	app   *app.App
+	state view.State
+}
+
+// boot 读设置、定库位置，然后打开它。
+//
+// 启动顺序固定：配置 → 开库 → 迁移 → 草稿 → 时间线 → 窗口。
+// 任何一步失败都返回错误，由调用方在 app 线程里弹对话框而不是进界面。
+func boot(ctx context.Context, cfgPath string) (*session, error) {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Library == "" {
+		root, err := library.DefaultRoot()
+		if err != nil {
+			return nil, err
+		}
+		cfg.Library = root
+		if err := cfg.Save(cfgPath); err != nil {
+			return nil, err
+		}
+	}
+	return openSession(ctx, cfg)
+}
+
+// openSession 打开库并取好首屏数据；它不碰界面，测试可以直接调用。
+func openSession(ctx context.Context, cfg config.Config) (*session, error) {
+	if cfg.Library == "" {
+		return nil, fmt.Errorf("启动: 没有库位置: %w", config.ErrNoLibrary)
+	}
+	lib, err := library.Open(cfg.Library)
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.Open(ctx, lib.DBPath())
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Migrate(ctx); err != nil {
+		st.Close()
+		return nil, err
+	}
+	a := app.New(st, lib, app.Options{})
+
+	draft, err := a.Draft(ctx)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	now := time.Now()
+	entries, err := a.Timeline(ctx, model.DayOf(now), 100)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	return &session{
+		store: st,
+		app:   a,
+		state: view.State{
+			Entries: entries,
+			Draft:   draft,
+			Now:     now,
+			Theme:   view.ThemeAuto,
+			Lang:    view.LangZh,
+		},
+	}, nil
+}
+
+// startupMessage 把启动错误翻成用户能看懂、能行动的话。
+func startupMessage(err error) string {
+	switch {
+	case errors.Is(err, store.ErrSchemaTooNew):
+		return "这个库由更新版本的 Dayline 创建，当前版本打不开。\n\n" +
+			"请升级 Dayline 后重试。原库没有被修改。"
+	case errors.Is(err, store.ErrInvalidStore):
+		return "库文件无法读取，可能已经损坏。\n\n" +
+			"原文件保留在原处。建议从时间机器或最近一次 Markdown 导出恢复。"
+	case errors.Is(err, config.ErrNoLibrary):
+		return "设置里没有库位置。\n\n请检查设置文件，或删掉它让 Dayline 重新使用默认位置。"
+	}
+	return "启动时出错：\n\n" + err.Error()
+}

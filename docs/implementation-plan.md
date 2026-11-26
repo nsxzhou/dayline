@@ -89,7 +89,7 @@ mygo init --template native /tmp/dayline-scaffold
 
 ## 2. M0 · 骨架
 
-**进度（2026-11-26）**：`model` / `store` / `library` / `app` / `view` 已完成；剩 `cmd/dayline` 装配与 M0 的三条验收。视图渲染证据：[浅色](./assets/m0-view-light.png) · [深色](./assets/m0-view-dark.png)。
+**已完成 2026-11-26。** `model` / `store` / `library` / `app` / `view` 与 `cmd/dayline` 全部到位；单实例、启动顺序、启动错误对话框都跑通，删库重启能自动重建。视图渲染证据：[浅色](./assets/m0-view-light.png) · [深色](./assets/m0-view-dark.png)。
 
 ### 2.0 一处文档更正：SQLite 的事务模型
 
