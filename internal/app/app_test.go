@@ -1,0 +1,428 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zhouzirui/dayline/internal/library"
+	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/zhouzirui/dayline/internal/store"
+)
+
+var shanghai = time.FixedZone("UTC+8", 8*3600)
+
+type fixture struct {
+	app *App
+	st  *store.Store
+	lib *library.Library
+	now time.Time
+}
+
+func newFixture(t *testing.T, opts Options) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	lib, err := library.Open(filepath.Join(t.TempDir(), "Dayline"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, lib.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	f := &fixture{st: st, lib: lib, now: time.Date(2026, 11, 26, 9, 0, 0, 0, shanghai)}
+	if opts.Now == nil {
+		opts.Now = func() time.Time { return f.now }
+	}
+	f.app = New(st, lib, opts)
+	return f
+}
+
+func writePNG(t *testing.T, path string, w, h int) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for x := 0; x < w; x++ {
+		for y := 0; y < h; y++ {
+			img.Set(x, y, color.RGBA{R: uint8(x % 256), G: uint8(y % 256), B: 64, A: 255})
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCapture(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if err := f.app.SaveDraft(ctx, "还没写完"); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "shot.png")
+	writePNG(t, src, 20, 10)
+
+	got, err := f.app.Capture(ctx, CaptureCmd{
+		Body:  "今天记一句",
+		Tags:  []string{"Work/项目A"},
+		Files: []string{src},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Entry.Body != "今天记一句" || got.Entry.Day != "2026-11-26" {
+		t.Errorf("entry = %+v", got.Entry)
+	}
+	if len(got.Tags) != 1 || got.Tags[0].Key != "work/项目a" {
+		t.Errorf("tags = %+v", got.Tags)
+	}
+	if len(got.Attachments) != 1 || got.Attachments[0].Kind != model.KindImage {
+		t.Fatalf("attachments = %+v", got.Attachments)
+	}
+	full, err := f.lib.Resolve(got.Attachments[0].RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(full); err != nil {
+		t.Errorf("附件没有落盘: %v", err)
+	}
+	if body, _ := f.app.Draft(ctx); body != "" {
+		t.Errorf("提交后草稿还在: %q", body)
+	}
+}
+
+func TestCaptureRejectsEmptyAndBadTags(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "   "}); !errors.Is(err, ErrEmpty) {
+		t.Errorf("空内容应当返回 ErrEmpty，得到 %v", err)
+	}
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "x", Tags: []string{"//"}}); !errors.Is(err, model.ErrInvalid) {
+		t.Errorf("非法标签应当被拒，得到 %v", err)
+	}
+	if n, _ := f.st.Days(ctx); len(n) != 0 {
+		t.Errorf("被拒的提交写入了 %d 天", len(n))
+	}
+}
+
+func TestCaptureMissingFileKeepsDraft(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if err := f.app.SaveDraft(ctx, "草稿"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.app.Capture(ctx, CaptureCmd{
+		Body:  "x",
+		Files: []string{filepath.Join(t.TempDir(), "nope.png")},
+	})
+	if err == nil {
+		t.Fatal("缺失文件没有被拒")
+	}
+	if body, _ := f.app.Draft(ctx); body != "草稿" {
+		t.Errorf("失败后草稿被改了: %q", body)
+	}
+	if days, _ := f.st.Days(ctx); len(days) != 0 {
+		t.Errorf("失败后仍写入了记录")
+	}
+}
+
+func TestCaptureAsyncPostsToUIThread(t *testing.T) {
+	posted := make(chan func(), 1)
+	f := newFixture(t, Options{Post: func(fn func()) { posted <- fn }})
+	ctx := context.Background()
+
+	var got EntryView
+	var gotErr error
+	f.app.CaptureAsync(ctx, CaptureCmd{Body: "异步"}, func(v EntryView, err error) {
+		got, gotErr = v, err
+	})
+	f.app.Wait()
+	select {
+	case fn := <-posted:
+		if got.Entry.ID != "" {
+			t.Fatal("回调在 Post 之前就执行了")
+		}
+		fn()
+	default:
+		t.Fatal("结果没有回到 UI 线程")
+	}
+	if gotErr != nil || got.Entry.Body != "异步" {
+		t.Fatalf("结果 = %+v (%v)", got, gotErr)
+	}
+}
+
+func TestEdit(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "a.png")
+	writePNG(t, src, 8, 8)
+	made, err := f.app.Capture(ctx, CaptureCmd{Body: "初稿", Tags: []string{"old"}, Files: []string{src}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.now = f.now.Add(2 * time.Hour)
+	next := filepath.Join(t.TempDir(), "b.png")
+	writePNG(t, next, 8, 8)
+	edited, err := f.app.Edit(ctx, EditCmd{
+		ID:                made.Entry.ID,
+		Body:              "改过",
+		Tags:              []string{"new"},
+		AddFiles:          []string{next},
+		RemoveAttachments: []string{made.Attachments[0].ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.Entry.Body != "改过" || !edited.Entry.CreatedAt.Equal(made.Entry.CreatedAt) {
+		t.Errorf("entry = %+v", edited.Entry)
+	}
+	if len(edited.Tags) != 1 || edited.Tags[0].Key != "new" {
+		t.Errorf("tags = %+v", edited.Tags)
+	}
+	if len(edited.Attachments) != 1 || edited.Attachments[0].ID == made.Attachments[0].ID {
+		t.Errorf("attachments = %+v", edited.Attachments)
+	}
+}
+
+func TestCopyDuplicatesFiles(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "shot.png")
+	writePNG(t, src, 6, 6)
+	made, err := f.app.Capture(ctx, CaptureCmd{Body: "原文", Tags: []string{"t"}, Files: []string{src}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Hour)
+	copied, err := f.app.Copy(ctx, made.Entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied.Entry.ID == made.Entry.ID || copied.Entry.Body != "原文" {
+		t.Errorf("entry = %+v", copied.Entry)
+	}
+	if len(copied.Tags) != 1 || copied.Tags[0].Key != "t" {
+		t.Errorf("tags = %+v", copied.Tags)
+	}
+	if len(copied.Attachments) != 1 {
+		t.Fatalf("attachments = %+v", copied.Attachments)
+	}
+	if copied.Attachments[0].RelPath == made.Attachments[0].RelPath {
+		t.Error("复制记录复用了同一个附件文件")
+	}
+	a, _ := f.lib.Resolve(made.Attachments[0].RelPath)
+	b, _ := f.lib.Resolve(copied.Attachments[0].RelPath)
+	ab, errA := os.ReadFile(a)
+	bb, errB := os.ReadFile(b)
+	if errA != nil || errB != nil || string(ab) != string(bb) {
+		t.Error("复制出的附件内容不同")
+	}
+
+	// 原文件缺失时跳过附件，不阻断复制。
+	if err := os.Remove(a); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := f.app.Copy(ctx, made.Entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(skipped.Attachments) != 0 || len(skipped.Skipped) != 1 {
+		t.Errorf("缺失附件时 attachments=%d skipped=%v", len(skipped.Attachments), skipped.Skipped)
+	}
+}
+
+func TestDeleteRestore(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	made, err := f.app.Capture(ctx, CaptureCmd{Body: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Delete(ctx, made.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	e, err := f.st.Entry(ctx, made.Entry.ID)
+	if err != nil || e.Alive() {
+		t.Fatalf("删除后 entry = %+v (%v)", e, err)
+	}
+	if err := f.app.Restore(ctx, made.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = f.st.Entry(ctx, made.Entry.ID)
+	if !e.Alive() {
+		t.Error("恢复失败")
+	}
+}
+
+func TestDraftRoundTrip(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if err := f.app.SaveDraft(ctx, "写到一半"); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := f.app.Draft(ctx); body != "写到一半" {
+		t.Errorf("draft = %q", body)
+	}
+	if err := f.app.SaveDraft(ctx, " \n "); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := f.app.Draft(ctx); body != "" {
+		t.Errorf("空白草稿没有清掉: %q", body)
+	}
+}
+
+func TestExport(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+
+	src := filepath.Join(t.TempDir(), "shot.png")
+	writePNG(t, src, 12, 8)
+	f.now = time.Date(2026, 11, 20, 8, 15, 0, 0, shanghai)
+	if _, err := f.app.Capture(ctx, CaptureCmd{
+		Body:  "早餐",
+		Tags:  []string{"health"},
+		Files: []string{src},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.now = time.Date(2026, 11, 20, 9, 40, 0, 0, shanghai)
+	if _, err := f.app.Capture(ctx, CaptureCmd{
+		Body: "把渲染层接完了",
+		Tags: []string{"dayline", "progress"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.now = time.Date(2026, 11, 21, 21, 2, 0, 0, shanghai)
+	missing := model.Attachment{
+		ID: "missing-1", Kind: model.KindFile,
+		RelPath: "attachments/2026/11/missing_设计稿.pdf", OriginalName: "设计稿.pdf",
+		MIME: "application/pdf", SizeBytes: 10, CreatedAt: f.now.UTC(),
+	}
+	fileSrc := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(fileSrc, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := f.app.Capture(ctx, CaptureCmd{Files: []string{fileSrc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 再加一个指向不存在文件的附件行。
+	withMissing, err := f.st.Entry(ctx, empty.Entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing.EntryID = empty.Entry.ID
+	if err := f.st.UpdateEntry(ctx, withMissing, nil, []model.Attachment{missing}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := f.app.Capture(ctx, CaptureCmd{Body: "要删掉的"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Delete(ctx, deleted.Entry.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	parent := t.TempDir()
+	res, err := f.app.Export(ctx, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Days != 2 || res.Entries != 3 || res.Missing != 1 || res.Attachments != 2 {
+		t.Errorf("统计 = %+v", res)
+	}
+
+	read := func(rel string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(res.Dir, rel))
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		return string(b)
+	}
+	day1 := read("2026/2026-11-20.md")
+	if !strings.Contains(day1, "day: 2026-11-20") || !strings.Contains(day1, "entries: 2") {
+		t.Errorf("frontmatter 不对:\n%s", day1)
+	}
+	if strings.Index(day1, "## 08:15") > strings.Index(day1, "## 09:40") {
+		t.Error("同一天内没有按时间正序")
+	}
+	if !strings.Contains(day1, "Tags: #health") || !strings.Contains(day1, "Tags: #dayline #progress") {
+		t.Errorf("标签行不对:\n%s", day1)
+	}
+	if !strings.Contains(day1, "![shot.png](attachments/11/") {
+		t.Errorf("图片链接不对:\n%s", day1)
+	}
+	day2 := read("2026/2026-11-21.md")
+	if !strings.Contains(day2, "[notes.txt](attachments/11/") {
+		t.Errorf("文件链接不对:\n%s", day2)
+	}
+	if !strings.Contains(day2, "> ⚠️ 附件缺失：设计稿.pdf") {
+		t.Errorf("缺失附件没有警告:\n%s", day2)
+	}
+	if strings.Contains(day1+day2, "要删掉的") {
+		t.Error("回收站里的记录被导出了")
+	}
+	if _, err := os.Stat(filepath.Join(res.Dir, "2026", "attachments", "11")); err != nil {
+		t.Errorf("附件目录不存在: %v", err)
+	}
+
+	first := snapshot(t, res.Dir)
+	if _, err := f.app.Export(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	second := snapshot(t, res.Dir)
+	if len(first) != len(second) {
+		t.Fatalf("两次导出的文件数不同: %d vs %d", len(first), len(second))
+	}
+	for name, content := range first {
+		if second[name] != content {
+			t.Errorf("%s 两次导出的内容不同", name)
+		}
+	}
+}
+
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out[rel] = string(b)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

@@ -177,6 +177,35 @@ func (s *Store) EntriesOnDay(ctx context.Context, day model.Day) ([]model.Entry,
 	return scanEntries(rows.Values)
 }
 
+// EntriesOnDayAsc 返回某一天存活的记录，按时间正序；导出用。
+func (s *Store) EntriesOnDayAsc(ctx context.Context, day model.Day) ([]model.Entry, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+entryCols+` FROM entries
+		WHERE day = ? AND deleted_at IS NULL
+		ORDER BY created_at ASC`, string(day))
+	if err != nil {
+		return nil, fmt.Errorf("store: 读取 %s: %w", day, err)
+	}
+	return scanEntries(rows.Values)
+}
+
+// Days 返回所有有存活记录的日期，正序；导出按天遍历用。
+func (s *Store) Days(ctx context.Context) ([]model.Day, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT day FROM entries
+		WHERE deleted_at IS NULL ORDER BY day ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("store: 读取日期: %w", err)
+	}
+	out := make([]model.Day, 0, len(rows.Values))
+	for _, v := range rows.Values {
+		d, err := asString(v[0])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, model.Day(d))
+	}
+	return out, nil
+}
+
 // Timeline 返回不晚于 upto 的存活记录，按 day 倒序、组内时间倒序。
 //
 // 查询一次取完全部行，所以必须分页：limit 是页大小，后续页用更早的 day。

@@ -84,6 +84,50 @@ func (l *Library) StageFile(src string, now time.Time) (Staged, error) {
 	}, nil
 }
 
+// StageCopy 把库内已有的附件复制成一份新附件，用于"复制记录"。
+//
+// 复制而不是复用行：两条记录各自拥有自己的文件，删一条不影响另一条。
+func (l *Library) StageCopy(rel, originalName string, now time.Time) (Staged, error) {
+	src, err := l.Resolve(rel)
+	if err != nil {
+		return Staged{}, err
+	}
+	st, err := os.Stat(src)
+	if err != nil {
+		return Staged{}, fmt.Errorf("library: 读取 %s: %w", rel, err)
+	}
+	if !st.Mode().IsRegular() {
+		return Staged{}, fmt.Errorf("library: %s 不是普通文件: %w", rel, model.ErrInvalid)
+	}
+
+	fileID, err := id.New()
+	if err != nil {
+		return Staged{}, err
+	}
+	dstRel := filepath.Join("attachments", now.Format("2006"), now.Format("01"),
+		fileID+"_"+sanitizeName(originalName))
+	dst, err := l.Resolve(dstRel)
+	if err != nil {
+		return Staged{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return Staged{}, fmt.Errorf("library: 创建附件目录: %w", err)
+	}
+	size, err := copySync(src, dst)
+	if err != nil {
+		return Staged{}, err
+	}
+	mimeType, kind := detectMIME(dst, originalName)
+	return Staged{
+		ID:           fileID,
+		RelPath:      dstRel,
+		OriginalName: originalName,
+		MIME:         mimeType,
+		SizeBytes:    size,
+		Kind:         kind,
+	}, nil
+}
+
 // copySync 写临时文件并 fsync，最后原子改名。
 func copySync(src, dst string) (int64, error) {
 	in, err := os.Open(src)
