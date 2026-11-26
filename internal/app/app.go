@@ -38,6 +38,13 @@ type App struct {
 	newID func() (string, error)
 	post  func(func())
 	wg    sync.WaitGroup
+
+	// 草稿写入是后台任务，可能与提交交错。draftGen 在提交清空草稿时递增，
+	// 让更早发起的保存作废；draftReq 让较新的保存淘汰较旧的保存，
+	// 避免它们乱序覆盖。
+	draftMu  sync.Mutex
+	draftGen uint64
+	draftReq uint64
 }
 
 // New 装配用例层。

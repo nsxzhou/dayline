@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -425,4 +426,32 @@ func snapshot(t *testing.T, root string) map[string]string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+func TestSaveDraftAsync(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+
+	done := make(chan error, 1)
+	f.app.SaveDraftAsync(ctx, "半句", func(err error) { done <- err })
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	f.app.Wait()
+	if body, _ := f.app.Draft(ctx); body != "半句" {
+		t.Errorf("草稿 = %q", body)
+	}
+}
+
+func TestSaveDraftAsyncLatestWins(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+
+	for i := 0; i < 20; i++ {
+		f.app.SaveDraftAsync(ctx, fmt.Sprintf("v%d", i), nil)
+	}
+	f.app.Wait()
+	if body, _ := f.app.Draft(ctx); body != "v19" {
+		t.Errorf("乱序保存后草稿 = %q，想要 v19", body)
+	}
 }

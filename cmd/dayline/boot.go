@@ -60,7 +60,7 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 		st.Close()
 		return nil, err
 	}
-	a := app.New(st, lib, app.Options{})
+	a := app.New(st, lib, app.Options{Post: postToMain})
 
 	draft, err := a.Draft(ctx)
 	if err != nil {
@@ -82,8 +82,21 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 			Now:     now,
 			Theme:   view.ThemeAuto,
 			Lang:    view.LangZh,
+			Live:    true,
+			Actions: viewActions{a},
 		},
 	}, nil
+}
+
+// viewActions 把视图的提交与草稿回调接到用例层。
+type viewActions struct{ app *app.App }
+
+func (v viewActions) Capture(body string, done func(app.EntryView, error)) {
+	v.app.CaptureAsync(context.Background(), app.CaptureCmd{Body: body}, done)
+}
+
+func (v viewActions) SaveDraft(body string, done func(error)) {
+	v.app.SaveDraftAsync(context.Background(), body, done)
 }
 
 // startupMessage 把启动错误翻成用户能看懂、能行动的话。

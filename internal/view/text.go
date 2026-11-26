@@ -24,9 +24,20 @@ type text struct {
 	months           []string
 	shortMonths      []string
 	weekdays         []string
-	emptyTitle       string
-	emptyHint        string
-	attachments      func(n int) string
+
+	emptyToday   string
+	nowLabel     string
+	placeholder  string
+	draftLabel   string
+	record       string
+	retry        string
+	composerName string
+
+	saveDiskFull string
+	saveReadOnly string
+	saveOther    string
+
+	attachments func(n int) string
 }
 
 var zhText = text{
@@ -35,9 +46,17 @@ var zhText = text{
 	yesterday: "昨天",
 	months: []string{"一月", "二月", "三月", "四月", "五月", "六月",
 		"七月", "八月", "九月", "十月", "十一月", "十二月"},
-	weekdays:   []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"},
-	emptyTitle: "今天还没有记录。",
-	emptyHint:  "记下此刻…",
+	weekdays:     []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"},
+	emptyToday:   "今天还没有记录。写下的第一句话会出现在这里。",
+	nowLabel:     "现在",
+	placeholder:  "记下此刻…",
+	draftLabel:   "草稿",
+	record:       "记录",
+	retry:        "重试",
+	composerName: "速记",
+	saveDiskFull: "无法保存：磁盘已满。请腾出空间后重试。草稿已保留。",
+	saveReadOnly: "无法保存：库是只读的。请检查文件夹权限后重试。草稿已保留。",
+	saveOther:    "无法保存。请重试；如果问题持续，检查库文件夹是否可写。草稿已保留。",
 	attachments: func(n int) string {
 		return fmt.Sprintf("%d 个附件", n)
 	},
@@ -51,9 +70,17 @@ var enText = text{
 		"July", "August", "September", "October", "November", "December"},
 	shortMonths: []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
 		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
-	weekdays:   []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
-	emptyTitle: "Nothing yet today.",
-	emptyHint:  "Capture this moment…",
+	weekdays:     []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
+	emptyToday:   "Nothing yet today. The first thing you write will appear here.",
+	nowLabel:     "Now",
+	placeholder:  "Capture this moment…",
+	draftLabel:   "Draft",
+	record:       "Record",
+	retry:        "Retry",
+	composerName: "Capture",
+	saveDiskFull: "Couldn't save: the disk is full. Free some space and try again. Your draft is kept.",
+	saveReadOnly: "Couldn't save: the library is read-only. Check the folder's permissions and try again. Your draft is kept.",
+	saveOther:    "Couldn't save. Try again; if it keeps happening, check that the library folder is writable. Your draft is kept.",
 	attachments: func(n int) string {
 		if n == 1 {
 			return "1 attachment"

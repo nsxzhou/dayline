@@ -12,6 +12,17 @@ import (
 
 var mainWindow *mygo.Window
 
+// postToMain 把用例的后台结果送回 UI 线程并重绘。
+//
+// 窗口已经建好后走 Window.Update；理论上不会在它之前有后台任务。
+func postToMain(f func()) {
+	if mainWindow != nil {
+		mainWindow.Update(f)
+		return
+	}
+	mygo.RunOnMain(f)
+}
+
 func main() {
 	// 第二个实例只把命令行转给第一个，自己不启动。
 	if !mygo.App.RequestSingleInstanceLock() {
@@ -60,6 +71,9 @@ func main() {
 		log.Fatal(err)
 	}
 	if sess != nil {
+		// 退出前把最后一刻的草稿也落盘，并等后台写入结束再关库。
+		sess.app.SaveDraftAsync(context.Background(), sess.state.Draft, nil)
+		sess.app.Wait()
 		if err := sess.store.Close(); err != nil {
 			log.Printf("dayline: 关闭库: %v", err)
 		}

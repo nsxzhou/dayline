@@ -20,6 +20,10 @@ _Avoid_: 日文件, day file, daily note, 日志
 创建一条 Entry 的动作与流程。v1 只有一个 Capture 入口。
 _Avoid_: 打卡, check-in, 录入, 新建
 
+**Composer（速记行）**：
+主窗口里执行 Capture 的写作控件。收起时是一行，展开时是一块可写的纸面带；它输入的是 Markdown 源文本。Composer 是控件，Capture 是动作与流程。
+_Avoid_: 写作框, 输入框, note editor
+
 **Tag（标签）**：
 可层级（`work/project-a`）、可重命名的一等实体，通过 Entry 与 Tag 的关联挂载到记录上。
 _Avoid_: 分类, category, label, 目录
@@ -31,6 +35,14 @@ _Avoid_: 媒体, 资源, 素材
 **Timeline（时间线）**：
 把 Entry 按 Day 倒序分组、组内按时间倒序排列的视图。
 _Avoid_: 列表, feed, 动态
+
+**Search（搜索）**：
+按正文与标签显示名做关键词匹配，结果仍按 Day 分组显示在 Timeline 里。它回答"哪条记录提到过这个词"。
+_Avoid_: 过滤, filter（当实际指 Tag filter 时）
+
+**Tag filter（标签筛选）**：
+只按一个 Tag 缩小 Timeline 的检索方式，可与 Search 组合。它回答"这个标签下有哪些记录"，不做关键词匹配。
+_Avoid_: 标签搜索, 分类过滤
 
 **Draft（草稿）**：
 输入框中尚未提交为 Entry 的文本。跨启动保留。

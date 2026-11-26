@@ -61,7 +61,12 @@ func (a *App) Capture(ctx context.Context, cmd CaptureCmd) (EntryView, error) {
 		return EntryView{}, err
 	}
 	// 草稿清理失败不回滚已提交的记录：数据已经安全，草稿下次输入会覆盖。
+	// 与后台草稿保存串行，并让更早发起的保存作废，避免它在清空之后
+	// 把刚提交的正文又写回草稿。
+	a.draftMu.Lock()
+	a.draftGen++
 	_ = a.store.ClearDraft(ctx)
+	a.draftMu.Unlock()
 	return a.view(ctx, e)
 }
 
@@ -224,6 +229,31 @@ func (a *App) Draft(ctx context.Context) (string, error) {
 // ClearDraft 清空草稿。
 func (a *App) ClearDraft(ctx context.Context) error {
 	return a.store.ClearDraft(ctx)
+}
+
+// SaveDraftAsync 在后台保存草稿。
+//
+// 较新的保存会让较旧的作废，提交清空草稿也会让尚未执行的保存作废；
+// 这样快速输入或提交时，草稿不会被乱序覆盖。
+func (a *App) SaveDraftAsync(ctx context.Context, body string, done func(error)) {
+	a.draftMu.Lock()
+	gen := a.draftGen
+	a.draftReq++
+	req := a.draftReq
+	a.draftMu.Unlock()
+
+	async(a, ctx, func(ctx context.Context) (struct{}, error) {
+		a.draftMu.Lock()
+		defer a.draftMu.Unlock()
+		if a.draftGen != gen || a.draftReq != req {
+			return struct{}{}, nil
+		}
+		return struct{}{}, a.SaveDraft(ctx, body)
+	}, func(_ struct{}, err error) {
+		if done != nil {
+			done(err)
+		}
+	})
 }
 
 // view 重新读取一条记录及其标签、附件。
