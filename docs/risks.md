@@ -57,11 +57,11 @@
 
 已知：
 
-- MyGo 要求 **Go 1.27.3+**；本机当前是 1.27.0，Homebrew 已有 1.27.4。
-- SQLite 插件在桌面端交付**预编译库**（Zig 编译好、随依赖下载），应用构建不需要 Zig 或 C 编译器；`go test` / `go run` 走同一套预编译路径，但需实测确认。
-- `go tool mygo dev` 会用 Apple Development 身份给开发版签名；没有开发者证书时应能走 ad-hoc，需实测。
+- ~~MyGo 要求 **Go 1.27.3+**；本机当前是 1.27.0~~ → **已解决**：Go 升至 1.27.4，`go 1.27.3` 写入 `go.mod`。
+- ~~SQLite 插件是否需要本地 Zig~~ → **已解决**：桌面端是预编译库，`go run` / `go test` 直接可用，不需要 Zig 或 cgo。
+- ~~无证书能否 ad-hoc 签名~~ → **已解决**：`go tool mygo dev` 以 ad-hoc 签名构建并启动。
 
-**缓解**：S0 能力验证把这三项逐一跑通（步骤见 [implementation-plan.md](./implementation-plan.md)），失败就地解决，不带着不确定进入 M0。
+**结论（2026-11-26）**：S0 全部通过，M0 没有遗留的工具链前置条件。实测数据见 [implementation-plan.md](./implementation-plan.md)。
 
 ## R7 · 图片内存与列表性能
 
@@ -109,9 +109,9 @@
 
 这些不是风险，是**动手前必须先确认的事实**。前三项由 [implementation-plan.md](./implementation-plan.md) 的 S0 一次性收口：
 
-- [ ] 本机 Go 升级到 1.27.3+ 后 `go tool mygo dev` 能正常启动一个 native 窗口
-- [ ] SQLite 插件在 `go run` / `go test` 下是否直接可用（预计预编译，无需 Zig）
-- [ ] 无开发者证书时 ad-hoc 签名能否正常开发与运行
+- [x] 本机 Go 升级到 1.27.3+ 后 `go tool mygo dev` 能正常启动一个 native 窗口（2026-11-26）
+- [x] SQLite 插件在 `go run` / `go test` 下直接可用，无需 Zig 或 cgo（2026-11-26）
+- [x] 无开发者证书时 ad-hoc 签名能正常开发与运行（2026-11-26）
 - [ ] `WindowOptions.Panel` 与 native `Content` 的组合行为（M3 前确认）
 - [ ] 常驻非 key 边缘书签：`Panel` / `Flyout` 的键盘、贴边与全屏行为（M3 前确认）
 - [ ] `SetInputRegion` 点击穿透与 `Screen.WorkArea` 多显示器定位（M3 前确认）

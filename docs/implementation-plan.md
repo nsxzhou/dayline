@@ -67,6 +67,20 @@ mygo init --template native /tmp/dayline-scaffold
 - R6 的三项（Go 版本、Zig、ad-hoc 签名）都有明确结论，回写 [risks.md](./risks.md#待验证项)。
 - 若保留插件：补 ADR-0008，记录"语句批事务模型"及其代价。
 
+### S0 结果（2026-11-26，已完成）
+
+| 项 | 结论 |
+|---|---|
+| 工具链 | `brew upgrade go` → 1.27.4；`mygo init --template native` 生成 `go 1.27.4` 与 `tool github.com/egoist/mygo/cmd/mygo`；仓库 `go.mod` 仍写 1.27.3 |
+| 配置 | `mygo.json` 的 `main` 指向 `./cmd/dayline`；`out` 为 `build`；标识为 `com.zhouzirui.dayline` |
+| 窗口 | `go tool mygo dev` 起窗口，ad-hoc 签名可用（无开发者证书） |
+| SQLite | 六项门槛全过，约 6 秒；**不需要本地 Zig 或 cgo** |
+| 自绘 | 纸底、1px/2px 脊线、44px 印章（含内框）、现在刻度、宋体与等宽时间都能画；`ui.NewTester.Image()` 可无窗口出图，浅深各一张 |
+| 写入闭环 | 附件写盘 + `fsync` + 目录 `fsync` → 单语句批写 entries/tags/entry_tags/attachments → 读回渲染；重复 seed 不产生第二条 |
+| 偏差 | `.oil-ui/.gitignore` 原本是 `*`，会把设计稿挡在版本库外；已改为只挡 `.DS_Store` |
+
+保留插件的决定记录在 [ADR-0008](./adr/0008-statement-batch-transactions.md)。
+
 ### 产物去留
 
 分支 `spike/toolchain`，代码放 `spike/` 顶点目录。S0 结束后删除代码，只保留结论；`git log` 里留一次提交作为证据。

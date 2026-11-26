@@ -4,7 +4,7 @@
 
 ## S0 · 能力验证（M0 之前）
 
-用 1–2 天打通一条竖线：窗口、SQLite、一条记录、一次自绘，确认框架与工具链不会在 M0 半路卡住。步骤与 30 分钟门槛见 [implementation-plan.md](./implementation-plan.md)。
+**已完成 2026-11-26。** 一条竖线打通：窗口、SQLite、一条记录、一次自绘。结论与实测数据见 [implementation-plan.md](./implementation-plan.md) 的「S0 结果」；插件事务模型的取舍见 [ADR-0008](./adr/0008-statement-batch-transactions.md)。
 
 **退出条件**：`go tool mygo dev` 的窗口里显示一条从库里读出来的记录，带脊线与印章；Go 版本、Zig、ad-hoc 签名三项都有结论并回写 [risks.md](./risks.md#待验证项)。
 
