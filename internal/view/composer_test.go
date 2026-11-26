@@ -26,22 +26,25 @@ type editCall struct {
 }
 
 type fakeActions struct {
-	t       *testing.T
-	at      time.Time
-	fail    error
-	calls   []string
-	saves   []string
-	toggles []toggleCall
-	edits   []editCall
-	copies  []string
-	deletes []string
-	restore []string
-	mores   []app.TimelineCursor
+	t            *testing.T
+	at           time.Time
+	fail         error
+	calls        []string
+	capturedTags [][]string
+	saves        []string
+	savedTags    [][]string
+	toggles      []toggleCall
+	edits        []editCall
+	copies       []string
+	deletes      []string
+	restore      []string
+	mores        []app.TimelineCursor
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
 	deferCapture bool
 	done         func(app.EntryView, error)
 	onToggle     func(id string, line int, checked bool, done func(app.EntryView, error))
+	onCapture    func(body string, tags []string, done func(app.EntryView, error))
 	onEdit       func(id, body string, tags []string, done func(app.EntryView, error))
 	onCopy       func(id string, done func(app.CopyResult, error))
 	onDelete     func(id string, done func(error))
@@ -49,21 +52,27 @@ type fakeActions struct {
 	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
 }
 
-func (f *fakeActions) Capture(body string, done func(app.EntryView, error)) {
+func (f *fakeActions) Capture(body string, tags []string, done func(app.EntryView, error)) {
 	f.calls = append(f.calls, body)
+	f.capturedTags = append(f.capturedTags, tags)
 	if f.deferCapture {
 		f.done = done
+		return
+	}
+	if f.onCapture != nil {
+		f.onCapture(body, tags, done)
 		return
 	}
 	if f.fail != nil {
 		done(app.EntryView{}, f.fail)
 		return
 	}
-	done(ev(f.t, "captured", f.at, body, nil, 0), nil)
+	done(ev(f.t, "captured", f.at, body, tags, 0), nil)
 }
 
-func (f *fakeActions) SaveDraft(body string, done func(error)) {
+func (f *fakeActions) SaveDraft(body string, tags []string, done func(error)) {
 	f.saves = append(f.saves, body)
+	f.savedTags = append(f.savedTags, tags)
 	if done != nil {
 		done(nil)
 	}

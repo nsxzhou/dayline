@@ -55,10 +55,14 @@ func TestOpenSessionLoadsEntriesAndDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CreateEntry(ctx, e, nil, nil); err != nil {
+	tag, err := model.NormalizeTag("Work")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveDraft(ctx, model.Draft{Body: "写到一半", UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := st.CreateEntry(ctx, e, []model.TagKey{tag}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveDraft(ctx, model.Draft{Body: "写到一半", Tags: []string{"Life"}, UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Close(); err != nil {
@@ -75,6 +79,12 @@ func TestOpenSessionLoadsEntriesAndDraft(t *testing.T) {
 	}
 	if sess.state.Draft != "写到一半" {
 		t.Errorf("草稿 = %q", sess.state.Draft)
+	}
+	if len(sess.state.ComposerTags) != 1 || sess.state.ComposerTags[0].Name != "Life" {
+		t.Errorf("草稿标签 = %+v", sess.state.ComposerTags)
+	}
+	if len(sess.state.Tags) != 1 || sess.state.Tags[0].Key != "work" {
+		t.Errorf("标签补全 = %+v", sess.state.Tags)
 	}
 }
 

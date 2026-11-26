@@ -360,15 +360,18 @@ func TestDraft(t *testing.T) {
 	if err != nil || d.Body != "" {
 		t.Fatalf("空库草稿 = %+v (%v)", d, err)
 	}
-	if err := s.SaveDraft(ctx, model.Draft{Body: "写到一半", UpdatedAt: now}); err != nil {
+	if err := s.SaveDraft(ctx, model.Draft{Body: "写到一半", Tags: []string{"work"}, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveDraft(ctx, model.Draft{Body: "改了一下", UpdatedAt: now.Add(time.Minute)}); err != nil {
+	if err := s.SaveDraft(ctx, model.Draft{Body: "改了一下", Tags: []string{"work", "life"}, UpdatedAt: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	d, err = s.Draft(ctx)
 	if err != nil || d.Body != "改了一下" {
 		t.Fatalf("读回草稿 = %+v (%v)", d, err)
+	}
+	if len(d.Tags) != 2 || d.Tags[0] != "work" || d.Tags[1] != "life" {
+		t.Errorf("草稿标签 = %v", d.Tags)
 	}
 	if err := s.ClearDraft(ctx); err != nil {
 		t.Fatal(err)
@@ -430,5 +433,36 @@ func TestTimelineCursorSameDay(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("翻页结果 = %v，想要 %v", got, want)
 		}
+	}
+}
+
+func TestTagsList(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	for _, it := range []struct {
+		id   string
+		tags []string
+	}{
+		{"e1", []string{"Work/项目A", "life"}},
+		{"e2", []string{"work"}},
+	} {
+		e := mustEntry(t, it.id, time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC), it.id)
+		keys := make([]model.TagKey, 0, len(it.tags))
+		for _, raw := range it.tags {
+			keys = append(keys, mustTag(t, raw))
+		}
+		if err := s.CreateEntry(ctx, e, keys, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tags, err := s.Tags(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 3 {
+		t.Fatalf("标签 = %+v", tags)
+	}
+	if tags[0].Key != "life" || tags[1].Key != "work" || tags[2].Key != "work/项目a" {
+		t.Errorf("标签顺序 = %+v", tags)
 	}
 }

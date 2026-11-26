@@ -67,6 +67,13 @@ var migrations = []Migration{
 			)`,
 		},
 	},
+	{
+		Version: 2,
+		// 草稿也要保留尚未提交的标签。
+		Statements: []string{
+			`ALTER TABLE drafts ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 // latestVersion 是本程序能读到的最高版本。

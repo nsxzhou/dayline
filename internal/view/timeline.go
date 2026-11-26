@@ -44,8 +44,8 @@ const (
 //
 // 回调由 app 保证回到 UI 线程；视图只在回调里改状态。
 type Actions interface {
-	Capture(body string, done func(app.EntryView, error))
-	SaveDraft(body string, done func(error))
+	Capture(body string, tags []string, done func(app.EntryView, error))
+	SaveDraft(body string, tags []string, done func(error))
 	ToggleTask(id string, line int, checked bool, done func(app.EntryView, error))
 	Edit(id, body string, tags []string, done func(app.EntryView, error))
 	Copy(id string, done func(app.CopyResult, error))
@@ -59,9 +59,12 @@ type State struct {
 	Entries []app.EntryView // 已按 day 倒序、组内时间倒序排好
 	Next    *app.TimelineCursor
 	Draft   string
-	Now     time.Time
-	Theme   ThemeMode
-	Lang    Lang
+	// ComposerTags 是尚未提交的标签；Tags 是补全用的已有标签。
+	ComposerTags []model.TagKey
+	Tags         []model.Tag
+	Now          time.Time
+	Theme        ThemeMode
+	Lang         Lang
 	// Live 让主窗口跟随真实时间；测试里保持 false，用 Now 固定"今天"。
 	Live    bool
 	Actions Actions
@@ -72,16 +75,17 @@ type State struct {
 	// md 记住每条正文的测量结果与折叠状态；只在本次会话内有效。
 	md map[string]*mdState
 
-	loadingMore  bool
-	selected     int
-	selectionSet bool
-	hoverRow     int
-	hoverSet     bool
-	visible      []row
-	edit         *editState
-	undo         *undoState
-	flash        *flashState
-	pendingToast *toastRequest
+	loadingMore   bool
+	backspaceDown bool
+	selected      int
+	selectionSet  bool
+	hoverRow      int
+	hoverSet      bool
+	visible       []row
+	edit          *editState
+	undo          *undoState
+	flash         *flashState
+	pendingToast  *toastRequest
 }
 
 type mdState struct {
@@ -94,12 +98,14 @@ type mdState struct {
 type editState struct {
 	id          string
 	body        string
-	tags        []string
+	tags        []model.TagKey
+	tagInput    string
 	attachments int
 	busy        bool
 	err         string
 	focus       bool
 	composing   bool
+	tagFocused  bool
 }
 
 type undoState struct {
@@ -127,14 +133,17 @@ type composerState struct {
 	submitting   bool
 	composing    bool
 	focused      bool
+	tagFocused   bool
 	focusNow     bool
 	ring         bool // ⌘N 等键盘路径要求显示焦点环
 	focusVisible bool
 	err          string
 
-	saved string // 最近一次写进库的草稿
-	dirty bool
-	due   time.Time
+	saved     string // 最近一次写进库的草稿正文
+	savedTags []model.TagKey
+	tagInput  string
+	dirty     bool
+	due       time.Time
 
 	scrollTop bool
 	submitted string
@@ -203,6 +212,7 @@ func (s *State) View(c *ui.Context) {
 	s.initComposer()
 	s.initSelection()
 	s.addPendingToast(c)
+	s.handleTagBackspace(c)
 	s.armDraft(c)
 	s.bindKeys(c)
 	if s.Live {
@@ -286,6 +296,24 @@ func (s *State) addPendingToast(c *ui.Context) {
 
 func (s *State) queueToast(msg string) {
 	s.pendingToast = &toastRequest{id: msg, title: msg}
+}
+
+// handleTagBackspace 用窗口的按键状态处理“输入框为空时退格删最后一个标签”。
+// 聚焦的文本输入会先吃掉 Backspace，所以不在输入控件里监听。
+func (s *State) handleTagBackspace(c *ui.Context) {
+	down := c.KeyDown(ui.KeyBackspace)
+	if down && !s.backspaceDown {
+		switch {
+		case s.composer.tagFocused && s.composer.tagInput == "" && len(s.ComposerTags) > 0:
+			s.ComposerTags = s.ComposerTags[:len(s.ComposerTags)-1]
+			s.composer.dirty = true
+			c.Invalidate()
+		case s.edit != nil && s.edit.tagFocused && s.edit.tagInput == "" && len(s.edit.tags) > 0:
+			s.edit.tags = s.edit.tags[:len(s.edit.tags)-1]
+			c.Invalidate()
+		}
+	}
+	s.backspaceDown = down
 }
 
 func (s *State) initSelection() {
@@ -449,6 +477,7 @@ func (s *State) initComposer() {
 	}
 	s.composer.inited = true
 	s.composer.saved = s.Draft
+	s.composer.savedTags = cloneTagKeys(s.ComposerTags)
 }
 
 // armDraft 在输入停顿 draftDelay 后把草稿交给用例层。
@@ -468,13 +497,18 @@ func (s *State) armDraft(c *ui.Context) {
 		return
 	}
 	s.composer.due = time.Time{}
-	if s.Actions == nil || s.Draft == s.composer.saved {
+	if s.Actions == nil {
+		return
+	}
+	if s.Draft == s.composer.saved && tagsEqual(s.ComposerTags, s.composer.savedTags) {
 		return
 	}
 	body := s.Draft
-	s.Actions.SaveDraft(body, func(err error) {
+	tags := TagNames(s.ComposerTags)
+	s.Actions.SaveDraft(body, tags, func(err error) {
 		if err == nil {
 			s.composer.saved = body
+			s.composer.savedTags = cloneTagKeys(s.ComposerTags)
 		}
 	})
 }
@@ -509,9 +543,10 @@ func (s *State) submit(c *ui.Context) {
 	s.composer.submitting = true
 	s.composer.err = ""
 	s.composer.submitted = body
+	submittedTags := cloneTagKeys(s.ComposerTags)
 	c.Invalidate()
 
-	s.Actions.Capture(body, func(ev app.EntryView, err error) {
+	s.Actions.Capture(body, TagNames(submittedTags), func(ev app.EntryView, err error) {
 		s.composer.submitting = false
 		if err != nil {
 			s.composer.expanded = true
@@ -519,15 +554,19 @@ func (s *State) submit(c *ui.Context) {
 			c.Invalidate()
 			return
 		}
-		if s.Draft == s.composer.submitted {
+		if s.Draft == s.composer.submitted && tagsEqual(s.ComposerTags, submittedTags) {
 			s.Draft = ""
+			s.ComposerTags = nil
+			s.composer.tagInput = ""
 			s.composer.saved = ""
+			s.composer.savedTags = nil
 			s.composer.due = time.Time{}
 			s.composer.dirty = false
 			s.composer.expanded = false
 			s.composer.ring = false
 			s.composer.focusVisible = false
 		}
+		s.mergeTags(ev.Tags)
 		s.Entries = append([]app.EntryView{ev}, s.Entries...)
 		s.composer.scrollTop = true
 		c.Invalidate()
@@ -558,9 +597,9 @@ func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
 	if s.edit != nil && s.edit.id == ev.Entry.ID {
 		return
 	}
-	tags := make([]string, 0, len(ev.Tags))
+	tags := make([]model.TagKey, 0, len(ev.Tags))
 	for _, tag := range ev.Tags {
-		tags = append(tags, tag.Name)
+		tags = append(tags, model.TagKey{Key: tag.Key, Name: tag.Name})
 	}
 	s.edit = &editState{
 		id: ev.Entry.ID, body: ev.Entry.Body, tags: tags,
@@ -582,7 +621,7 @@ func (s *State) saveEdit(c *ui.Context) {
 	e.err = ""
 	c.Invalidate()
 
-	s.Actions.Edit(e.id, e.body, e.tags, func(ev app.EntryView, err error) {
+	s.Actions.Edit(e.id, e.body, TagNames(e.tags), func(ev app.EntryView, err error) {
 		if err != nil {
 			if s.edit == e {
 				e.busy = false
@@ -597,6 +636,7 @@ func (s *State) saveEdit(c *ui.Context) {
 				break
 			}
 		}
+		s.mergeTags(ev.Tags)
 		if s.md != nil {
 			delete(s.md, e.id)
 		}
@@ -631,6 +671,7 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 			c.Invalidate()
 			return
 		}
+		s.mergeTags(res.EntryView.Tags)
 		s.Entries = append([]app.EntryView{res.EntryView}, s.Entries...)
 		s.flash = &flashState{id: res.EntryView.Entry.ID, until: c.Now().Add(1200 * time.Millisecond)}
 		s.composer.scrollTop = true
@@ -709,6 +750,7 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 			c.Invalidate()
 			return
 		}
+		s.mergeTags(ev.Tags)
 		s.Entries = insertEntry(s.Entries, ev)
 		c.Invalidate()
 	})
@@ -838,8 +880,10 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 				case ev.Entry.Body != "":
 					s.markdownBody(c, ev, t, pal, g)
 				}
-				if meta := metaLine(ev, t); meta != "" {
-					ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+				if !editing {
+					if meta := metaLine(ev, t); meta != "" {
+						ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+					}
 				}
 			})
 			ui.Row(c).Width(g.contentW - g.bodyX - g.bodyW).
@@ -919,6 +963,10 @@ func (s *State) editor(c *ui.Context, ev app.EntryView, t text, pal Palette, g g
 				e.focus = false
 			}
 			e.composing = in.Composing()
+
+			s.tagRow(c, t, pal, g.bodyW-20, &e.tags, &e.tagInput, &e.tagFocused, func() {
+				e.err = ""
+			})
 
 			ui.Row(c).Width(g.bodyW-20).Justify(ui.End).AlignItems(ui.Center).Gap(8).
 				Padding(8, 0, 0, 0).Children(func() {
@@ -1083,6 +1131,7 @@ func (s *State) toggleTask(c *ui.Context, id string, line int, checked bool) {
 				break
 			}
 		}
+		s.mergeTags(ev.Tags)
 		if st := s.md[id]; st != nil {
 			st.updated = ev.Entry.UpdatedAt
 			st.height = 0
@@ -1158,6 +1207,7 @@ func (s *State) nowTick(c *ui.Context, t text, pal Palette, g geometry) {
 // composerCollapsed 是 56px 的收起态：一条写作线，右侧是草稿与 ⌘↩。
 func (s *State) composerCollapsed(c *ui.Context, t text, pal Palette, g geometry) {
 	size := float32(17)
+	hasDraft := s.Draft != "" || len(s.ComposerTags) > 0
 	if s.Draft != "" {
 		size = 16
 	}
@@ -1176,7 +1226,7 @@ func (s *State) composerCollapsed(c *ui.Context, t text, pal Palette, g geometry
 		Children(func() {
 			s.input(c, t, pal, g, size, 1, 1, 1.5)
 			ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
-				if s.Draft != "" {
+				if hasDraft {
 					ui.Text(c, t.draftLabel).FontSize(10).TextColor(pal.Muted)
 				}
 				// 窄窗右侧只剩 20px，按设计说明 §12 先藏提示。
@@ -1204,6 +1254,9 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 		}).
 		Children(func() {
 			s.input(c, t, pal, g, 16, 3, 6, 1.7)
+			s.tagRow(c, t, pal, g.bodyW, &s.ComposerTags, &s.composer.tagInput, &s.composer.tagFocused, func() {
+				s.composer.dirty = true
+			})
 			ui.Row(c).Width(g.bandW()).Justify(ui.End).AlignItems(ui.Center).Gap(8).
 				Padding(8, 0, 6, 0).Children(func() {
 				ui.Text(c, "⌘↩").Font("SF Mono").FontSize(10).TextColor(pal.Muted)

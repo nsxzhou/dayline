@@ -433,7 +433,7 @@ func TestSaveDraftAsync(t *testing.T) {
 	ctx := context.Background()
 
 	done := make(chan error, 1)
-	f.app.SaveDraftAsync(ctx, "半句", func(err error) { done <- err })
+	f.app.SaveDraftAsync(ctx, "半句", nil, func(err error) { done <- err })
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestSaveDraftAsyncLatestWins(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < 20; i++ {
-		f.app.SaveDraftAsync(ctx, fmt.Sprintf("v%d", i), nil)
+		f.app.SaveDraftAsync(ctx, fmt.Sprintf("v%d", i), nil, nil)
 	}
 	f.app.Wait()
 	if body, _ := f.app.Draft(ctx); body != "v19" {
@@ -597,5 +597,32 @@ func TestTimelinePaging(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("翻页结果 = %v，想要 %v", got, want)
 		}
+	}
+}
+
+func TestDraftWithTagsAndTagList(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+
+	if err := f.app.SaveDraftWithTags(ctx, "正文", []string{"Work", "life"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.app.DraftState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Body != "正文" || len(d.Tags) != 2 || d.Tags[0] != "Work" || d.Tags[1] != "life" {
+		t.Errorf("草稿 = %+v", d)
+	}
+
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "带标签", Tags: []string{"Work/项目A"}}); err != nil {
+		t.Fatal(err)
+	}
+	tags, err := f.app.Tags(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 1 || tags[0].Key != "work/项目a" || tags[0].Name != "Work/项目A" {
+		t.Errorf("标签列表 = %+v", tags)
 	}
 }

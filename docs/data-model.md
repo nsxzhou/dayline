@@ -16,10 +16,10 @@ Dayline/                      ← 用户选择的目录，默认为 ~/Documents/
 
 整个目录可以被复制到另一台机器上直接使用——这是"库即备份单位"的含义。`.cache/` 可以不同步。
 
-## Schema（版本 1）
+## Schema（版本 2）
 
 ```sql
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
@@ -69,7 +69,8 @@ CREATE INDEX idx_attachments_entry ON attachments (entry_id);
 CREATE TABLE drafts (
   id         INTEGER PRIMARY KEY CHECK (id = 1),  -- 有且只有一条
   body       TEXT    NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  tags       TEXT    NOT NULL DEFAULT ''          -- 版本 2：JSON 数组，标签展示名
 );
 ```
 
@@ -122,7 +123,8 @@ schema 里 `attachments.entry_id` 上的 `ON DELETE CASCADE` 只在将来"物理
 
 ### `drafts`
 
-只有一行。输入框内容变化后约 500ms 写入，启动时读取。提交成功后清空 `body`。
+只有一行。正文或标签变化后约 500ms 写入，启动时读取。提交成功后整行清空。
+`tags` 是 JSON 数组的展示名，保留用户添加顺序；读取时归一化去重。
 
 ## 时间语义
 
@@ -139,7 +141,7 @@ schema 里 `attachments.entry_id` 上的 `ON DELETE CASCADE` 只在将来"物理
 
 ## 迁移机制
 
-- 版本号存在 SQLite 的 `PRAGMA user_version`，不使用额外的迁移表。
+- 版本号存在 SQLite 的 `PRAGMA user_version`，不使用额外的迁移表。当前版本 2：迁移 2 给 `drafts` 加 `tags`。
 - 迁移是 Go 代码里的一个有序切片：`[]Migration{Version, Statements []string}`；每个元素恰好一条语句。
 - 启动时读取 `user_version`，顺序执行 `Version > current` 的迁移，**每个迁移在独立事务内**，成功后写回 `user_version`。
 - 迁移只允许**前向**。没有 down migration——回退靠恢复备份文件。
@@ -156,6 +158,7 @@ v1 需要支持的全部读取：
 | 最近 N 天（时间线分页） | 第一页 `WHERE day <= ? AND deleted_at IS NULL ORDER BY day DESC, created_at DESC, id DESC LIMIT ?`；后续页用 `(day, created_at, id)` 键集 |
 | 按标签 | join `entry_tags` on `tag_id = ?` |
 | 按标签前缀（层级） | `tags.key LIKE 'work/%'` |
+| 标签列表（补全） | `SELECT id, key, name, created_at FROM tags ORDER BY key` |
 | 关键词搜索 | `body LIKE '%' || ? || '%'` OR 标签 `name LIKE ...` |
 | 回收站 | `WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC` |
 
@@ -167,6 +170,7 @@ v1 需要支持的全部读取：
 | 编辑 Entry | update `entries.body/updated_at` + 重建该 Entry 的 `entry_tags` + 增删 `attachments` 行 |
 | 勾选任务 | update `entries.body/updated_at`（标签与附件不动） |
 | 删除 | update `entries.deleted_at` |
+| 草稿 | insert/update `drafts.body`、`drafts.tags`、`drafts.updated_at` |
 | 恢复 | update `entries.deleted_at = NULL` |
 
 每行的操作是**一个语句批**（MyGo SQLite 插件的事务模型不允许批内读，见 [conventions](./conventions.md#事务模型)）。标签关联不先查 `tag_id`：先用 `INSERT ... ON CONFLICT(key) DO NOTHING` 保证存在，再用 `INSERT INTO entry_tags SELECT ?, id FROM tags WHERE key = ?` 建立关联。所有 id 在 Go 侧生成。

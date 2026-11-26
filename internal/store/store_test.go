@@ -6,6 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/plugins/sqlite"
+
+	"github.com/zhouzirui/dayline/internal/model"
 )
 
 func openTemp(t *testing.T) *Store {
@@ -104,5 +109,47 @@ func TestRefusesCorruptDatabase(t *testing.T) {
 	}
 	if _, err := Open(context.Background(), path); err == nil {
 		t.Fatal("损坏的库被打开了")
+	}
+}
+
+func TestMigrateFromVersionOne(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "dayline.db")
+	db, err := sqlite.Open(ctx, path, sqlite.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := make([]sqlite.Statement, 0, len(migrations[0].Statements)+1)
+	for _, stmt := range migrations[0].Statements {
+		batch = append(batch, sqlite.Statement{SQL: stmt})
+	}
+	batch = append(batch, sqlite.Statement{SQL: `PRAGMA user_version = 1`})
+	if _, err := db.Transaction(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Version(ctx); v != latestVersion() {
+		t.Fatalf("version = %d", v)
+	}
+	if err := s.SaveDraft(ctx, model.Draft{Body: "旧库", Tags: []string{"work"}, UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Body != "旧库" || len(d.Tags) != 1 || d.Tags[0] != "work" {
+		t.Errorf("迁移后的草稿 = %+v", d)
 	}
 }

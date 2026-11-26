@@ -286,21 +286,36 @@ func (a *App) RestoreAsync(ctx context.Context, id string, done func(error)) {
 	})
 }
 
-// SaveDraft 落盘草稿；只含空白的输入等于清空草稿。
+// SaveDraft 落盘草稿正文；只含空白且没有标签等于清空草稿。
 func (a *App) SaveDraft(ctx context.Context, body string) error {
-	if strings.TrimSpace(body) == "" {
+	return a.SaveDraftWithTags(ctx, body, nil)
+}
+
+// SaveDraftWithTags 落盘正文与尚未提交的标签。
+func (a *App) SaveDraftWithTags(ctx context.Context, body string, tags []string) error {
+	if strings.TrimSpace(body) == "" && len(tags) == 0 {
 		return a.store.ClearDraft(ctx)
 	}
-	return a.store.SaveDraft(ctx, model.Draft{Body: body, UpdatedAt: a.now().UTC()})
+	return a.store.SaveDraft(ctx, model.Draft{Body: body, Tags: tags, UpdatedAt: a.now().UTC()})
 }
 
 // Draft 读回草稿正文。
 func (a *App) Draft(ctx context.Context) (string, error) {
-	d, err := a.store.Draft(ctx)
+	d, err := a.DraftState(ctx)
 	if err != nil {
 		return "", err
 	}
 	return d.Body, nil
+}
+
+// DraftState 读回完整草稿，包括尚未提交的标签。
+func (a *App) DraftState(ctx context.Context) (model.Draft, error) {
+	return a.store.Draft(ctx)
+}
+
+// Tags 返回全部标签，用于补全。
+func (a *App) Tags(ctx context.Context) ([]model.Tag, error) {
+	return a.store.Tags(ctx)
 }
 
 // ClearDraft 清空草稿。
@@ -312,7 +327,7 @@ func (a *App) ClearDraft(ctx context.Context) error {
 //
 // 较新的保存会让较旧的作废，提交清空草稿也会让尚未执行的保存作废；
 // 这样快速输入或提交时，草稿不会被乱序覆盖。
-func (a *App) SaveDraftAsync(ctx context.Context, body string, done func(error)) {
+func (a *App) SaveDraftAsync(ctx context.Context, body string, tags []string, done func(error)) {
 	a.draftMu.Lock()
 	gen := a.draftGen
 	a.draftReq++
@@ -325,7 +340,7 @@ func (a *App) SaveDraftAsync(ctx context.Context, body string, done func(error))
 		if a.draftGen != gen || a.draftReq != req {
 			return struct{}{}, nil
 		}
-		return struct{}{}, a.SaveDraft(ctx, body)
+		return struct{}{}, a.SaveDraftWithTags(ctx, body, tags)
 	}, func(_ struct{}, err error) {
 		if done != nil {
 			done(err)

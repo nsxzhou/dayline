@@ -72,7 +72,7 @@ func main() {
 	}
 	if sess != nil {
 		// 退出前把最后一刻的草稿也落盘，并等后台写入结束再关库。
-		sess.app.SaveDraftAsync(context.Background(), sess.state.Draft, nil)
+		sess.app.SaveDraftAsync(context.Background(), sess.state.Draft, sess.state.DraftTags(), nil)
 		sess.app.Wait()
 		if err := sess.store.Close(); err != nil {
 			log.Printf("dayline: 关闭库: %v", err)

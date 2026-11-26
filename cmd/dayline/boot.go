@@ -62,7 +62,12 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 	}
 	a := app.New(st, lib, app.Options{Post: postToMain})
 
-	draft, err := a.Draft(ctx)
+	draft, err := a.DraftState(ctx)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	tags, err := a.Tags(ctx)
 	if err != nil {
 		st.Close()
 		return nil, err
@@ -77,14 +82,16 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 		store: st,
 		app:   a,
 		state: view.State{
-			Entries: page.Entries,
-			Next:    page.Next,
-			Draft:   draft,
-			Now:     now,
-			Theme:   view.ThemeAuto,
-			Lang:    view.LangZh,
-			Live:    true,
-			Actions: viewActions{a},
+			Entries:      page.Entries,
+			Next:         page.Next,
+			Draft:        draft.Body,
+			ComposerTags: view.TagsFromNames(draft.Tags),
+			Tags:         tags,
+			Now:          now,
+			Theme:        view.ThemeAuto,
+			Lang:         view.LangZh,
+			Live:         true,
+			Actions:      viewActions{a},
 		},
 	}, nil
 }
@@ -92,12 +99,12 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 // viewActions 把视图的提交与草稿回调接到用例层。
 type viewActions struct{ app *app.App }
 
-func (v viewActions) Capture(body string, done func(app.EntryView, error)) {
-	v.app.CaptureAsync(context.Background(), app.CaptureCmd{Body: body}, done)
+func (v viewActions) Capture(body string, tags []string, done func(app.EntryView, error)) {
+	v.app.CaptureAsync(context.Background(), app.CaptureCmd{Body: body, Tags: tags}, done)
 }
 
-func (v viewActions) SaveDraft(body string, done func(error)) {
-	v.app.SaveDraftAsync(context.Background(), body, done)
+func (v viewActions) SaveDraft(body string, tags []string, done func(error)) {
+	v.app.SaveDraftAsync(context.Background(), body, tags, done)
 }
 
 func (v viewActions) ToggleTask(id string, line int, checked bool, done func(app.EntryView, error)) {

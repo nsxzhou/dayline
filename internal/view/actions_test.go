@@ -325,8 +325,10 @@ func TestComposerTabReachesTimeline(t *testing.T) {
 	tt := ui.NewTester(s.View, 760, 820)
 
 	tt.Key(ui.Cmd, ui.KeyN)
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyDown)
+	for i := 0; i < 8 && s.selected < 0; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyDown)
+	}
 	if s.selected != 2 {
 		t.Errorf("从速记行 Tab 出来后 ↓ 选中行 = %d", s.selected)
 	}
