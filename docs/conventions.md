@@ -128,6 +128,7 @@ MyGo 的 native UI 在 v0.10.0 时只有约 7 周历史，已发生过多次破�
 |---|---|---|
 | `github.com/google/uuid` | 生成 UUIDv7（`internal/id`） | 标准库没有 UUID，手写版本位与单调性容易出错 |
 | `golang.org/x/text` | 标签键的 NFKC 归一化 | 标准库没有 Unicode 规范化 |
+| `golang.org/x/image` | 缩略图缩放（CatmullRom） | 标准库没有图像缩放 |
 
 ## 语言
 

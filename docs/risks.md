@@ -112,6 +112,7 @@
 - [x] 本机 Go 升级到 1.27.3+ 后 `go tool mygo dev` 能正常启动一个 native 窗口（2026-11-26）
 - [x] SQLite 插件在 `go run` / `go test` 下直接可用，无需 Zig 或 cgo（2026-11-26）
 - [x] 无开发者证书时 ad-hoc 签名能正常开发与运行（2026-11-26）
+- [ ] HEIC 等 macOS 常见图片格式：Go 标准库解码不了，`image` 类型会落成"文件缺失"式占位。M1 前决定是降级为文件卡片、还是引入解码器（2026-11-26 记录）
 - [ ] `WindowOptions.Panel` 与 native `Content` 的组合行为（M3 前确认）
 - [ ] 常驻非 key 边缘书签：`Panel` / `Flyout` 的键盘、贴边与全屏行为（M3 前确认）
 - [ ] `SetInputRegion` 点击穿透与 `Screen.WorkArea` 多显示器定位（M3 前确认）
