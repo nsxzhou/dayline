@@ -89,6 +89,8 @@ mygo init --template native /tmp/dayline-scaffold
 
 ## 2. M0 · 骨架
 
+**进度（2026-11-26）**：`model` / `store` / `library` / `app` / `view` 已完成；剩 `cmd/dayline` 装配与 M0 的三条验收。视图渲染证据：[浅色](./assets/m0-view-light.png) · [深色](./assets/m0-view-dark.png)。
+
 ### 2.0 一处文档更正：SQLite 的事务模型
 
 `conventions.md` 原写的 `Up func(ctx context.Context, tx *sqlite.Tx) error` 在 MyGo v0.10.0 中不存在。实际能力：
