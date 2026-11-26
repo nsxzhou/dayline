@@ -10,6 +10,8 @@ type Palette struct {
 	Paper        ui.Color
 	Surface      ui.Color
 	Surface2     ui.Color
+	SurfaceHover ui.Color
+	Selection    ui.Color
 	Ink          ui.Color
 	Muted        ui.Color
 	Border       ui.Color
@@ -31,6 +33,8 @@ func PaletteFor(dark bool) Palette {
 			Paper:        ui.Hex("#1C1812"),
 			Surface:      ui.Hex("#211C15"),
 			Surface2:     ui.Hex("#221D16"),
+			SurfaceHover: ui.Hex("#2B241B"),
+			Selection:    ui.RGBA(208, 106, 84, 0.22),
 			Ink:          ui.Hex("#EFE7D9"),
 			Muted:        ui.Hex("#B5A896"),
 			Border:       ui.Hex("#3E3529"),
@@ -49,6 +53,8 @@ func PaletteFor(dark bool) Palette {
 		Paper:        ui.Hex("#FAF7F1"),
 		Surface:      ui.Hex("#F2ECE1"),
 		Surface2:     ui.Hex("#F6F1E7"),
+		SurfaceHover: ui.Hex("#F3EDE1"),
+		Selection:    ui.RGBA(184, 64, 42, 0.14),
 		Ink:          ui.Hex("#1E1B16"),
 		Muted:        ui.Hex("#6E6457"),
 		Border:       ui.Hex("#E4DCCD"),
@@ -86,7 +92,7 @@ func (p Palette) Theme() *ui.Theme {
 	t.AccentText = p.Paper
 	t.InactiveAccent = p.Seal
 	t.Danger = p.Danger
-	t.Selection = ui.RGBA(184, 64, 42, 0.14)
+	t.Selection = p.Selection
 	t.Radius = 4
 	t.FontSize = 16
 	return t

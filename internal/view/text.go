@@ -35,9 +35,26 @@ type text struct {
 	expand       string
 	collapse     string
 
+	edit        string
+	duplicate   string
+	delete      string
+	moreActions string
+	saveEdit    string
+	cancelEdit  string
+
+	movedToTrash  string
+	undo          string
+	deleteFailed  string
+	restoreFailed string
+	copyFailed    string
+
 	saveDiskFull string
 	saveReadOnly string
 	saveOther    string
+
+	editDiskFull string
+	editReadOnly string
+	editOther    string
 
 	attachments func(n int) string
 }
@@ -48,19 +65,35 @@ var zhText = text{
 	yesterday: "昨天",
 	months: []string{"一月", "二月", "三月", "四月", "五月", "六月",
 		"七月", "八月", "九月", "十月", "十一月", "十二月"},
-	weekdays:     []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"},
-	emptyToday:   "今天还没有记录。写下的第一句话会出现在这里。",
-	nowLabel:     "现在",
-	placeholder:  "记下此刻…",
-	draftLabel:   "草稿",
-	record:       "记录",
-	retry:        "重试",
-	composerName: "速记",
-	expand:       "展开",
-	collapse:     "收起",
+	weekdays:      []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"},
+	emptyToday:    "今天还没有记录。写下的第一句话会出现在这里。",
+	nowLabel:      "现在",
+	placeholder:   "记下此刻…",
+	draftLabel:    "草稿",
+	record:        "记录",
+	retry:         "重试",
+	composerName:  "速记",
+	expand:        "展开",
+	collapse:      "收起",
+	edit:          "编辑",
+	duplicate:     "复制",
+	delete:        "删除",
+	moreActions:   "更多操作",
+	saveEdit:      "保存",
+	cancelEdit:    "取消",
+	movedToTrash:  "已移到回收站",
+	undo:          "撤销",
+	deleteFailed:  "无法移到回收站。请重试。",
+	restoreFailed: "无法恢复。请重试。",
+	copyFailed:    "无法复制。请重试。",
+
 	saveDiskFull: "无法保存：磁盘已满。请腾出空间后重试。草稿已保留。",
 	saveReadOnly: "无法保存：库是只读的。请检查文件夹权限后重试。草稿已保留。",
 	saveOther:    "无法保存。请重试；如果问题持续，检查库文件夹是否可写。草稿已保留。",
+
+	editDiskFull: "无法保存修改：磁盘已满。请腾出空间后重试。",
+	editReadOnly: "无法保存修改：库是只读的。请检查文件夹权限后重试。",
+	editOther:    "无法保存修改。请重试；如果问题持续，检查库文件夹是否可写。",
 	attachments: func(n int) string {
 		return fmt.Sprintf("%d 个附件", n)
 	},
@@ -74,19 +107,35 @@ var enText = text{
 		"July", "August", "September", "October", "November", "December"},
 	shortMonths: []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
 		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
-	weekdays:     []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
-	emptyToday:   "Nothing yet today. The first thing you write will appear here.",
-	nowLabel:     "Now",
-	placeholder:  "Capture this moment…",
-	draftLabel:   "Draft",
-	record:       "Save",
-	retry:        "Retry",
-	composerName: "Capture",
-	expand:       "Show more",
-	collapse:     "Show less",
+	weekdays:      []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"},
+	emptyToday:    "Nothing yet today. The first thing you write will appear here.",
+	nowLabel:      "Now",
+	placeholder:   "Capture this moment…",
+	draftLabel:    "Draft",
+	record:        "Save",
+	retry:         "Retry",
+	composerName:  "Capture",
+	expand:        "Show more",
+	collapse:      "Show less",
+	edit:          "Edit",
+	duplicate:     "Duplicate",
+	delete:        "Delete",
+	moreActions:   "More actions",
+	saveEdit:      "Save",
+	cancelEdit:    "Cancel",
+	movedToTrash:  "Moved to Recycle Bin",
+	undo:          "Undo",
+	deleteFailed:  "Couldn't move to the Recycle Bin. Try again.",
+	restoreFailed: "Couldn't restore. Try again.",
+	copyFailed:    "Couldn't duplicate. Try again.",
+
 	saveDiskFull: "Couldn't save: the disk is full. Free up space and try again. Your draft is safe.",
 	saveReadOnly: "Couldn't save: the library is read-only. Check the folder permissions and try again. Your draft is safe.",
 	saveOther:    "Couldn't save. Try again; if it keeps happening, check that the library folder is writable. Your draft is safe.",
+
+	editDiskFull: "Couldn't save changes: the disk is full. Free up space and try again.",
+	editReadOnly: "Couldn't save changes: the library is read-only. Check the folder permissions and try again.",
+	editOther:    "Couldn't save changes. Try again; if it keeps happening, check that the library folder is writable.",
 	attachments: func(n int) string {
 		if n == 1 {
 			return "1 attachment"

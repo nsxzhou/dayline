@@ -103,6 +103,22 @@ func (v viewActions) ToggleTask(id string, line int, checked bool, done func(app
 	v.app.ToggleTaskAsync(context.Background(), id, line, checked, done)
 }
 
+func (v viewActions) Edit(id, body string, tags []string, done func(app.EntryView, error)) {
+	v.app.EditAsync(context.Background(), app.EditCmd{ID: id, Body: body, Tags: tags}, done)
+}
+
+func (v viewActions) Copy(id string, done func(app.CopyResult, error)) {
+	v.app.CopyAsync(context.Background(), id, done)
+}
+
+func (v viewActions) Delete(id string, done func(error)) {
+	v.app.DeleteAsync(context.Background(), id, done)
+}
+
+func (v viewActions) Restore(id string, done func(error)) {
+	v.app.RestoreAsync(context.Background(), id, done)
+}
+
 // startupMessage 把启动错误翻成用户能看懂、能行动的话。
 func startupMessage(err error) string {
 	switch {

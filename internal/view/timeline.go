@@ -47,6 +47,10 @@ type Actions interface {
 	Capture(body string, done func(app.EntryView, error))
 	SaveDraft(body string, done func(error))
 	ToggleTask(id string, line int, checked bool, done func(app.EntryView, error))
+	Edit(id, body string, tags []string, done func(app.EntryView, error))
+	Copy(id string, done func(app.CopyResult, error))
+	Delete(id string, done func(error))
+	Restore(id string, done func(error))
 }
 
 // State 是主窗口的全部界面状态。
@@ -65,6 +69,15 @@ type State struct {
 	uiTheme  *ui.Theme
 	// md 记住每条正文的测量结果与折叠状态；只在本次会话内有效。
 	md map[string]*mdState
+
+	selected     int
+	selectionSet bool
+	hoverRow     int
+	hoverSet     bool
+	visible      []row
+	edit         *editState
+	undo         *undoState
+	flash        *flashState
 }
 
 type mdState struct {
@@ -74,12 +87,33 @@ type mdState struct {
 	expanded bool
 }
 
+type editState struct {
+	id          string
+	body        string
+	tags        []string
+	attachments int
+	busy        bool
+	err         string
+	focus       bool
+	composing   bool
+}
+
+type undoState struct {
+	ev app.EntryView
+}
+
+type flashState struct {
+	id    string
+	until time.Time
+}
+
 // composerState 是速记行的界面状态。除展开/提交外，其余是内部调度。
 type composerState struct {
 	inited       bool
 	expanded     bool
 	submitting   bool
 	composing    bool
+	focused      bool
 	focusNow     bool
 	ring         bool // ⌘N 等键盘路径要求显示焦点环
 	focusVisible bool
@@ -154,14 +188,19 @@ func (s *State) View(c *ui.Context) {
 	now := s.nowAt(c)
 	today := model.DayOf(now)
 	s.initComposer()
+	s.initSelection()
 	s.armDraft(c)
 	s.bindKeys(c)
 	if s.Live {
 		// 让"现在"刻度在跨分钟时自己走。
 		c.After(time.Minute)
 	}
+	s.expireFlash(c)
 
 	rows := s.rows(today)
+	s.visible = rows
+	s.list.Selected = &s.selected
+	s.hoverSet = false
 	s.list.Header = func(i int) bool { return rows[i].kind == rowHeader }
 	s.list.Key = func(i int) any {
 		switch r := rows[i]; r.kind {
@@ -192,10 +231,11 @@ func (s *State) View(c *ui.Context) {
 		s.composer.scrollTop = false
 	}
 
+	var listEl ui.Element
 	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
 		ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Fill().MaxWidth(g.contentW).Children(func() {
-				ui.List(c, &s.list, len(rows), func(i int) {
+				listEl = ui.List(c, &s.list, len(rows), func(i int) {
 					switch r := rows[i]; r.kind {
 					case rowHeader:
 						s.headerRow(c, r, today, t, pal, g)
@@ -204,28 +244,141 @@ func (s *State) View(c *ui.Context) {
 					case rowEmptyToday:
 						s.emptyTodayRow(c, t, pal, g)
 					default:
-						s.entryRow(c, r, today, t, pal, g)
+						s.entryRow(c, r, today, t, pal, g, i)
 					}
 				}).Fill()
 			})
 		})
 	})
+	s.finishList(c, listEl, rows)
+	if !s.hoverSet {
+		s.hoverRow = -1
+	}
+}
+
+func (s *State) initSelection() {
+	if s.selectionSet {
+		return
+	}
+	s.selectionSet = true
+	s.selected = -1
+	s.hoverRow = -1
+}
+
+// finishList 把选择限制在条目行，并处理 Enter / 双击开始编辑。
+func (s *State) finishList(c *ui.Context, listEl ui.Element, rows []row) {
+	// 速记行拿到焦点时清掉列表选中：点击写作行不该顺带选中一条记录。
+	if s.composer.focused {
+		if s.selected >= 0 {
+			s.list.Choose(-1)
+		}
+		return
+	}
+	if s.selected >= 0 && (s.selected >= len(rows) || rows[s.selected].kind != rowEntry) {
+		s.list.Choose(firstEntryRow(rows))
+	}
+	if !listEl.Submitted() {
+		return
+	}
+	if s.selected >= 0 && s.selected < len(rows) && rows[s.selected].kind == rowEntry {
+		s.startEdit(c, rows[s.selected].entry)
+	}
+}
+
+func firstEntryRow(rows []row) int {
+	for i, r := range rows {
+		if r.kind == rowEntry {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *State) expireFlash(c *ui.Context) {
+	if s.flash == nil {
+		return
+	}
+	now := c.Now()
+	if !now.Before(s.flash.until) {
+		s.flash = nil
+		return
+	}
+	c.After(s.flash.until.Sub(now))
 }
 
 // bindKeys 声明速记的键盘入口：⌘N 聚焦、⌘↩ 提交、Esc 收起。
 func (s *State) bindKeys(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.KeyN, func() { s.focusComposer(c) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEnter, func() {
+		if s.edit != nil {
+			if !s.edit.composing {
+				s.saveEdit(c)
+			}
+			return
+		}
 		if !s.composer.composing {
 			s.submit(c)
 		}
 	})
 	c.OnWindowShortcut(0, ui.KeyEscape, func() {
-		if s.composer.expanded && !s.composer.composing {
-			s.composer.expanded = false
+		switch {
+		case s.edit != nil:
+			if !s.edit.composing {
+				s.cancelEdit(c)
+			}
+		case s.composer.expanded:
+			if !s.composer.composing {
+				s.composer.expanded = false
+				c.Invalidate()
+			}
+		case s.selected >= 0:
+			s.list.Choose(-1)
 			c.Invalidate()
 		}
 	})
+	c.OnWindowShortcut(0, ui.KeyDown, func() { s.arrow(c, 1) })
+	c.OnWindowShortcut(0, ui.KeyUp, func() { s.arrow(c, -1) })
+	c.OnWindowShortcut(0, ui.KeySpace, func() { s.space(c) })
+	c.OnWindowShortcut(0, ui.KeyBackspace, func() { s.deleteKey(c) })
+	c.OnWindowShortcut(0, ui.KeyDelete, func() { s.deleteKey(c) })
+	c.OnWindowShortcut(ui.Cmd, ui.KeyZ, func() { s.undoKey(c) })
+}
+
+func (s *State) arrow(c *ui.Context, dir int) {
+	if s.edit != nil || c.FocusTakesText() {
+		return
+	}
+	s.moveSelection(c, dir)
+}
+
+func (s *State) space(c *ui.Context) {
+	if s.edit != nil || c.FocusTakesText() || s.selected < 0 || s.selected >= len(s.visible) {
+		return
+	}
+	r := s.visible[s.selected]
+	if r.kind != rowEntry {
+		return
+	}
+	st := s.md[r.entry.Entry.ID]
+	if st == nil || !st.overflow {
+		return
+	}
+	st.expanded = !st.expanded
+	c.Invalidate()
+}
+
+func (s *State) deleteKey(c *ui.Context) {
+	if s.edit != nil || c.FocusTakesText() {
+		return
+	}
+	s.deleteSelected(c)
+}
+
+func (s *State) undoKey(c *ui.Context) {
+	if s.edit != nil || c.FocusTakesText() {
+		return
+	}
+	s.restoreUndo(c)
 }
 
 func (s *State) initComposer() {
@@ -329,6 +482,201 @@ func (t text) submitError(err error) string {
 	return t.saveOther
 }
 
+func (t text) editError(err error) string {
+	switch {
+	case errors.Is(err, syscall.ENOSPC):
+		return t.editDiskFull
+	case errors.Is(err, fs.ErrPermission):
+		return t.editReadOnly
+	}
+	return t.editOther
+}
+
+func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
+	if s.edit != nil && s.edit.id == ev.Entry.ID {
+		return
+	}
+	tags := make([]string, 0, len(ev.Tags))
+	for _, tag := range ev.Tags {
+		tags = append(tags, tag.Name)
+	}
+	s.edit = &editState{
+		id: ev.Entry.ID, body: ev.Entry.Body, tags: tags,
+		attachments: len(ev.Attachments), focus: true,
+	}
+	s.chooseEntry(ev.Entry.ID)
+	c.Invalidate()
+}
+
+func (s *State) saveEdit(c *ui.Context) {
+	e := s.edit
+	if e == nil || e.busy || s.Actions == nil {
+		return
+	}
+	if strings.TrimSpace(e.body) == "" && e.attachments == 0 {
+		return
+	}
+	e.busy = true
+	e.err = ""
+	c.Invalidate()
+
+	s.Actions.Edit(e.id, e.body, e.tags, func(ev app.EntryView, err error) {
+		if err != nil {
+			if s.edit == e {
+				e.busy = false
+				e.err = textFor(s.Lang).editError(err)
+				c.Invalidate()
+			}
+			return
+		}
+		for i := range s.Entries {
+			if s.Entries[i].Entry.ID == e.id {
+				s.Entries[i] = ev
+				break
+			}
+		}
+		if s.md != nil {
+			delete(s.md, e.id)
+		}
+		if s.edit == e {
+			s.edit = nil
+		}
+		c.Invalidate()
+	})
+}
+
+func (s *State) cancelEdit(c *ui.Context) {
+	s.edit = nil
+	c.Invalidate()
+}
+
+func (s *State) chooseEntry(id string) {
+	for i, r := range s.visible {
+		if r.kind == rowEntry && r.entry.Entry.ID == id {
+			s.list.Choose(i)
+			return
+		}
+	}
+}
+
+func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
+	if s.Actions == nil {
+		return
+	}
+	s.Actions.Copy(ev.Entry.ID, func(res app.CopyResult, err error) {
+		if err != nil {
+			c.Toast(textFor(s.Lang).copyFailed)
+			return
+		}
+		s.Entries = append([]app.EntryView{res.EntryView}, s.Entries...)
+		s.flash = &flashState{id: res.EntryView.Entry.ID, until: c.Now().Add(1200 * time.Millisecond)}
+		s.composer.scrollTop = true
+		c.Invalidate()
+	})
+}
+
+func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
+	if s.Actions == nil {
+		return
+	}
+	s.Actions.Delete(ev.Entry.ID, func(err error) {
+		t := textFor(s.Lang)
+		if err != nil {
+			c.Toast(t.deleteFailed)
+			return
+		}
+		for i := range s.Entries {
+			if s.Entries[i].Entry.ID == ev.Entry.ID {
+				s.Entries = append(s.Entries[:i], s.Entries[i+1:]...)
+				break
+			}
+		}
+		if s.edit != nil && s.edit.id == ev.Entry.ID {
+			s.edit = nil
+		}
+		if s.selected >= 0 && s.selected < len(s.visible) {
+			r := s.visible[s.selected]
+			if r.kind == rowEntry && r.entry.Entry.ID == ev.Entry.ID {
+				s.selected = -1
+			}
+		}
+		s.undo = &undoState{ev: ev}
+		c.AddToast(ui.Toast{
+			ID:       "undo-delete",
+			Title:    t.movedToTrash,
+			Timeout:  5 * time.Second,
+			Action:   t.undo,
+			OnAction: func() { s.undo = nil; s.restore(c, ev) },
+			OnClose: func() {
+				if s.undo != nil && s.undo.ev.Entry.ID == ev.Entry.ID {
+					s.undo = nil
+				}
+			},
+		})
+		c.Invalidate()
+	})
+}
+
+func (s *State) deleteSelected(c *ui.Context) {
+	if s.selected < 0 || s.selected >= len(s.visible) {
+		return
+	}
+	r := s.visible[s.selected]
+	if r.kind == rowEntry {
+		s.deleteEntry(c, r.entry)
+	}
+}
+
+func (s *State) restoreUndo(c *ui.Context) {
+	if s.undo == nil {
+		return
+	}
+	ev := s.undo.ev
+	s.undo = nil
+	c.CloseToast("undo-delete")
+	s.restore(c, ev)
+}
+
+func (s *State) restore(c *ui.Context, ev app.EntryView) {
+	if s.Actions == nil {
+		return
+	}
+	s.Actions.Restore(ev.Entry.ID, func(err error) {
+		if err != nil {
+			c.Toast(textFor(s.Lang).restoreFailed)
+			return
+		}
+		s.Entries = insertEntry(s.Entries, ev)
+		c.Invalidate()
+	})
+}
+
+func insertEntry(list []app.EntryView, ev app.EntryView) []app.EntryView {
+	for i, other := range list {
+		if ev.Entry.Day > other.Entry.Day ||
+			(ev.Entry.Day == other.Entry.Day && ev.Entry.CreatedAt.After(other.Entry.CreatedAt)) {
+			list = append(list, app.EntryView{})
+			copy(list[i+1:], list[i:])
+			list[i] = ev
+			return list
+		}
+	}
+	return append(list, ev)
+}
+
+func (s *State) moveSelection(c *ui.Context, dir int) {
+	i := s.selected + dir
+	for i >= 0 && i < len(s.visible) {
+		if s.visible[i].kind == rowEntry {
+			s.list.Choose(i)
+			s.list.Handle.Focus(c)
+			c.Invalidate()
+			return
+		}
+		i += dir
+	}
+}
+
 // headerRow 是日期头：印章压在脊线上，右侧是日期两行字。
 func (s *State) headerRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
 	isToday := r.day == today
@@ -372,21 +720,46 @@ func (s *State) headerRow(c *ui.Context, r row, today model.Day, t text, pal Pal
 }
 
 // entryRow 是一条记录：时间槽、脊线、正文与元信息。
-func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
+func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry, idx int) {
 	ev := r.entry
 	isToday := ev.Entry.Day == today
-	ui.Row(c).Width(g.contentW).Padding(g.rowPadY, 0, g.rowPadY, 0).AlignItems(ui.Start).
+	selected := s.selected == idx
+	flash := s.flash != nil && s.flash.id == ev.Entry.ID
+	editing := s.edit != nil && s.edit.id == ev.Entry.ID
+	prevHover := s.hoverRow
+	var hovered bool
+
+	rowEl := ui.Row(c).Width(g.contentW).Padding(g.rowPadY, 0, g.rowPadY, 0).AlignItems(ui.Start).
 		Draw(func(p *ui.Painter, box ui.Rect) {
+			// 盖住列表自己画的悬停/选中底，再按 v2 从正文 x 起画。
+			p.Fill(box, pal.Paper, 0)
+			switch {
+			case selected:
+				p.Fill(box, pal.Selection, 4)
+			case hovered || flash:
+				p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y, W: box.W - g.bodyX, H: box.H},
+					pal.SurfaceHover, 4)
+			}
+
 			x := box.X + g.spineX
 			if isToday {
 				p.Fill(ui.Rect{X: x - todaySpineW(pal)/2, Y: box.Y, W: todaySpineW(pal), H: box.H}, pal.Accent, 0)
 			} else {
 				p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: box.H}, pal.BorderStrong, 0)
 			}
-			// 正文首行的视觉中心：一条 10px 刻度。
+			// 正文首行的视觉中心：一条 10px 刻度；悬停/选中时变朱红。
 			if ev.Entry.Body != "" {
+				tick := pal.BorderStrong
+				if selected || hovered || flash {
+					tick = pal.Accent
+				}
 				y := box.Y + g.rowPadY + bodyLineH/2
-				p.Fill(ui.Rect{X: x - 5, Y: y - 0.5, W: 10, H: 1}, pal.BorderStrong, 0)
+				p.Fill(ui.Rect{X: x - 5, Y: y - 0.5, W: 10, H: 1}, tick, 0)
+			}
+		}).
+		DrawOver(func(p *ui.Painter, box ui.Rect) {
+			if selected && c.FocusWithin(s.list.Handle) {
+				p.Stroke(inset(box, 2), pal.Focus, 4, 2)
 			}
 		}).
 		Children(func() {
@@ -396,14 +769,133 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
 			ui.Column(c).Width(g.bodyW).Gap(8).Children(func() {
-				if ev.Entry.Body != "" {
+				switch {
+				case editing:
+					s.editor(c, ev, t, pal, g)
+				case ev.Entry.Body != "":
 					s.markdownBody(c, ev, t, pal, g)
 				}
 				if meta := metaLine(ev, t); meta != "" {
 					ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
 				}
 			})
+			ui.Row(c).Width(g.contentW - g.bodyX - g.bodyW).
+				AlignItems(ui.Start).Justify(ui.End).Children(func() {
+				if !editing {
+					s.rowMenuButton(c, ev, t, pal, g, prevHover == idx || selected)
+				}
+			})
 		})
+
+	if !editing {
+		rowEl.ContextMenu(s.entryMenu(c, ev, t))
+	}
+	if rowEl.Hovered() {
+		s.hoverRow = idx
+		s.hoverSet = true
+	}
+}
+
+// rowMenuButton 是行右侧的「···」；只在悬停或选中时可见。
+func (s *State) rowMenuButton(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry, active bool) {
+	if !active {
+		return
+	}
+	size := float32(24)
+	if g.narrow {
+		size = 20
+	}
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(4).
+		AlignItems(ui.Center).Justify(ui.Center).Label(t.moreActions)
+	b.Children(func() {
+		ui.Text(c, "···").FontSize(12).TextColor(pal.Muted)
+	})
+	b.Menu(s.entryMenu(c, ev, t))
+}
+
+func (s *State) entryMenu(c *ui.Context, ev app.EntryView, t text) func(*ui.Menu) {
+	return func(m *ui.Menu) {
+		if m.Item(t.edit).Chosen() {
+			s.startEdit(c, ev)
+		}
+		if m.Item(t.duplicate).Chosen() {
+			s.copyEntry(c, ev)
+		}
+		m.Separator()
+		if m.Item(t.delete).Chosen() {
+			s.deleteEntry(c, ev)
+		}
+	}
+}
+
+// editor 是就地编辑：纸面带里放 Markdown 源、保存/取消与错误行。
+func (s *State) editor(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry) {
+	e := s.edit
+	if e == nil {
+		return
+	}
+	ui.Column(c).Width(g.bodyW).Padding(10).
+		Draw(func(p *ui.Painter, box ui.Rect) {
+			p.Fill(box, pal.Surface2, 0)
+			p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 1}, pal.Border, 0)
+			p.Fill(ui.Rect{X: box.X, Y: box.Y + box.H - 1, W: box.W, H: 1}, pal.Border, 0)
+		}).
+		Children(func() {
+			in := ui.TextAreaBase(c, &e.body).Width(g.bodyW-20).
+				FontSize(16).LineHeight(1.7).Lines(3, 10).TextColor(pal.Ink).
+				Placeholder(t.placeholder).PlaceholderColor(withAlpha(pal.Muted, 0.62)).
+				Label(t.edit)
+			if e.busy {
+				in = in.ReadOnly(true)
+			}
+			in.OnChange(func() {
+				e.err = ""
+			})
+			if e.focus {
+				in.Focus()
+				e.focus = false
+			}
+			e.composing = in.Composing()
+
+			ui.Row(c).Width(g.bodyW-20).Justify(ui.End).AlignItems(ui.Center).Gap(8).
+				Padding(8, 0, 0, 0).Children(func() {
+				ui.Text(c, "⌘↩").Font("SF Mono").FontSize(10).TextColor(pal.Muted)
+				cancel := ui.ButtonBase(c).Padding(0, 4).Label(t.cancelEdit)
+				cancel.Children(func() {
+					ui.Text(c, t.cancelEdit).FontSize(11).TextColor(pal.Muted)
+				})
+				if cancel.Clicked() {
+					s.cancelEdit(c)
+				}
+				s.saveButton(c, t, pal, e)
+			})
+			if e.err != "" {
+				ui.Row(c).Width(g.bodyW-20).AlignItems(ui.Start).Gap(8).
+					Padding(6, 0, 0, 0).Children(func() {
+					ui.Box(c).Width(1).Height(16).Background(pal.Danger)
+					ui.Text(c, e.err).Grow(1).FontSize(12).LineHeight(1.4).TextColor(pal.Danger)
+				})
+			}
+		})
+}
+
+func (s *State) saveButton(c *ui.Context, t text, pal Palette, e *editState) {
+	can := !e.busy && (strings.TrimSpace(e.body) != "" || e.attachments > 0)
+	color := pal.Ink
+	if !can {
+		color = pal.Muted
+	}
+	b := ui.ButtonBase(c).Height(28).Padding(0, 10).Radius(4).
+		Border(1, color).Label(t.saveEdit)
+	if !can {
+		b = b.Disabled(true)
+	}
+	b.Children(func() {
+		ui.Text(c, t.saveEdit).FontSize(12).FontWeight(600).TextColor(color)
+	})
+	if b.Clicked() && can {
+		s.saveEdit(c)
+	}
 }
 
 // markdownBody 画一条记录的正文，并在超过 12 行时折到 6 行。
@@ -662,7 +1154,7 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 
 // input 是两种状态共用的正文输入。min/max 行与行高按设计说明 §4。
 func (s *State) input(c *ui.Context, t text, pal Palette, g geometry, size float32, minLines, maxLines int, lineHeight float32) {
-	in := ui.TextAreaBase(c, &s.Draft).Width(g.bodyW).
+	in := ui.TextAreaBase(c, &s.Draft).Width(g.bodyW).TextColor(pal.Ink).
 		FontSize(size).LineHeight(lineHeight).Lines(minLines, maxLines).
 		Placeholder(t.placeholder).PlaceholderColor(withAlpha(pal.Muted, 0.62)).
 		Label(t.composerName)
@@ -686,6 +1178,7 @@ func (s *State) input(c *ui.Context, t text, pal Palette, g geometry, size float
 	if !in.Focused() {
 		s.composer.ring = false
 	}
+	s.composer.focused = in.Focused()
 	s.composer.focusVisible = s.composer.ring || in.FocusVisible()
 	s.composer.composing = in.Composing()
 }

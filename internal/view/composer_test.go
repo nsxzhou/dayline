@@ -19,6 +19,12 @@ type toggleCall struct {
 	checked bool
 }
 
+type editCall struct {
+	id   string
+	body string
+	tags []string
+}
+
 type fakeActions struct {
 	t       *testing.T
 	at      time.Time
@@ -26,11 +32,19 @@ type fakeActions struct {
 	calls   []string
 	saves   []string
 	toggles []toggleCall
+	edits   []editCall
+	copies  []string
+	deletes []string
+	restore []string
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
 	deferCapture bool
 	done         func(app.EntryView, error)
 	onToggle     func(id string, line int, checked bool, done func(app.EntryView, error))
+	onEdit       func(id, body string, tags []string, done func(app.EntryView, error))
+	onCopy       func(id string, done func(app.CopyResult, error))
+	onDelete     func(id string, done func(error))
+	onRestore    func(id string, done func(error))
 }
 
 func (f *fakeActions) Capture(body string, done func(app.EntryView, error)) {
@@ -57,6 +71,34 @@ func (f *fakeActions) ToggleTask(id string, line int, checked bool, done func(ap
 	f.toggles = append(f.toggles, toggleCall{id: id, line: line, checked: checked})
 	if f.onToggle != nil {
 		f.onToggle(id, line, checked, done)
+	}
+}
+
+func (f *fakeActions) Edit(id, body string, tags []string, done func(app.EntryView, error)) {
+	f.edits = append(f.edits, editCall{id: id, body: body, tags: tags})
+	if f.onEdit != nil {
+		f.onEdit(id, body, tags, done)
+	}
+}
+
+func (f *fakeActions) Copy(id string, done func(app.CopyResult, error)) {
+	f.copies = append(f.copies, id)
+	if f.onCopy != nil {
+		f.onCopy(id, done)
+	}
+}
+
+func (f *fakeActions) Delete(id string, done func(error)) {
+	f.deletes = append(f.deletes, id)
+	if f.onDelete != nil {
+		f.onDelete(id, done)
+	}
+}
+
+func (f *fakeActions) Restore(id string, done func(error)) {
+	f.restore = append(f.restore, id)
+	if f.onRestore != nil {
+		f.onRestore(id, done)
 	}
 }
 

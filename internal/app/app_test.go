@@ -517,3 +517,43 @@ func TestToggleTask(t *testing.T) {
 		t.Errorf("越界行应当被拒，得到 %v", err)
 	}
 }
+
+func TestDeleteRestoreAsync(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	e, err := model.NewEntry("e1", f.now, "会被删除")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateEntry(ctx, e, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted := make(chan error, 1)
+	f.app.DeleteAsync(ctx, "e1", func(err error) { deleted <- err })
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	f.app.Wait()
+	got, err := f.app.Store().Entry(ctx, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Alive() {
+		t.Errorf("DeleteAsync 后条目仍然存活")
+	}
+
+	restored := make(chan error, 1)
+	f.app.RestoreAsync(ctx, "e1", func(err error) { restored <- err })
+	if err := <-restored; err != nil {
+		t.Fatal(err)
+	}
+	f.app.Wait()
+	got, err = f.app.Store().Entry(ctx, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Alive() {
+		t.Errorf("RestoreAsync 后条目仍在回收站")
+	}
+}

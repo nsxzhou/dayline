@@ -259,9 +259,31 @@ func (a *App) Delete(ctx context.Context, id string) error {
 	return a.store.DeleteEntry(ctx, id, a.now())
 }
 
+// DeleteAsync 在后台执行 Delete。
+func (a *App) DeleteAsync(ctx context.Context, id string, done func(error)) {
+	async(a, ctx, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, a.Delete(ctx, id)
+	}, func(_ struct{}, err error) {
+		if done != nil {
+			done(err)
+		}
+	})
+}
+
 // Restore 把记录移出回收站。
 func (a *App) Restore(ctx context.Context, id string) error {
 	return a.store.RestoreEntry(ctx, id)
+}
+
+// RestoreAsync 在后台执行 Restore。
+func (a *App) RestoreAsync(ctx context.Context, id string, done func(error)) {
+	async(a, ctx, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, a.Restore(ctx, id)
+	}, func(_ struct{}, err error) {
+		if done != nil {
+			done(err)
+		}
+	})
 }
 
 // SaveDraft 落盘草稿；只含空白的输入等于清空草稿。
