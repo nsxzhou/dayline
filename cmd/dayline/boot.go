@@ -92,7 +92,6 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 			Tags:         tags,
 			Now:          now,
 			Theme:        view.ThemeAuto,
-			Lang:         view.LangZh,
 			Live:         true,
 			Actions:      viewActions{a},
 		},
@@ -134,6 +133,18 @@ func (v viewActions) Restore(id string, done func(error)) {
 
 func (v viewActions) More(after app.TimelineCursor, done func(app.TimelinePage, error)) {
 	v.app.TimelineAfterAsync(context.Background(), after, done)
+}
+
+func (v viewActions) FirstPage(done func(app.TimelinePage, error)) {
+	v.app.FirstPageAsync(context.Background(), done)
+}
+
+func (v viewActions) Search(query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error)) {
+	v.app.SearchAsync(context.Background(), query, tagKey, after, done)
+}
+
+func (v viewActions) TagUsages(done func([]model.TagUsage, error)) {
+	v.app.TagUsagesAsync(context.Background(), done)
 }
 
 func (v viewActions) Stage(files []string, done func([]app.Staged, error)) {

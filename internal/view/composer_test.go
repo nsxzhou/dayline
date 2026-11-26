@@ -24,6 +24,12 @@ type toggleCall struct {
 	checked bool
 }
 
+type searchCall struct {
+	query string
+	tag   string
+	after *app.TimelineCursor
+}
+
 type editCall struct {
 	id     string
 	body   string
@@ -48,6 +54,11 @@ type fakeActions struct {
 	restore        []string
 	mores          []app.TimelineCursor
 	stageCalls     [][]string
+	searches       []searchCall
+	firstCalls     int
+	tagUsages      []model.TagUsage
+	searchEntries  []app.EntryView
+	firstEntries   []app.EntryView
 
 	// pick 是文件选择器“选中”的路径；nil 表示取消。
 	pick []string
@@ -68,6 +79,9 @@ type fakeActions struct {
 	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
 	onStage      func(files []string, done func([]app.Staged, error))
 	onThumb      func(att model.Attachment, maxEdge int, done func(ImageResult))
+	onSearch     func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
+	onTagUsages  func(done func([]model.TagUsage, error))
+	onFirst      func(done func(app.TimelinePage, error))
 }
 
 func (f *fakeActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
@@ -117,6 +131,65 @@ func (f *fakeActions) Edit(id, body string, tags []string, add []app.Staged, rem
 	if f.onEdit != nil {
 		f.onEdit(id, body, tags, done)
 	}
+}
+
+func (f *fakeActions) FirstPage(done func(app.TimelinePage, error)) {
+	f.firstCalls++
+	if f.onFirst != nil {
+		f.onFirst(done)
+		return
+	}
+	done(app.TimelinePage{Entries: f.firstEntries}, nil)
+}
+
+func (f *fakeActions) Search(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error)) {
+	f.searches = append(f.searches, searchCall{query: query, tag: tag, after: after})
+	if f.onSearch != nil {
+		f.onSearch(query, tag, after, done)
+		return
+	}
+	var out []app.EntryView
+	for _, ev := range f.searchEntries {
+		if query != "" && !strings.Contains(strings.ToLower(ev.Entry.Body), strings.ToLower(query)) {
+			matched := false
+			for _, tg := range ev.Tags {
+				if strings.Contains(strings.ToLower(tg.Name), strings.ToLower(query)) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		if tag != "" {
+			matched := false
+			for _, tg := range ev.Tags {
+				if tg.Key == tag || strings.HasPrefix(tg.Key, tag+"/") {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		out = append(out, ev)
+	}
+	page := app.SearchPage{Entries: out, Total: len(out)}
+	if after == nil {
+		done(page, nil)
+		return
+	}
+	done(app.SearchPage{}, nil)
+}
+
+func (f *fakeActions) TagUsages(done func([]model.TagUsage, error)) {
+	if f.onTagUsages != nil {
+		f.onTagUsages(done)
+		return
+	}
+	done(f.tagUsages, nil)
 }
 
 func (f *fakeActions) Stage(files []string, done func([]app.Staged, error)) {
@@ -234,7 +307,7 @@ func TestComposerExpandsOnClick(t *testing.T) {
 	tt := ui.NewTester(s.View, 760, 820)
 
 	// 内容列在 760 宽窗口里居中（x=40）；正文 x=88 -> 128；日期头 84 + 现在 44。
-	tt.ClickAt(200, 84+44+28)
+	tt.ClickAt(200, 44+84+44+28)
 	if !s.composer.expanded {
 		t.Fatalf("点击写作行后没有展开")
 	}

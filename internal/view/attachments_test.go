@@ -195,7 +195,7 @@ func TestEditorAttachmentRemoveAndAdd(t *testing.T) {
 	if err := tt.Click("编辑附件"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("···"); err != nil {
+	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("编辑"); err != nil {

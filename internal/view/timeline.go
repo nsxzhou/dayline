@@ -52,6 +52,11 @@ type Actions interface {
 	Delete(id string, done func(error))
 	Restore(id string, done func(error))
 	More(after app.TimelineCursor, done func(app.TimelinePage, error))
+	FirstPage(done func(app.TimelinePage, error))
+
+	// 搜索与标签筛选。
+	Search(query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error))
+	TagUsages(done func([]model.TagUsage, error))
 
 	// 附件：先落盘（Stage），再解码缩略图，最后按路径交给系统打开。
 	Stage(files []string, done func([]app.Staged, error))
@@ -76,6 +81,9 @@ type State struct {
 	Live    bool
 	Actions Actions
 
+	// uiLang 是上一帧解析出的实际语言；回调没有 Context 时用它。
+	uiLang Lang
+
 	list     ui.ListState
 	composer composerState
 	uiTheme  *ui.Theme
@@ -93,6 +101,18 @@ type State struct {
 	undo          *undoState
 	flash         *flashState
 	pendingToast  *toastRequest
+
+	// viewportH 是上一帧窗口高度，空结果占位用。
+	viewportH float32
+
+	// 搜索与标签筛选；绘制与查询调度在 search.go / topbar.go。
+	search      searchState
+	filterTag   *model.Tag
+	filterOpen  bool
+	filterQuery string
+	tagUsages   []model.TagUsage
+	tagsLoaded  bool
+	tagsLoading bool
 
 	// 图片缓存与预览层；附件相关的绘制在 attachments.go。
 	images       map[string]*imageState
@@ -173,8 +193,10 @@ type rowKind uint8
 
 const (
 	rowHeader rowKind = iota
+	rowSearchHeader
 	rowComposer
 	rowEmptyToday
+	rowNoResults
 	rowEntry
 )
 
@@ -184,10 +206,18 @@ type row struct {
 	entry app.EntryView
 }
 
-// rows 把今天的日期头与速记行放在最前，再按天分组。
+// rows 在搜索时给出结果行，否则给普通时间线。
+func (s *State) rows(today model.Day) []row {
+	if s.searchActive() {
+		return s.searchRows()
+	}
+	return s.timelineRows(today)
+}
+
+// timelineRows 把今天的日期头与速记行放在最前，再按天分组。
 //
 // 今天没有记录时日期头仍然出现，下面是空态；这与设计说明 §5.1 一致。
-func (s *State) rows(today model.Day) []row {
+func (s *State) timelineRows(today model.Day) []row {
 	out := make([]row, 0, len(s.Entries)+4)
 	out = append(out, row{kind: rowHeader, day: today}, row{kind: rowComposer})
 
@@ -228,15 +258,22 @@ func (s *State) View(c *ui.Context) {
 	pal := PaletteFor(dark)
 	s.uiTheme = pal.Theme()
 	c.SetTheme(s.uiTheme)
-	t := textFor(s.Lang)
+	lang := s.Lang
+	if lang == LangAuto {
+		lang = Lang(c.Locale())
+	}
+	s.uiLang = lang
+	t := textFor(lang)
 
 	now := s.nowAt(c)
 	today := model.DayOf(now)
+	s.viewportH = h
 	s.initComposer()
 	s.initSelection()
 	s.addPendingToast(c)
 	s.handleTagBackspace(c)
 	s.armDraft(c)
+	s.armSearch(c)
 	s.bindKeys(c)
 	if s.Live {
 		// 让"现在"刻度在跨分钟时自己走。
@@ -248,17 +285,27 @@ func (s *State) View(c *ui.Context) {
 	s.visible = rows
 	s.list.Selected = &s.selected
 	s.list.NearEnd = 8
-	s.list.EndReached = func(int) { s.loadMore(c) }
+	s.list.EndReached = func(int) {
+		if s.searchActive() {
+			s.loadMoreSearch(c)
+		} else {
+			s.loadMore(c)
+		}
+	}
 	s.hoverSet = false
-	s.list.Header = func(i int) bool { return rows[i].kind == rowHeader }
+	s.list.Header = func(i int) bool {
+		return rows[i].kind == rowHeader || rows[i].kind == rowSearchHeader
+	}
 	s.list.Key = func(i int) any {
 		switch r := rows[i]; r.kind {
-		case rowHeader:
+		case rowHeader, rowSearchHeader:
 			return "day:" + string(r.day)
 		case rowComposer:
 			return "composer"
 		case rowEmptyToday:
 			return "empty:" + string(r.day)
+		case rowNoResults:
+			return "search-empty"
 		default:
 			return r.entry.Entry.ID
 		}
@@ -267,11 +314,18 @@ func (s *State) View(c *ui.Context) {
 		switch r := rows[i]; r.kind {
 		case rowHeader:
 			return t.dayLabel(r.day, today) + " " + t.daySub(r.day)
+		case rowSearchHeader:
+			return t.dayLabel(r.day, today)
 		case rowComposer:
 			return t.composerName
 		case rowEmptyToday:
 			return t.emptyToday
+		case rowNoResults:
+			return t.noResults(s.search.appliedQuery)
 		default:
+			if s.searchActive() {
+				return t.openResult(clock(r.entry.Entry))
+			}
 			return clock(r.entry.Entry) + " " + r.entry.Entry.Body
 		}
 	}
@@ -279,19 +333,31 @@ func (s *State) View(c *ui.Context) {
 		s.list.ScrollTo(0, ui.Start)
 		s.composer.scrollTop = false
 	}
+	if s.search.scrollTop {
+		s.list.ScrollTo(0, ui.Start)
+		s.search.scrollTop = false
+	}
+	if s.search.restoreID != "" {
+		s.restoreScroll(rows)
+	}
 
 	var listEl ui.Element
 	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
+		s.topBar(c, t, pal, g, w)
 		ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Fill().MaxWidth(g.contentW).Children(func() {
 				listEl = ui.List(c, &s.list, len(rows), func(i int) {
 					switch r := rows[i]; r.kind {
 					case rowHeader:
 						s.headerRow(c, r, today, t, pal, g)
+					case rowSearchHeader:
+						s.searchHeaderRow(c, r, today, t, pal, g)
 					case rowComposer:
 						s.composerBlock(c, t, pal, g)
 					case rowEmptyToday:
 						s.emptyTodayRow(c, t, pal, g)
+					case rowNoResults:
+						s.noResultsRow(c, t, pal, g)
 					default:
 						s.entryRow(c, r, today, t, pal, g, i)
 					}
@@ -380,7 +446,7 @@ func (s *State) loadMore(c *ui.Context) {
 	s.Actions.More(after, func(page app.TimelinePage, err error) {
 		s.loadingMore = false
 		if err != nil {
-			s.queueToast(textFor(s.Lang).loadFailed)
+			s.queueToast(s.text().loadFailed)
 			c.Invalidate()
 			return
 		}
@@ -424,6 +490,7 @@ func (s *State) expireFlash(c *ui.Context) {
 // bindKeys 声明速记的键盘入口：⌘N 聚焦、⌘↩ 提交、Esc 收起。
 func (s *State) bindKeys(c *ui.Context) {
 	c.OnWindowShortcut(ui.Cmd, ui.KeyN, func() { s.focusComposer(c) })
+	c.OnWindowShortcut(ui.Cmd, ui.KeyF, func() { s.openSearch(c) })
 	c.OnWindowShortcut(ui.Cmd, ui.KeyEnter, func() {
 		if s.edit != nil {
 			if !s.edit.composing {
@@ -440,6 +507,8 @@ func (s *State) bindKeys(c *ui.Context) {
 		case s.preview != nil:
 			s.preview = nil
 			c.Invalidate()
+		case s.search.open || s.searchActive():
+			s.clearSearch(c)
 		case s.edit != nil:
 			if !s.edit.composing {
 				s.cancelEdit(c)
@@ -582,7 +651,7 @@ func (s *State) submit(c *ui.Context) {
 		s.composer.submitting = false
 		if err != nil {
 			s.composer.expanded = true
-			s.composer.err = textFor(s.Lang).submitError(err)
+			s.composer.err = s.text().submitError(err)
 			c.Invalidate()
 			return
 		}
@@ -600,6 +669,12 @@ func (s *State) submit(c *ui.Context) {
 			s.composer.focusVisible = false
 		}
 		s.mergeTags(ev.Tags)
+		s.tagsLoaded = false
+		if s.searchActive() {
+			s.clearSearch(c)
+			s.refreshFirst(c, ev.Entry.ID)
+			return
+		}
 		s.Entries = append([]app.EntryView{ev}, s.Entries...)
 		s.composer.scrollTop = true
 		c.Invalidate()
@@ -665,18 +740,13 @@ func (s *State) saveEdit(c *ui.Context) {
 		if err != nil {
 			if s.edit == e {
 				e.busy = false
-				e.err = textFor(s.Lang).editError(err)
+				e.err = s.text().editError(err)
 				c.Invalidate()
 			}
 			return
 		}
-		for i := range s.Entries {
-			if s.Entries[i].Entry.ID == e.id {
-				s.Entries[i] = ev
-				break
-			}
-		}
-		s.mergeTags(ev.Tags)
+		s.updateEntry(ev)
+		s.tagsLoaded = false
 		if s.md != nil {
 			delete(s.md, e.id)
 		}
@@ -707,11 +777,17 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Copy(ev.Entry.ID, func(res app.CopyResult, err error) {
 		if err != nil {
-			s.queueToast(textFor(s.Lang).copyFailed)
+			s.queueToast(s.text().copyFailed)
 			c.Invalidate()
 			return
 		}
 		s.mergeTags(res.EntryView.Tags)
+		s.tagsLoaded = false
+		if s.searchActive() {
+			s.clearSearch(c)
+			s.refreshFirst(c, res.EntryView.Entry.ID)
+			return
+		}
 		s.Entries = append([]app.EntryView{res.EntryView}, s.Entries...)
 		s.flash = &flashState{id: res.EntryView.Entry.ID, until: c.Now().Add(1200 * time.Millisecond)}
 		s.composer.scrollTop = true
@@ -724,18 +800,14 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 		return
 	}
 	s.Actions.Delete(ev.Entry.ID, func(err error) {
-		t := textFor(s.Lang)
+		t := s.text()
 		if err != nil {
 			s.queueToast(t.deleteFailed)
 			c.Invalidate()
 			return
 		}
-		for i := range s.Entries {
-			if s.Entries[i].Entry.ID == ev.Entry.ID {
-				s.Entries = append(s.Entries[:i], s.Entries[i+1:]...)
-				break
-			}
-		}
+		s.dropEntry(ev.Entry.ID)
+		s.tagsLoaded = false
 		if s.edit != nil && s.edit.id == ev.Entry.ID {
 			s.edit = nil
 		}
@@ -786,11 +858,17 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 	}
 	s.Actions.Restore(ev.Entry.ID, func(err error) {
 		if err != nil {
-			s.queueToast(textFor(s.Lang).restoreFailed)
+			s.queueToast(s.text().restoreFailed)
 			c.Invalidate()
 			return
 		}
 		s.mergeTags(ev.Tags)
+		s.tagsLoaded = false
+		if s.searchActive() {
+			s.issueSearch(c, s.search.appliedQuery, s.search.appliedTag, nil)
+			c.Invalidate()
+			return
+		}
 		s.Entries = insertEntry(s.Entries, ev)
 		c.Invalidate()
 	})
@@ -867,7 +945,8 @@ func (s *State) headerRow(c *ui.Context, r row, today model.Day, t text, pal Pal
 // entryRow 是一条记录：时间槽、脊线、正文与元信息。
 func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry, idx int) {
 	ev := r.entry
-	isToday := ev.Entry.Day == today
+	search := s.searchActive()
+	isToday := ev.Entry.Day == today && !search
 	selected := s.selected == idx
 	flash := s.flash != nil && s.flash.id == ev.Entry.ID
 	editing := s.edit != nil && s.edit.id == ev.Entry.ID
@@ -914,6 +993,11 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 			})
 			ui.Box(c).Width(g.bodyX - g.timeSlot)
 			ui.Column(c).Width(g.bodyW).Gap(8).Children(func() {
+				if search && s.search.appliedQuery != "" {
+					if spans := s.snippetSpans(ev, pal); len(spans) > 0 {
+						ui.RichText(c, spans...).Width(g.bodyW).LineHeight(1.5)
+					}
+				}
 				switch {
 				case editing:
 					s.editor(c, ev, t, pal, g)
@@ -923,10 +1007,8 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 				if !editing && len(ev.Attachments) > 0 {
 					s.entryAttachments(c, ev, t, pal, g)
 				}
-				if !editing {
-					if meta := metaLine(ev, t); meta != "" {
-						ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
-					}
+				if !editing && len(ev.Tags) > 0 {
+					s.metaRow(c, ev, t, pal)
 				}
 			})
 			ui.Row(c).Width(g.contentW - g.bodyX - g.bodyW).
@@ -1190,13 +1272,7 @@ func (s *State) toggleTask(c *ui.Context, id string, line int, checked bool) {
 		if err != nil {
 			return
 		}
-		for i := range s.Entries {
-			if s.Entries[i].Entry.ID == id {
-				s.Entries[i] = ev
-				break
-			}
-		}
-		s.mergeTags(ev.Tags)
+		s.updateEntry(ev)
 		if st := s.md[id]; st != nil {
 			st.updated = ev.Entry.UpdatedAt
 			st.height = 0
@@ -1421,13 +1497,28 @@ func (s *State) errorLine(c *ui.Context, t text, pal Palette, g geometry) {
 	})
 }
 
-// metaLine 是记录下方的一行标签；附件已经在正文下方直接呈现。
-func metaLine(ev app.EntryView, _ text) string {
-	parts := make([]string, 0, len(ev.Tags))
-	for _, tag := range ev.Tags {
-		parts = append(parts, "#"+tag.Name)
-	}
-	return strings.Join(parts, "  ")
+// metaRow 是记录下方的一行标签；点击标签按它筛选。
+func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
+	ui.Row(c).Wrap().GapX(12).GapY(4).Children(func() {
+		for i := range ev.Tags {
+			tag := ev.Tags[i]
+			b := ui.ButtonBase(c).Height(16).Padding(0, 2).Shrink(0).Label(t.filterByTagName(tag.Name))
+			hover := b.Hovered()
+			b.Children(func() {
+				color := pal.Muted
+				if hover {
+					color = pal.Ink
+				}
+				label := ui.Text(c, "#"+tag.Name).Font("SF Mono").FontSize(11).TextColor(color)
+				if hover {
+					label.Underline()
+				}
+			})
+			if b.Clicked() {
+				s.setFilter(c, &tag)
+			}
+		}
+	})
 }
 
 // clock 按记录发生时的时区偏移显示时间。

@@ -53,7 +53,7 @@ func TestEntryMenuEditAndSave(t *testing.T) {
 	tt := ui.NewTester(s.View, 760, 820)
 
 	selectFirst(t, tt)
-	if err := tt.Click("···"); err != nil {
+	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("编辑"); err != nil {
@@ -158,7 +158,7 @@ func TestEntryDuplicate(t *testing.T) {
 	tt := ui.NewTester(s.View, 760, 820)
 
 	selectFirst(t, tt)
-	if err := tt.Click("···"); err != nil {
+	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("复制"); err != nil {
@@ -265,7 +265,7 @@ func TestEntryHoverShowsActions(t *testing.T) {
 	}
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if err := tt.Click("···"); err != nil {
+	if err := tt.Click("更多操作"); err != nil {
 		t.Fatalf("悬停后没有出现可点的 ···: %v", err)
 	}
 	if len(tt.Menu()) == 0 {
@@ -282,7 +282,7 @@ func TestEntrySpaceTogglesLongBody(t *testing.T) {
 		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
-	tt.ClickAt(200, 200)
+	tt.ClickAt(200, 250)
 	if s.selected != 2 {
 		t.Fatalf("点击后选中行 = %d", s.selected)
 	}
@@ -339,7 +339,7 @@ func TestComposerClickKeepsSelectionEmpty(t *testing.T) {
 	s := actionState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
 
-	tt.ClickAt(200, 84+44+28)
+	tt.ClickAt(200, 44+84+44+28)
 	if !s.composer.expanded {
 		t.Fatalf("点击写作行没有展开")
 	}

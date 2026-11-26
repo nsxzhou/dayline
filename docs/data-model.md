@@ -163,7 +163,9 @@ v1 需要支持的全部读取：
 | 按标签 | join `entry_tags` on `tag_id = ?` |
 | 按标签前缀（层级） | `tags.key LIKE 'work/%'` |
 | 标签列表（补全） | `SELECT id, key, name, created_at FROM tags ORDER BY key` |
-| 关键词搜索 | `body LIKE '%' || ? || '%'` OR 标签 `name LIKE ...` |
+| 关键词搜索 | 存活记录里 `body LIKE '%' || ? || '%' ESCAPE '\'` 或标签 `name LIKE ...`；按 `(day, created_at, id)` 键集分页，另取 `COUNT(*)` 作结果数 |
+| 标签筛选 | `entry_tags` join `tags`，`key = ? OR key LIKE ? || '/%'`（父标签包含子标签），可与关键词组合 |
+| 标签树（筛选） | `tags` join `entry_tags`/存活 `entries`，按 `key` 分组计 `COUNT(*)` |
 | 回收站 | `WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC` |
 
 写入路径：

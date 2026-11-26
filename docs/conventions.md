@@ -140,4 +140,5 @@ MyGo 的 native UI 在 v0.10.0 时只有约 7 周历史，已发生过多次破�
 
 - 所有面向用户的文案走 MyGo 的 locales 目录（`en`、`zh-Hans`），代码里不留裸字符串。
 - 中文与英文两套必须同时完整。新增文案若只有一种语言，视为未完成。
+- `locales/catalog_gen.go` 由 `go tool mygo generate` 生成，不手改；改文案只改 `locales/*.json` 并重新生成。
 - 日期与数字格式跟随系统区域，不手工拼接。

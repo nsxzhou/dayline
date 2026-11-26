@@ -79,3 +79,9 @@ func (t Tag) Validate() error {
 	}
 	return nil
 }
+
+// TagUsage 是一个标签与它当前被多少条存活记录使用。
+type TagUsage struct {
+	Tag     Tag
+	Entries int
+}

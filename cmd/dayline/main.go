@@ -63,7 +63,9 @@ func main() {
 			MinWidth:  480,
 			MinHeight: 600,
 			StateKey:  "main",
-			Content:   ui.View(sess.state.View),
+			// 44px 自绘顶栏：红绿灯嵌在顶栏左侧，内容从顶栏下方开始。
+			TitleBarStyle: mygo.TitleBarHiddenInset,
+			Content:       ui.View(sess.state.View),
 		})
 	})
 

@@ -778,3 +778,50 @@ func TestAttachmentExists(t *testing.T) {
 		t.Errorf("AttachmentPath = %q, %v", p, err)
 	}
 }
+
+func TestSearchAndTagUsages(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "把评审意见整理成三条", Tags: []string{"work"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+	if _, err := f.app.Capture(ctx, CaptureCmd{Body: "项目会议", Tags: []string{"Work/项目A"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := f.app.Search(ctx, "评审", "", nil, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 1 || page.Total != 1 {
+		t.Fatalf("搜索 = %+v", page)
+	}
+	if len(page.Entries[0].Tags) != 1 || page.Entries[0].Tags[0].Key != "work" {
+		t.Errorf("搜索结果没有带标签: %+v", page.Entries[0].Tags)
+	}
+
+	page, err = f.app.Search(ctx, "", "work", nil, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 2 {
+		t.Errorf("父标签结果 = %d，想要 2", page.Total)
+	}
+
+	usages, err := f.app.TagUsages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(usages) != 2 {
+		t.Fatalf("标签使用 = %+v", usages)
+	}
+
+	first, err := f.app.Timeline(ctx, model.DayOf(f.now), nil, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Entries) != 2 {
+		t.Errorf("首屏 = %d 条", len(first.Entries))
+	}
+}

@@ -1,0 +1,209 @@
+package view
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/zhouzirui/dayline/internal/app"
+	"github.com/zhouzirui/dayline/internal/model"
+)
+
+func searchEntries(t *testing.T) []app.EntryView {
+	t.Helper()
+	return []app.EntryView{
+		ev(t, "e1", at(t), "把评审意见整理成三条", []string{"work"}, 0),
+		ev(t, "e2", at(t).Add(-time.Hour), "周末去买咖啡", []string{"life"}, 0),
+		ev(t, "e3", at(t).Add(-2*time.Hour), "下午的评审会", []string{"Work/项目A"}, 0),
+	}
+}
+
+func newSearchState(t *testing.T, fake *fakeActions, entries []app.EntryView) *State {
+	t.Helper()
+	fake.searchEntries = entries
+	return &State{
+		Entries: entries, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake,
+	}
+}
+
+func TestSearchDebounceAndCount(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyF)
+	if !s.search.open {
+		t.Fatalf("⌘F 没有打开搜索")
+	}
+	tt.Type("评审")
+	if len(fake.searches) != 0 {
+		t.Fatalf("防抖前就发起了搜索: %+v", fake.searches)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if len(fake.searches) == 0 || fake.searches[0].query != "评审" {
+		t.Fatalf("搜索结果调用 = %+v", fake.searches)
+	}
+	if len(s.search.entries) != 2 {
+		t.Errorf("结果 = %+v", s.search.entries)
+	}
+	if !tt.HasText("2 条结果") {
+		t.Errorf("没有结果计数；现有文本 %q", tt.Texts())
+	}
+	if !tt.HasText("把评审意见整理成三条") || tt.HasText("周末去买咖啡") {
+		t.Errorf("结果行不对；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestSearchNoResultsAndEscape(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("不存在")
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("没有找到包含“不存在”的记录") {
+		t.Errorf("没有空结果提示；现有文本 %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.search.open || s.searchActive() {
+		t.Errorf("Esc 后搜索仍然打开")
+	}
+	if !tt.HasText("把评审意见整理成三条") {
+		t.Errorf("清除搜索后没有回到时间线；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestTagFilterIncludesChildren(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.tagUsages = []model.TagUsage{
+		{Tag: model.Tag{ID: 1, Key: "work", Name: "Work"}, Entries: 1},
+		{Tag: model.Tag{ID: 2, Key: "work/项目a", Name: "Work/项目A"}, Entries: 1},
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyF)
+	if err := tt.Click("按标签筛选"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.filterOpen {
+		t.Fatalf("筛选浮层没有打开")
+	}
+	if _, ok := tt.Find("#Work/项目A"); !ok {
+		t.Fatalf("标签树没有子标签；现有文本 %q", tt.Texts())
+	}
+	if err := tt.Click("#Work"); err != nil {
+		t.Fatal(err)
+	}
+	if s.filterTag == nil || s.filterTag.Key != "work" {
+		t.Fatalf("选中的标签 = %+v", s.filterTag)
+	}
+	if len(s.search.entries) != 2 {
+		t.Errorf("父标签结果 = %+v", s.search.entries)
+	}
+	if !tt.HasText("2 条结果") {
+		t.Errorf("标签筛选没有计数；现有文本 %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.filterTag != nil || s.search.open {
+		t.Errorf("Esc 没有清除筛选")
+	}
+}
+
+func TestMoreMenuOpensTagFilter(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.tagUsages = []model.TagUsage{
+		{Tag: model.Tag{ID: 1, Key: "life", Name: "Life"}, Entries: 1},
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("更多"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("按标签筛选"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.filterOpen {
+		t.Errorf("从更多菜单没有打开筛选")
+	}
+	if !tt.HasText("#Life") {
+		t.Errorf("标签树没有内容；现有文本 %q", tt.Texts())
+	}
+	if err := tt.Click("#Life"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.search.open || s.filterTag == nil {
+		t.Errorf("选中标签后没有进入筛选视图: open=%v tag=%+v", s.search.open, s.filterTag)
+	}
+}
+
+func TestSubmitClearsSearch(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := newSearchState(t, fake, searchEntries(t))
+	s.Draft = "搜索时也能记录"
+	fake.firstEntries = []app.EntryView{ev(t, "new", at(t).Add(time.Minute), "搜索时也能记录", nil, 0)}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("评审")
+	tt.Advance(200 * time.Millisecond)
+	tt.Key(ui.Cmd, ui.KeyEnter)
+
+	if len(fake.calls) != 1 {
+		t.Fatalf("提交调用 = %v", fake.calls)
+	}
+	if s.search.open || s.filterTag != nil {
+		t.Errorf("提交后搜索/筛选没有清除")
+	}
+	if fake.firstCalls != 1 {
+		t.Errorf("没有重新取未筛选的首屏")
+	}
+	if !tt.HasText("搜索时也能记录") {
+		t.Errorf("提交后没有回到时间线；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestLocaleFollowsSystem(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := &State{Entries: searchEntries(t), Now: at(t), Lang: LangAuto, Theme: ThemeLight, Actions: fake}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, want := range []string{"Today", "Now", "Capture", "Search", "More"} {
+		if !tt.HasText(want) {
+			t.Errorf("英文界面缺少 %q；现有文本 %q", want, tt.Texts())
+		}
+	}
+	if !tt.HasText("November · Thu") {
+		t.Errorf("英文日期副行不对；现有文本 %q", tt.Texts())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("今天") || !tt.HasText("十一月 · 周四") {
+		t.Errorf("切回中文失败；现有文本 %q", tt.Texts())
+	}
+}
+
+func TestEntryTagClickFilters(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.tagUsages = []model.TagUsage{
+		{Tag: model.Tag{ID: 1, Key: "life", Name: "life"}, Entries: 1},
+	}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("#life"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.search.open || s.filterTag == nil || s.filterTag.Key != "life" {
+		t.Fatalf("点击标签没有进入筛选: open=%v tag=%+v", s.search.open, s.filterTag)
+	}
+	if len(s.search.entries) != 1 {
+		t.Errorf("筛选结果 = %+v", s.search.entries)
+	}
+}

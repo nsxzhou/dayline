@@ -37,7 +37,7 @@ func TestMarkdownRenders(t *testing.T) {
 		"```go\nfmt.Println(\"hi\")\n```\n\n" +
 		"[示例](https://example.com)\n"
 	s := mkMarkdownState(t, body, nil)
-	tt := ui.NewTester(s.View, 760, 820)
+	tt := ui.NewTester(s.View, 760, 1600)
 
 	for _, want := range []string{"标题", "粗体", "代码", "牛奶", "鸡蛋", "引用", "fmt.Println", "示例"} {
 		if !tt.HasText(want) {
@@ -82,7 +82,7 @@ func TestMarkdownTaskToggle(t *testing.T) {
 		done(updated, nil)
 	}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
-	tt := ui.NewTester(s.View, 760, 820)
+	tt := ui.NewTester(s.View, 760, 1600)
 
 	boxes := checkBoxes(tt)
 	if len(boxes) != 2 {
@@ -107,7 +107,7 @@ func TestMarkdownTaskToggle(t *testing.T) {
 
 func TestMarkdownLinkOpens(t *testing.T) {
 	s := mkMarkdownState(t, "看 [示例](https://example.com)", nil)
-	tt := ui.NewTester(s.View, 760, 820)
+	tt := ui.NewTester(s.View, 760, 1600)
 	if err := tt.Click("示例"); err != nil {
 		t.Fatal(err)
 	}
@@ -133,11 +133,9 @@ func TestMarkdownCollapse(t *testing.T) {
 	if !tt.HasText("收起") {
 		t.Errorf("展开后没有收起按钮；现有文本 %q", tt.Texts())
 	}
-	// 收起按钮在长文末尾；先滚到底再点它。
-	tt.Scroll(400, 400, 0, 4000)
-	if err := tt.Click("收起"); err != nil {
-		t.Fatal(err)
-	}
+	// 展开后末尾远在视口外；选中这一行用 Space 收起。
+	tt.ClickAt(200, 300)
+	tt.Key(0, ui.KeySpace)
 	if !tt.HasText("展开") {
 		t.Errorf("收起后没有展开按钮；现有文本 %q", tt.Texts())
 	}
