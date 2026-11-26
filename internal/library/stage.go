@@ -189,10 +189,24 @@ func detectMIME(path, originalName string) (string, model.Kind) {
 		mimeType = "application/octet-stream"
 	}
 	kind := model.KindFile
-	if strings.HasPrefix(mimeType, "image/") {
+	if decodableImage(mimeType) {
 		kind = model.KindImage
 	}
 	return mimeType, kind
+}
+
+// decodableImage 只把能真正解码并生成缩略图的图片当作 image。
+//
+// HEIC/HEIF、TIFF、AVIF、SVG 等 MIME 同样是 image/*，但 Go 标准库与
+// golang.org/x/image 都解不了；把它们记成 image 只会在界面上得到一个
+// 永远失败的内联框。v1 的选择是降级成文件卡片，用户仍能双击用系统
+// 默认 app 打开（见 implementation-plan S6）。
+func decodableImage(mimeType string) bool {
+	switch mimeType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
+		return true
+	}
+	return false
 }
 
 // sanitizeName 只保留文件名本身，并把会破坏路径或显示字符换成下划线。

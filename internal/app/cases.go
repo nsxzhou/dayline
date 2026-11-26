@@ -14,9 +14,10 @@ import (
 
 // CaptureCmd 是一次速记。
 type CaptureCmd struct {
-	Body  string
-	Tags  []string // 用户原始输入，用例里归一化
-	Files []string // 待落盘的绝对路径
+	Body   string
+	Tags   []string // 用户原始输入，用例里归一化
+	Files  []string // 待落盘的绝对路径；调用方没提前 Stage 时使用
+	Staged []Staged // 已经落盘、等待归属本条的附件
 }
 
 // EntryView 是用例返回给视图的一条记录及其关联。
@@ -31,7 +32,7 @@ type EntryView struct {
 // 任何一步失败都不会留下引用不存在文件的记录；已经落盘的附件成为孤儿，
 // 这是有意接受的（见 architecture.md）。
 func (a *App) Capture(ctx context.Context, cmd CaptureCmd) (EntryView, error) {
-	if strings.TrimSpace(cmd.Body) == "" && len(cmd.Files) == 0 {
+	if strings.TrimSpace(cmd.Body) == "" && len(cmd.Files) == 0 && len(cmd.Staged) == 0 {
 		return EntryView{}, ErrEmpty
 	}
 	keys, err := normalize(cmd.Tags)
@@ -48,7 +49,10 @@ func (a *App) Capture(ctx context.Context, cmd CaptureCmd) (EntryView, error) {
 		return EntryView{}, err
 	}
 
-	atts := make([]model.Attachment, 0, len(cmd.Files))
+	atts := make([]model.Attachment, 0, len(cmd.Files)+len(cmd.Staged))
+	for _, s := range cmd.Staged {
+		atts = append(atts, s.attachment(entryID))
+	}
 	for _, f := range cmd.Files {
 		staged, err := a.lib.StageFile(f, now)
 		if err != nil {
@@ -83,6 +87,7 @@ type EditCmd struct {
 	Body              string
 	Tags              []string
 	AddFiles          []string
+	AddStaged         []Staged
 	RemoveAttachments []string
 }
 
@@ -105,7 +110,10 @@ func (a *App) Edit(ctx context.Context, cmd EditCmd) (EntryView, error) {
 		return EntryView{}, err
 	}
 
-	add := make([]model.Attachment, 0, len(cmd.AddFiles))
+	add := make([]model.Attachment, 0, len(cmd.AddFiles)+len(cmd.AddStaged))
+	for _, s := range cmd.AddStaged {
+		add = append(add, s.attachment(cmd.ID))
+	}
 	for _, f := range cmd.AddFiles {
 		staged, err := a.lib.StageFile(f, now)
 		if err != nil {

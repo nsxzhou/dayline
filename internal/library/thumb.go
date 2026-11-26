@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
+	_ "golang.org/x/image/bmp" // 注册解码器
 	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp" // 注册解码器
 
 	"github.com/zhouzirui/dayline/internal/model"
 )
@@ -33,15 +35,21 @@ func (l *Library) Thumb(a model.Attachment, maxEdge int) (string, error) {
 	if maxEdge <= 0 {
 		maxEdge = defaultThumbEdge
 	}
+	src, err := l.Resolve(a.RelPath)
+	if err != nil {
+		return "", err
+	}
+	// 原图先于缓存检查：缓存还在但原图被删掉时，界面必须显示「文件缺失」，
+	// 不能拿一张永远不会更新的旧缩略图冒充。
+	if _, err := os.Stat(src); err != nil {
+		return "", fmt.Errorf("library: 读取图片 %s: %w", a.RelPath, err)
+	}
+
 	dst := filepath.Join(l.ThumbsDir(), fmt.Sprintf("%s_%d.png", a.ID, maxEdge))
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, nil
 	}
 
-	src, err := l.Resolve(a.RelPath)
-	if err != nil {
-		return "", err
-	}
 	cfg, err := decodeConfig(src)
 	if err != nil {
 		return "", fmt.Errorf("library: 读取图片 %s: %w", a.RelPath, err)

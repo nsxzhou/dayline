@@ -64,7 +64,7 @@ func TestTimelineChinese(t *testing.T) {
 		"今天", "昨天", "11月23日",
 		"09:40", "14:05", "08:00",
 		"把渲染层接完了", "昨天的一句", "更早的一条",
-		"#dayline", "#design", "1 个附件",
+		"#dayline", "#design", "无法显示这张图片",
 		"十一月 · 周四",
 	} {
 		if !tt.HasText(want) {
@@ -81,7 +81,7 @@ func TestTimelineEnglish(t *testing.T) {
 		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
-	for _, want := range []string{"Today", "Yesterday", "Nov 23", "November", "1 attachment"} {
+	for _, want := range []string{"Today", "Yesterday", "Nov 23", "November", "Can't display this image"} {
 		if !tt.HasText(want) {
 			t.Errorf("界面上没有 %q；现有文本 %q", want, tt.Texts())
 		}

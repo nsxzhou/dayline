@@ -626,3 +626,155 @@ func TestDraftWithTagsAndTagList(t *testing.T) {
 		t.Errorf("标签列表 = %+v", tags)
 	}
 }
+
+func TestStageAndCaptureOnlyAttachments(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "only.png")
+	writePNG(t, src, 12, 8)
+
+	staged, err := f.app.Stage(ctx, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(staged) != 1 || staged[0].ID == "" || staged[0].Kind != model.KindImage {
+		t.Fatalf("暂存 = %+v", staged)
+	}
+	full, err := f.lib.Resolve(staged[0].RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(full); err != nil {
+		t.Errorf("暂存文件不在库里: %v", err)
+	}
+
+	got, err := f.app.Capture(ctx, CaptureCmd{Staged: staged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Entry.Body != "" {
+		t.Errorf("正文 = %q", got.Entry.Body)
+	}
+	if len(got.Attachments) != 1 || got.Attachments[0].ID != staged[0].ID {
+		t.Errorf("附件 = %+v", got.Attachments)
+	}
+}
+
+func TestEditAddAndRemoveStaged(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	first := filepath.Join(t.TempDir(), "a.png")
+	writePNG(t, first, 8, 8)
+	made, err := f.app.Capture(ctx, CaptureCmd{Body: "有正文", Files: []string{first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := filepath.Join(t.TempDir(), "b.pdf")
+	if err := os.WriteFile(second, []byte("pdf"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := f.app.Stage(ctx, []string{second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := f.app.Edit(ctx, EditCmd{
+		ID: made.Entry.ID, Body: "有正文", AddStaged: staged,
+		RemoveAttachments: []string{made.Attachments[0].ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(edited.Attachments) != 1 || edited.Attachments[0].ID != staged[0].ID {
+		t.Fatalf("编辑后附件 = %+v", edited.Attachments)
+	}
+	if edited.Attachments[0].Kind != model.KindFile {
+		t.Errorf("PDF 应当是文件，得到 %q", edited.Attachments[0].Kind)
+	}
+}
+
+func TestThumbMissingAndCorrupt(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "shot.png")
+	writePNG(t, src, 20, 10)
+	made, err := f.app.Capture(ctx, CaptureCmd{Body: "图", Files: []string{src}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	att := made.Attachments[0]
+
+	var ok ThumbResult
+	f.app.ThumbAsync(ctx, att, 128, func(r ThumbResult) { ok = r })
+	f.app.Wait()
+	if ok.Missing || ok.Failed || len(ok.Data) == 0 {
+		t.Fatalf("缩略图 = %+v", ok)
+	}
+
+	// 同一个尺寸再取一次：缓存存在，但原图已经删掉，仍必须报缺失。
+	full, err := f.lib.Resolve(att.RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(full); err != nil {
+		t.Fatal(err)
+	}
+	var missing ThumbResult
+	f.app.ThumbAsync(ctx, att, 128, func(r ThumbResult) { missing = r })
+	f.app.Wait()
+	if !missing.Missing {
+		t.Errorf("原图缺失时 = %+v", missing)
+	}
+
+	bad := filepath.Join(t.TempDir(), "bad.png")
+	if err := os.WriteFile(bad, []byte("not a png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badStaged, err := f.app.Stage(ctx, []string{bad})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed ThumbResult
+	f.app.ThumbAsync(ctx, badStaged[0].attachment("e-x"), 128, func(r ThumbResult) { failed = r })
+	f.app.Wait()
+	if !failed.Failed {
+		t.Errorf("坏图应当 Failed，得到 %+v", failed)
+	}
+}
+
+func TestAttachmentExists(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "exists.txt")
+	if err := os.WriteFile(src, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := f.app.Stage(ctx, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	att := staged[0].attachment("e1")
+
+	var exists bool
+	f.app.AttachmentExistsAsync(ctx, att, func(v bool) { exists = v })
+	f.app.Wait()
+	if !exists {
+		t.Fatal("文件明明在，Exists 说不在")
+	}
+
+	full, err := f.lib.Resolve(att.RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(full); err != nil {
+		t.Fatal(err)
+	}
+	f.app.AttachmentExistsAsync(ctx, att, func(v bool) { exists = v })
+	f.app.Wait()
+	if exists {
+		t.Error("文件删掉后 Exists 仍说在")
+	}
+	if p, err := f.app.AttachmentPath(att); err != nil || p != full {
+		t.Errorf("AttachmentPath = %q, %v", p, err)
+	}
+}

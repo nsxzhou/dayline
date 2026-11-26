@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
 	"github.com/zhouzirui/dayline/internal/app"
 	"github.com/zhouzirui/dayline/internal/config"
 	"github.com/zhouzirui/dayline/internal/library"
@@ -99,8 +102,8 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 // viewActions 把视图的提交与草稿回调接到用例层。
 type viewActions struct{ app *app.App }
 
-func (v viewActions) Capture(body string, tags []string, done func(app.EntryView, error)) {
-	v.app.CaptureAsync(context.Background(), app.CaptureCmd{Body: body, Tags: tags}, done)
+func (v viewActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
+	v.app.CaptureAsync(context.Background(), app.CaptureCmd{Body: body, Tags: tags, Staged: staged}, done)
 }
 
 func (v viewActions) SaveDraft(body string, tags []string, done func(error)) {
@@ -111,8 +114,10 @@ func (v viewActions) ToggleTask(id string, line int, checked bool, done func(app
 	v.app.ToggleTaskAsync(context.Background(), id, line, checked, done)
 }
 
-func (v viewActions) Edit(id, body string, tags []string, done func(app.EntryView, error)) {
-	v.app.EditAsync(context.Background(), app.EditCmd{ID: id, Body: body, Tags: tags}, done)
+func (v viewActions) Edit(id, body string, tags []string, add []app.Staged, remove []string, done func(app.EntryView, error)) {
+	v.app.EditAsync(context.Background(), app.EditCmd{
+		ID: id, Body: body, Tags: tags, AddStaged: add, RemoveAttachments: remove,
+	}, done)
 }
 
 func (v viewActions) Copy(id string, done func(app.CopyResult, error)) {
@@ -129,6 +134,51 @@ func (v viewActions) Restore(id string, done func(error)) {
 
 func (v viewActions) More(after app.TimelineCursor, done func(app.TimelinePage, error)) {
 	v.app.TimelineAfterAsync(context.Background(), after, done)
+}
+
+func (v viewActions) Stage(files []string, done func([]app.Staged, error)) {
+	v.app.StageAsync(context.Background(), files, done)
+}
+
+// PickFiles 打开系统的文件选择器；Dialog.Open 会阻塞，放到后台等，
+// 结果再送回 UI 线程。取消时 paths 为空。
+func (v viewActions) PickFiles(done func([]string)) {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title:    "添加附件",
+			Multiple: true,
+		})
+		if err != nil {
+			paths = nil
+		}
+		postToMain(func() { done(paths) })
+	}()
+}
+
+func (v viewActions) Thumb(att model.Attachment, maxEdge int, done func(view.ImageResult)) {
+	v.app.ThumbAsync(context.Background(), att, maxEdge, func(r app.ThumbResult) {
+		switch {
+		case r.Missing:
+			done(view.ImageResult{Missing: true})
+		case r.Failed, len(r.Data) == 0:
+			done(view.ImageResult{Failed: true})
+		default:
+			bm, err := ui.DecodeBitmapScaled(r.Data, maxEdge)
+			if err != nil {
+				done(view.ImageResult{Failed: true})
+				return
+			}
+			done(view.ImageResult{Bitmap: bm})
+		}
+	})
+}
+
+func (v viewActions) Exists(att model.Attachment, done func(bool)) {
+	v.app.AttachmentExistsAsync(context.Background(), att, done)
+}
+
+func (v viewActions) AttachmentPath(att model.Attachment) (string, error) {
+	return v.app.AttachmentPath(att)
 }
 
 // startupMessage 把启动错误翻成用户能看懂、能行动的话。

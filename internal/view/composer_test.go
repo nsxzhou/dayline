@@ -2,8 +2,12 @@ package view
 
 import (
 	"errors"
+	"image"
+	"image/color"
 	"io/fs"
 	"os"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -11,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/zhouzirui/dayline/internal/app"
+	"github.com/zhouzirui/dayline/internal/model"
 )
 
 type toggleCall struct {
@@ -20,25 +25,36 @@ type toggleCall struct {
 }
 
 type editCall struct {
-	id   string
-	body string
-	tags []string
+	id     string
+	body   string
+	tags   []string
+	add    []app.Staged
+	remove []string
 }
 
 type fakeActions struct {
-	t            *testing.T
-	at           time.Time
-	fail         error
-	calls        []string
-	capturedTags [][]string
-	saves        []string
-	savedTags    [][]string
-	toggles      []toggleCall
-	edits        []editCall
-	copies       []string
-	deletes      []string
-	restore      []string
-	mores        []app.TimelineCursor
+	t              *testing.T
+	at             time.Time
+	fail           error
+	calls          []string
+	capturedTags   [][]string
+	capturedStaged [][]app.Staged
+	saves          []string
+	savedTags      [][]string
+	toggles        []toggleCall
+	edits          []editCall
+	copies         []string
+	deletes        []string
+	restore        []string
+	mores          []app.TimelineCursor
+	stageCalls     [][]string
+
+	// pick 是文件选择器“选中”的路径；nil 表示取消。
+	pick []string
+	// missing 让 Exists 报告指定附件缺失。
+	missing map[string]bool
+	// pathErr 让 AttachmentPath 失败。
+	pathErr error
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
 	deferCapture bool
@@ -50,11 +66,14 @@ type fakeActions struct {
 	onDelete     func(id string, done func(error))
 	onRestore    func(id string, done func(error))
 	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
+	onStage      func(files []string, done func([]app.Staged, error))
+	onThumb      func(att model.Attachment, maxEdge int, done func(ImageResult))
 }
 
-func (f *fakeActions) Capture(body string, tags []string, done func(app.EntryView, error)) {
+func (f *fakeActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
 	f.calls = append(f.calls, body)
 	f.capturedTags = append(f.capturedTags, tags)
+	f.capturedStaged = append(f.capturedStaged, staged)
 	if f.deferCapture {
 		f.done = done
 		return
@@ -67,7 +86,15 @@ func (f *fakeActions) Capture(body string, tags []string, done func(app.EntryVie
 		done(app.EntryView{}, f.fail)
 		return
 	}
-	done(ev(f.t, "captured", f.at, body, tags, 0), nil)
+	out := ev(f.t, "captured", f.at, body, tags, 0)
+	for _, s := range staged {
+		out.Attachments = append(out.Attachments, model.Attachment{
+			ID: s.ID, EntryID: out.Entry.ID, Kind: s.Kind, RelPath: s.RelPath,
+			OriginalName: s.OriginalName, MIME: s.MIME, SizeBytes: s.SizeBytes,
+			CreatedAt: s.StagedAt,
+		})
+	}
+	done(out, nil)
 }
 
 func (f *fakeActions) SaveDraft(body string, tags []string, done func(error)) {
@@ -85,11 +112,71 @@ func (f *fakeActions) ToggleTask(id string, line int, checked bool, done func(ap
 	}
 }
 
-func (f *fakeActions) Edit(id, body string, tags []string, done func(app.EntryView, error)) {
-	f.edits = append(f.edits, editCall{id: id, body: body, tags: tags})
+func (f *fakeActions) Edit(id, body string, tags []string, add []app.Staged, remove []string, done func(app.EntryView, error)) {
+	f.edits = append(f.edits, editCall{id: id, body: body, tags: tags, add: add, remove: remove})
 	if f.onEdit != nil {
 		f.onEdit(id, body, tags, done)
 	}
+}
+
+func (f *fakeActions) Stage(files []string, done func([]app.Staged, error)) {
+	f.stageCalls = append(f.stageCalls, files)
+	if f.onStage != nil {
+		f.onStage(files, done)
+		return
+	}
+	out := make([]app.Staged, 0, len(files))
+	for i, p := range files {
+		name := p
+		if j := strings.LastIndexAny(p, `/\`); j >= 0 {
+			name = p[j+1:]
+		}
+		kind := model.KindFile
+		lower := strings.ToLower(name)
+		for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"} {
+			if strings.HasSuffix(lower, ext) {
+				kind = model.KindImage
+				break
+			}
+		}
+		out = append(out, app.Staged{
+			ID: "st-" + f.at.Format("150405") + "-" + strconv.Itoa(i), RelPath: "attachments/" + name,
+			OriginalName: name, MIME: "application/octet-stream", SizeBytes: 2048,
+			Kind: kind, StagedAt: f.at,
+		})
+	}
+	done(out, nil)
+}
+
+func (f *fakeActions) PickFiles(done func([]string)) {
+	if f.pick != nil {
+		done(f.pick)
+	}
+}
+
+func (f *fakeActions) Thumb(att model.Attachment, maxEdge int, done func(ImageResult)) {
+	if f.onThumb != nil {
+		f.onThumb(att, maxEdge, done)
+		return
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	for x := 0; x < 40; x++ {
+		for y := 0; y < 30; y++ {
+			img.Set(x, y, color.RGBA{R: 200, G: 160, B: 120, A: 255})
+		}
+	}
+	done(ImageResult{Bitmap: ui.NewBitmap(img)})
+}
+
+func (f *fakeActions) Exists(att model.Attachment, done func(bool)) {
+	done(f.missing[att.ID])
+}
+
+func (f *fakeActions) AttachmentPath(att model.Attachment) (string, error) {
+	if f.pathErr != nil {
+		return "", f.pathErr
+	}
+	return "/tmp/" + att.OriginalName, nil
 }
 
 func (f *fakeActions) Copy(id string, done func(app.CopyResult, error)) {

@@ -44,14 +44,21 @@ const (
 //
 // 回调由 app 保证回到 UI 线程；视图只在回调里改状态。
 type Actions interface {
-	Capture(body string, tags []string, done func(app.EntryView, error))
+	Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error))
 	SaveDraft(body string, tags []string, done func(error))
 	ToggleTask(id string, line int, checked bool, done func(app.EntryView, error))
-	Edit(id, body string, tags []string, done func(app.EntryView, error))
+	Edit(id, body string, tags []string, add []app.Staged, remove []string, done func(app.EntryView, error))
 	Copy(id string, done func(app.CopyResult, error))
 	Delete(id string, done func(error))
 	Restore(id string, done func(error))
 	More(after app.TimelineCursor, done func(app.TimelinePage, error))
+
+	// 附件：先落盘（Stage），再解码缩略图，最后按路径交给系统打开。
+	Stage(files []string, done func([]app.Staged, error))
+	PickFiles(done func([]string))
+	Thumb(att model.Attachment, maxEdge int, done func(ImageResult))
+	Exists(att model.Attachment, done func(bool))
+	AttachmentPath(att model.Attachment) (string, error)
 }
 
 // State 是主窗口的全部界面状态。
@@ -86,6 +93,13 @@ type State struct {
 	undo          *undoState
 	flash         *flashState
 	pendingToast  *toastRequest
+
+	// 图片缓存与预览层；附件相关的绘制在 attachments.go。
+	images       map[string]*imageState
+	imageTick    int64
+	missingFiles map[string]bool
+	probedFiles  map[string]bool
+	preview      *previewState
 }
 
 type mdState struct {
@@ -96,16 +110,19 @@ type mdState struct {
 }
 
 type editState struct {
-	id          string
-	body        string
-	tags        []model.TagKey
-	tagInput    string
-	attachments int
-	busy        bool
-	err         string
-	focus       bool
-	composing   bool
-	tagFocused  bool
+	id         string
+	body       string
+	tags       []model.TagKey
+	tagInput   string
+	existing   []model.Attachment
+	pending    []attachmentDraft
+	removed    map[string]bool
+	busy       bool
+	err        string
+	focus      bool
+	composing  bool
+	tagFocused bool
+	drag       bool
 }
 
 type undoState struct {
@@ -147,6 +164,9 @@ type composerState struct {
 
 	scrollTop bool
 	submitted string
+
+	pending []attachmentDraft
+	drag    bool
 }
 
 type rowKind uint8
@@ -195,9 +215,12 @@ func (s *State) rows(today model.Day) []row {
 
 // View 画主窗口。
 func (s *State) View(c *ui.Context) {
-	w, _ := c.Size()
+	w, h := c.Size()
 	if w <= 0 {
 		w = 760
+	}
+	if h <= 0 {
+		h = 820
 	}
 	g := geometryFor(w)
 
@@ -280,6 +303,8 @@ func (s *State) View(c *ui.Context) {
 	if !s.hoverSet {
 		s.hoverRow = -1
 	}
+	s.trimImages()
+	s.previewLayer(c, t, pal, w, h)
 }
 
 func (s *State) addPendingToast(c *ui.Context) {
@@ -412,6 +437,9 @@ func (s *State) bindKeys(c *ui.Context) {
 	})
 	c.OnWindowShortcut(0, ui.KeyEscape, func() {
 		switch {
+		case s.preview != nil:
+			s.preview = nil
+			c.Invalidate()
 		case s.edit != nil:
 			if !s.edit.composing {
 				s.cancelEdit(c)
@@ -435,14 +463,14 @@ func (s *State) bindKeys(c *ui.Context) {
 }
 
 func (s *State) arrow(c *ui.Context, dir int) {
-	if s.edit != nil || c.FocusTakesText() {
+	if s.edit != nil || s.preview != nil || c.FocusTakesText() {
 		return
 	}
 	s.moveSelection(c, dir)
 }
 
 func (s *State) space(c *ui.Context) {
-	if s.edit != nil || c.FocusTakesText() || s.selected < 0 || s.selected >= len(s.visible) {
+	if s.edit != nil || s.preview != nil || c.FocusTakesText() || s.selected < 0 || s.selected >= len(s.visible) {
 		return
 	}
 	r := s.visible[s.selected]
@@ -458,14 +486,14 @@ func (s *State) space(c *ui.Context) {
 }
 
 func (s *State) deleteKey(c *ui.Context) {
-	if s.edit != nil || c.FocusTakesText() {
+	if s.edit != nil || s.preview != nil || c.FocusTakesText() {
 		return
 	}
 	s.deleteSelected(c)
 }
 
 func (s *State) undoKey(c *ui.Context) {
-	if s.edit != nil || c.FocusTakesText() {
+	if s.edit != nil || s.preview != nil || c.FocusTakesText() {
 		return
 	}
 	s.restoreUndo(c)
@@ -537,7 +565,11 @@ func (s *State) focusComposer(c *ui.Context) {
 // submit 提交当前草稿。成功时清空（除非用户在提交期间又写了字）。
 func (s *State) submit(c *ui.Context) {
 	body := s.Draft
-	if s.Actions == nil || s.composer.submitting || strings.TrimSpace(body) == "" {
+	staged := stagedAttachments(s.composer.pending)
+	if s.Actions == nil || s.composer.submitting || s.pendingStaging(s.composer.pending) {
+		return
+	}
+	if strings.TrimSpace(body) == "" && len(staged) == 0 {
 		return
 	}
 	s.composer.submitting = true
@@ -546,7 +578,7 @@ func (s *State) submit(c *ui.Context) {
 	submittedTags := cloneTagKeys(s.ComposerTags)
 	c.Invalidate()
 
-	s.Actions.Capture(body, TagNames(submittedTags), func(ev app.EntryView, err error) {
+	s.Actions.Capture(body, TagNames(submittedTags), staged, func(ev app.EntryView, err error) {
 		s.composer.submitting = false
 		if err != nil {
 			s.composer.expanded = true
@@ -558,6 +590,7 @@ func (s *State) submit(c *ui.Context) {
 			s.Draft = ""
 			s.ComposerTags = nil
 			s.composer.tagInput = ""
+			s.composer.pending = nil
 			s.composer.saved = ""
 			s.composer.savedTags = nil
 			s.composer.due = time.Time{}
@@ -601,9 +634,10 @@ func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
 	for _, tag := range ev.Tags {
 		tags = append(tags, model.TagKey{Key: tag.Key, Name: tag.Name})
 	}
+	removed := make(map[string]bool)
 	s.edit = &editState{
 		id: ev.Entry.ID, body: ev.Entry.Body, tags: tags,
-		attachments: len(ev.Attachments), focus: true,
+		existing: ev.Attachments, removed: removed, focus: true,
 	}
 	s.chooseEntry(ev.Entry.ID)
 	c.Invalidate()
@@ -611,17 +645,23 @@ func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
 
 func (s *State) saveEdit(c *ui.Context) {
 	e := s.edit
-	if e == nil || e.busy || s.Actions == nil {
+	if e == nil || e.busy || s.Actions == nil || s.pendingStaging(e.pending) {
 		return
 	}
-	if strings.TrimSpace(e.body) == "" && e.attachments == 0 {
+	if strings.TrimSpace(e.body) == "" && editAttachmentCount(e) == 0 {
 		return
 	}
 	e.busy = true
 	e.err = ""
 	c.Invalidate()
 
-	s.Actions.Edit(e.id, e.body, TagNames(e.tags), func(ev app.EntryView, err error) {
+	remove := make([]string, 0, len(e.removed))
+	for id, gone := range e.removed {
+		if gone {
+			remove = append(remove, id)
+		}
+	}
+	s.Actions.Edit(e.id, e.body, TagNames(e.tags), stagedAttachments(e.pending), remove, func(ev app.EntryView, err error) {
 		if err != nil {
 			if s.edit == e {
 				e.busy = false
@@ -880,6 +920,9 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 				case ev.Entry.Body != "":
 					s.markdownBody(c, ev, t, pal, g)
 				}
+				if !editing && len(ev.Attachments) > 0 {
+					s.entryAttachments(c, ev, t, pal, g)
+				}
 				if !editing {
 					if meta := metaLine(ev, t); meta != "" {
 						ui.Text(c, meta).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
@@ -941,11 +984,17 @@ func (s *State) editor(c *ui.Context, ev app.EntryView, t text, pal Palette, g g
 	if e == nil {
 		return
 	}
-	ui.Column(c).Width(g.bodyW).Padding(10).
+	ed := ui.Column(c).Width(g.bodyW).Padding(10).
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			p.Fill(box, pal.Surface2, 0)
 			p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 1}, pal.Border, 0)
 			p.Fill(ui.Rect{X: box.X, Y: box.Y + box.H - 1, W: box.W, H: 1}, pal.Border, 0)
+			if e.drag {
+				p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H}, pal.Surface, 0)
+			}
+		}).
+		DrawOver(func(p *ui.Painter, box ui.Rect) {
+			s.drawDropHint(p, box, e.drag, t, pal, 0)
 		}).
 		Children(func() {
 			in := ui.TextAreaBase(c, &e.body).Width(g.bodyW-20).
@@ -967,9 +1016,16 @@ func (s *State) editor(c *ui.Context, ev app.EntryView, t text, pal Palette, g g
 			s.tagRow(c, t, pal, g.bodyW-20, &e.tags, &e.tagInput, &e.tagFocused, func() {
 				e.err = ""
 			})
+			s.editTray(c, t, pal, g)
 
-			ui.Row(c).Width(g.bodyW-20).Justify(ui.End).AlignItems(ui.Center).Gap(8).
+			ui.Row(c).Width(g.bodyW-20).AlignItems(ui.Center).Gap(8).
 				Padding(8, 0, 0, 0).Children(func() {
+				s.attachButton(c, t, pal, func() {
+					s.pickFiles(c, func(files []string) {
+						s.addPendingFiles(c, files, &e.pending)
+					})
+				})
+				ui.Box(c).Grow(1)
 				ui.Text(c, "⌘↩").Font("SF Mono").FontSize(10).TextColor(pal.Muted)
 				cancel := ui.ButtonBase(c).Padding(0, 4).Label(t.cancelEdit)
 				cancel.Children(func() {
@@ -988,10 +1044,19 @@ func (s *State) editor(c *ui.Context, ev app.EntryView, t text, pal Palette, g g
 				})
 			}
 		})
+	if e.drag {
+		ed = ed.BorderStyle(ui.BorderDashed).BorderWidth(1).BorderColor(pal.Accent)
+	}
+	files := ed.DroppedFiles()
+	e.drag = ed.FileDragOver()
+	if len(files) > 0 {
+		s.addPendingFiles(c, files, &e.pending)
+	}
 }
 
 func (s *State) saveButton(c *ui.Context, t text, pal Palette, e *editState) {
-	can := !e.busy && (strings.TrimSpace(e.body) != "" || e.attachments > 0)
+	can := !e.busy && !s.pendingStaging(e.pending) &&
+		(strings.TrimSpace(e.body) != "" || editAttachmentCount(e) > 0)
 	color := pal.Ink
 	if !can {
 		color = pal.Muted
@@ -1168,11 +1233,19 @@ func (s *State) emptyTodayRow(c *ui.Context, t text, pal Palette, g geometry) {
 }
 
 // composerBlock 是「现在」刻度 + 速记行；它始终属于今天。
+//
+// 整块也是文件拖入的目标：拖到收起态会自动展开并把文件放进托盘。
 func (s *State) composerBlock(c *ui.Context, t text, pal Palette, g geometry) {
-	ui.Column(c).Width(g.contentW).
+	block := ui.Column(c).Width(g.contentW).
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			w := todaySpineW(pal)
 			p.Fill(ui.Rect{X: box.X + g.spineX - w/2, Y: box.Y, W: w, H: box.H}, pal.Accent, 0)
+			if s.composer.drag {
+				p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y, W: box.W - g.bodyX, H: box.H}, pal.Surface, 0)
+			}
+		}).
+		DrawOver(func(p *ui.Painter, box ui.Rect) {
+			s.drawDropHint(p, box, s.composer.drag, t, pal, g.bodyX)
 		}).
 		Children(func() {
 			s.nowTick(c, t, pal, g)
@@ -1182,6 +1255,15 @@ func (s *State) composerBlock(c *ui.Context, t text, pal Palette, g geometry) {
 				s.composerCollapsed(c, t, pal, g)
 			}
 		})
+	if s.composer.drag {
+		block = block.BorderStyle(ui.BorderDashed).BorderWidth(1).BorderColor(pal.Accent)
+	}
+	files := block.DroppedFiles()
+	s.composer.drag = block.FileDragOver()
+	if len(files) > 0 {
+		s.composer.expanded = true
+		s.addPendingFiles(c, files, &s.composer.pending)
+	}
 }
 
 // nowTick 是「现在」：时间槽里两行字，一条淡朱红横线与一个圆点。
@@ -1257,8 +1339,14 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 			s.tagRow(c, t, pal, g.bodyW, &s.ComposerTags, &s.composer.tagInput, &s.composer.tagFocused, func() {
 				s.composer.dirty = true
 			})
+			s.composerTray(c, t, pal, g)
 			ui.Row(c).Width(g.bandW()).Justify(ui.End).AlignItems(ui.Center).Gap(8).
 				Padding(8, 0, 6, 0).Children(func() {
+				s.attachButton(c, t, pal, func() {
+					s.pickFiles(c, func(files []string) {
+						s.addPendingFiles(c, files, &s.composer.pending)
+					})
+				})
 				ui.Text(c, "⌘↩").Font("SF Mono").FontSize(10).TextColor(pal.Muted)
 				s.recordButton(c, t, pal)
 			})
@@ -1300,7 +1388,8 @@ func (s *State) input(c *ui.Context, t text, pal Palette, g geometry, size float
 }
 
 func (s *State) recordButton(c *ui.Context, t text, pal Palette) {
-	can := s.Actions != nil && strings.TrimSpace(s.Draft) != "" && !s.composer.submitting
+	hasContent := strings.TrimSpace(s.Draft) != "" || pendingStaged(s.composer.pending) > 0
+	can := s.Actions != nil && hasContent && !s.composer.submitting && !s.pendingStaging(s.composer.pending)
 	color := pal.Ink
 	if !can {
 		color = pal.Muted
@@ -1332,20 +1421,13 @@ func (s *State) errorLine(c *ui.Context, t text, pal Palette, g geometry) {
 	})
 }
 
-// metaLine 是记录下方的一行元信息：标签与附件数量。
-func metaLine(ev app.EntryView, t text) string {
-	parts := make([]string, 0, len(ev.Tags)+1)
+// metaLine 是记录下方的一行标签；附件已经在正文下方直接呈现。
+func metaLine(ev app.EntryView, _ text) string {
+	parts := make([]string, 0, len(ev.Tags))
 	for _, tag := range ev.Tags {
 		parts = append(parts, "#"+tag.Name)
 	}
-	line := strings.Join(parts, "  ")
-	if n := len(ev.Attachments); n > 0 {
-		if line != "" {
-			line += "   · "
-		}
-		line += t.attachments(n)
-	}
-	return line
+	return strings.Join(parts, "  ")
 }
 
 // clock 按记录发生时的时区偏移显示时间。

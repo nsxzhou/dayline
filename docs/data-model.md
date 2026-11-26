@@ -111,6 +111,10 @@ schema 里 `attachments.entry_id` 上的 `ON DELETE CASCADE` 只在将来"物理
 - 唯一性建在 `key` 上。`Work` 与 `work` 是同一条标签。
 - 标签由用户输入时的补全选择或新建产生；v1 没有标签管理界面，但表结构已经支持重命名（改 `name`）与合并（把 `entry_tags` 的两组指向同一 `tag_id`）。
 
+### `attachments.kind`
+
+`image` 只表示**可以内联显示的图片**：PNG、JPEG、GIF、WebP、BMP，也就是当前解码器确实能打开并生成缩略图的格式。HEIC/HEIF、TIFF、AVIF、SVG 等 MIME 同为 `image/*` 但解码不了的文件一律记为 `file`，按文件卡片显示、交给系统默认 app 打开。两者的区别只在展示方式，不改变"附件是用户数据"的语义（见 [implementation-plan](./implementation-plan.md) 的 S6 结果）。
+
 ### `attachments.rel_path`
 
 相对库根的路径，**不存绝对路径**。这样库目录整体移动后数据依然有效。

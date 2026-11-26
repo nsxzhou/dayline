@@ -48,6 +48,21 @@ type text struct {
 	removeTag      func(name string) string
 	newTag         func(name string) string
 
+	addAttachment    string
+	dropToAdd        string
+	removeAttachment func(name string) string
+	fileMissing      string
+	imageFailed      string
+	loadingImage     string
+	attachFailed     string
+	openFailed       string
+	previewImage     func(name string) string
+	openFile         func(name string) string
+	imagePreview     string
+	closePreview     string
+	prevImage        string
+	nextImage        string
+
 	movedToTrash  string
 	undo          string
 	deleteFailed  string
@@ -93,12 +108,27 @@ var zhText = text{
 	noTagMatch:     "没有匹配的标签",
 	removeTag:      func(name string) string { return "移除标签 " + name },
 	newTag:         func(name string) string { return "新建 #" + name },
-	movedToTrash:   "已移到回收站",
-	undo:           "撤销",
-	deleteFailed:   "无法移到回收站。请重试。",
-	restoreFailed:  "无法恢复。请重试。",
-	copyFailed:     "无法复制。请重试。",
-	loadFailed:     "无法加载更多记录。请重试。",
+
+	addAttachment:    "添加附件",
+	dropToAdd:        "松开以添加附件",
+	removeAttachment: func(name string) string { return "移除附件 " + name },
+	fileMissing:      "文件缺失",
+	imageFailed:      "无法显示这张图片",
+	loadingImage:     "加载中…",
+	attachFailed:     "无法添加附件。请重试。",
+	openFailed:       "无法打开文件。",
+	previewImage:     func(name string) string { return "预览图片，" + name },
+	openFile:         func(name string) string { return "打开文件，" + name },
+	imagePreview:     "图片预览",
+	closePreview:     "关闭预览",
+	prevImage:        "上一张图片",
+	nextImage:        "下一张图片",
+	movedToTrash:     "已移到回收站",
+	undo:             "撤销",
+	deleteFailed:     "无法移到回收站。请重试。",
+	restoreFailed:    "无法恢复。请重试。",
+	copyFailed:       "无法复制。请重试。",
+	loadFailed:       "无法加载更多记录。请重试。",
 
 	saveDiskFull: "无法保存：磁盘已满。请腾出空间后重试。草稿已保留。",
 	saveReadOnly: "无法保存：库是只读的。请检查文件夹权限后重试。草稿已保留。",
@@ -141,12 +171,27 @@ var enText = text{
 	noTagMatch:     "No matching tags",
 	removeTag:      func(name string) string { return "Remove tag " + name },
 	newTag:         func(name string) string { return "Create #" + name },
-	movedToTrash:   "Moved to Recycle Bin",
-	undo:           "Undo",
-	deleteFailed:   "Couldn't move to the Recycle Bin. Try again.",
-	restoreFailed:  "Couldn't restore. Try again.",
-	copyFailed:     "Couldn't duplicate. Try again.",
-	loadFailed:     "Couldn't load more entries. Try again.",
+
+	addAttachment:    "Add attachment",
+	dropToAdd:        "Drop to add",
+	removeAttachment: func(name string) string { return "Remove " + name },
+	fileMissing:      "File missing",
+	imageFailed:      "Can't display this image",
+	loadingImage:     "Loading…",
+	attachFailed:     "Couldn't add attachments. Try again.",
+	openFailed:       "Couldn't open the file.",
+	previewImage:     func(name string) string { return "Preview image, " + name },
+	openFile:         func(name string) string { return "Open file, " + name },
+	imagePreview:     "Image Preview",
+	closePreview:     "Close Preview",
+	prevImage:        "Previous Image",
+	nextImage:        "Next Image",
+	movedToTrash:     "Moved to Recycle Bin",
+	undo:             "Undo",
+	deleteFailed:     "Couldn't move to the Recycle Bin. Try again.",
+	restoreFailed:    "Couldn't restore. Try again.",
+	copyFailed:       "Couldn't duplicate. Try again.",
+	loadFailed:       "Couldn't load more entries. Try again.",
 
 	saveDiskFull: "Couldn't save: the disk is full. Free up space and try again. Your draft is safe.",
 	saveReadOnly: "Couldn't save: the library is read-only. Check the folder permissions and try again. Your draft is safe.",

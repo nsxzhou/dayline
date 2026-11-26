@@ -29,7 +29,7 @@ _Avoid_: 写作框, 输入框, note editor
 _Avoid_: 分类, category, label, 目录
 
 **Attachment（附件）**：
-归属于某条 Entry 的文件。v1 只有 image 和 file 两种。
+归属于某条 Entry 的文件。v1 只有 image 和 file 两种：image 是能直接显示在条目里的图片；当前打不开的图片格式按 file 处理。
 _Avoid_: 媒体, 资源, 素材
 
 **Timeline（时间线）**：

@@ -82,6 +82,24 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestStageHEICDegradesToFile(t *testing.T) {
+	l := newLib(t)
+	src := filepath.Join(t.TempDir(), "IMG_0001.HEIC")
+	if err := os.WriteFile(src, []byte("not really heic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := l.StageFile(src, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Kind != model.KindFile {
+		t.Errorf("HEIC 应当降级成文件卡片，得到 kind = %q (mime %q)", s.Kind, s.MIME)
+	}
+	if _, err := l.Thumb(s.Attachment("e1", at), 128); !errors.Is(err, ErrNotImage) {
+		t.Errorf("非图片不该生成缩略图，得到 %v", err)
+	}
+}
+
 func TestStageFile(t *testing.T) {
 	l := newLib(t)
 	src := filepath.Join(t.TempDir(), "截图.png")
