@@ -1,0 +1,7 @@
+{
+  "name": "Dayline",
+  "identifier": "com.zhouzirui.dayline",
+  "version": "0.1.0",
+  "main": "./cmd/dayline",
+  "out": "build"
+}

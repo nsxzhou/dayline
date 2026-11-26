@@ -9,3 +9,6 @@
 
 # 系统垃圾
 .DS_Store
+
+# go build 的临时产物
+/dayline
