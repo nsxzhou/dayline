@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · Narrow / English</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="v2.css">
+<link rel="stylesheet" href="narrow-v2.css">
+</head>
+<body>
+<div class="window narrow">
+
+  <header class="topbar">
+    <div class="traffic" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+    <div class="brand"><span class="brand-dot"></span>DAYLINE</div>
+    <div class="grow"></div>
+    <button class="icon-btn" aria-label="Search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.5 10.5 14 14"/></svg>
+    </button>
+    <button class="icon-btn" aria-label="More">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.4" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.6" cy="8" r="1.1"/></svg>
+    </button>
+  </header>
+
+  <main class="page">
+
+    <div class="today-slice">
+
+      <section class="day-head today" role="button" tabindex="0" aria-label="Jump to date: Today, November 23, 2026">
+        <div class="seal" aria-hidden="true">23</div>
+        <div class="day-meta">
+          <h2>Today</h2>
+          <div class="day-date">November 23 · Monday</div>
+        </div>
+      </section>
+
+      <div class="now" aria-label="Now 14:32">
+        <div class="now-meta" aria-hidden="true">
+          <span class="now-label">Now</span>
+          <span class="now-time">14:32</span>
+        </div>
+        <div class="now-line" aria-hidden="true"></div>
+        <div class="now-dot" aria-hidden="true"></div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-collapsed" role="button" tabindex="0" aria-label="Capture this moment">
+          <span class="caret" aria-hidden="true"></span>
+          <span class="placeholder">Capture this moment…</span>
+          <span class="grow"></span>
+          <span class="hint" aria-hidden="true">⌘↩</span>
+          <button class="icon-btn clip" aria-label="Add attachment">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M10.8 4.2 5.5 9.5a2 2 0 0 0 2.8 2.8l5-5a3.3 3.3 0 0 0-4.7-4.7L3.8 7.4a4.6 4.6 0 0 0 6.5 6.5l4-4"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="entries">
+
+        <article class="entry">
+          <div class="entry-time">14:05</div>
+          <div class="entry-body">
+            <p>Folded the review notes into three items. Tomorrow I'll go through them one by one.</p>
+            <div class="file-row">
+              <svg class="file-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>
+              <span class="file-name" title="dayline-design-notes-final-v2-approved-2026-11-23.pdf">dayline-design-notes-…-2026-11-23.pdf</span>
+              <span class="file-size">1.2 MB</span>
+            </div>
+            <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span><span class="tag"><span class="hash">#</span>design</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-time">12:40</div>
+          <div class="entry-body">
+            <p>Three things left this afternoon:</p>
+            <ul class="tasks">
+              <li class="done"><span class="check checked" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>Finish the sticky header mask</li>
+              <li><span class="check" aria-hidden="true"></span>Add a view test for midnight</li>
+              <li><span class="check" aria-hidden="true"></span>Read the export format doc</li>
+            </ul>
+            <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-time">11:06</div>
+          <div class="entry-body">
+            <p>Found a photo from the mountains last month. The fog sat low and the flags kept moving.</p>
+            <img class="photo" src="assets/mountain.jpg" alt="Fog and prayer flags in the mountains">
+            <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-time">09:18</div>
+          <div class="entry-body">
+            <blockquote class="quote en">“Writing is not writing down what you already think; it is thinking until it is clear.”</blockquote>
+            <div class="source">— Notebook, Nov 19</div>
+            <div class="tags"><span class="tag"><span class="hash">#</span>reading</span></div>
+          </div>
+        </article>
+
+      </div>
+    </div>
+
+    <div class="past-slice">
+      <section class="day-head past" role="button" tabindex="0" aria-label="Jump to date: Yesterday, November 22, 2026">
+        <div class="seal" aria-hidden="true">22</div>
+        <div class="day-meta">
+          <h2>Yesterday</h2>
+          <div class="day-date">November 22 · Sunday</div>
+        </div>
+      </section>
+
+      <article class="entry">
+        <div class="entry-time">21:15</div>
+        <div class="entry-body">
+          <p>Spent half an hour with L; we decided no audio in v1.</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>notes</span></div>
+        </div>
+      </article>
+    </div>
+
+  </main>
+</div>
+</body>
+</html>

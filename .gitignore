@@ -1,0 +1,11 @@
+# 构建产物
+/build/
+/dist/
+*.app/
+*.dmg
+
+# MyGo 原生模块构建缓存
+.mygo/
+
+# 系统垃圾
+.DS_Store

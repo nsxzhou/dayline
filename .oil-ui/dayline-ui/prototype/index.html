@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="light" data-state="main">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · 刻度纸交互原型</title>
+<link rel="stylesheet" href="../v2.css">
+<link rel="stylesheet" href="../narrow-v2.css">
+<link rel="stylesheet" href="../settings-v2.css">
+<link rel="stylesheet" href="../edge-v2.css">
+<link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+
+<div class="shell">
+  <header class="shellbar">
+    <div class="shell-brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="shell-name">DAYLINE</span>
+      <span class="shell-tag" id="shellTag">刻度纸 · 交互原型</span>
+    </div>
+
+    <div class="shell-center">
+      <div class="scene-tabs" role="tablist" aria-label="原型场景">
+        <button class="scene-tab is-active" role="tab" data-scene="main" data-i18n="sceneMain">主窗口</button>
+        <button class="scene-tab" role="tab" data-scene="edge" data-i18n="sceneEdge">边缘面板</button>
+      </div>
+    </div>
+
+    <div class="shell-tools">
+      <button class="chip" id="guideBtn" data-i18n="guide" aria-haspopup="dialog">导览</button>
+      <button class="chip" id="langBtn" aria-label="Switch language">EN</button>
+      <button class="chip" id="narrowBtn" data-i18n="narrow" aria-pressed="false">窄窗</button>
+      <button class="chip chip-icon" id="themeBtn" aria-pressed="false"></button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="stage-canvas" id="stageCanvas">
+      <div class="app-stack" id="appStack">
+        <div class="window" id="appWindow" role="application" aria-label="Dayline"></div>
+        <div class="settings-layer" id="settingsLayer"></div>
+      </div>
+      <div class="desktop" id="desktop" hidden></div>
+    </div>
+
+    <div class="stage-foot" aria-hidden="true">
+      <div class="foot-state" id="footState"></div>
+      <div class="foot-hint" id="footHint"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="popover" id="popover" hidden></div>
+    <div class="guide-panel" id="guidePanel" role="dialog" aria-label="状态索引" hidden></div>
+  </main>
+</div>
+
+<script src="prototype.js"></script>
+</body>
+</html>

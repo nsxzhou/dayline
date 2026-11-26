@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-Hans" data-state="rest" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · 边缘面板</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var state = p.get('state');
+    if (['rest', 'preview', 'panel', 'scrolled', 'composing'].indexOf(state) === -1) state = 'rest';
+    document.documentElement.dataset.state = state;
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="edge.css">
+</head>
+<body class="edge">
+
+<div class="menubar">
+  <span class="app">Finder</span>
+  <span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span><span>帮助</span>
+  <span class="spacer"></span>
+  <span class="clock">周六 14:32</span>
+</div>
+
+<div class="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+<!-- always-present rail -->
+<div class="edge-rail">
+  <div class="edge-rail-line"></div>
+  <div class="edge-ticks"><i class="day"></i><i></i><i></i><i></i><i></i><i></i></div>
+  <button class="edge-plus" aria-label="速记"><span>+</span></button>
+</div>
+
+<!-- hover preview: read-only, never takes the keyboard -->
+<div class="edge-preview">
+  <div class="preview-head"><span class="title">今天</span><span class="date">11月21日</span></div>
+  <div class="preview-entry">
+    <div class="preview-time">08:15</div>
+    <div class="preview-body">
+      <p>把时间线的分组逻辑定下来了：按天倒序，跨天不断线。</p>
+      <div class="tags"><span class="tag">#dayline</span><span class="tag">#design</span></div>
+    </div>
+  </div>
+  <div class="preview-entry">
+    <div class="preview-time">09:40</div>
+    <div class="preview-body">
+      <p>把渲染层的虚拟化列表接完了，滚动不再掉帧。</p>
+      <div class="tags"><span class="tag">#dayline</span></div>
+    </div>
+  </div>
+  <div class="preview-entry">
+    <div class="preview-time">11:02</div>
+    <div class="preview-body">
+      <p>截图：脊线在吸顶标题下的效果。</p>
+      <div class="tags"><span class="tag">#design</span></div>
+    </div>
+  </div>
+  <div class="preview-foot"><span>点击展开</span>
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+  </div>
+</div>
+
+<!-- clicked panel: takes the keyboard, scrolls history, captures -->
+<div class="edge-panel">
+
+  <div class="edge-top">
+    <span class="edge-brand">Dayline</span>
+    <div class="spacer"></div>
+    <button class="edge-icon" aria-label="钉住面板">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9.2 2.2l4.6 4.6-2.4 2.4-.3 3.1-3-3-3.4 3.4-.8-.8 3.4-3.4-3-3 3.1-.3z"/></svg>
+    </button>
+    <button class="edge-icon" aria-label="在主窗口中打开">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M6.2 3H3v10h10v-3.2"/><path d="M9.2 3H13v3.8"/><path d="M13 3 7.4 8.6"/></svg>
+    </button>
+  </div>
+
+  <div class="edge-composer">
+    <div class="edge-composer-collapsed">
+      <div class="composer-field">
+        <span class="composer-caret"></span>
+        <span class="composer-placeholder">记下点什么…</span>
+        <span class="composer-hint">⌘↩</span>
+        <button class="icon-btn attach-btn" aria-label="添加附件">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10.8 4.2 5.5 9.5a2 2 0 0 0 2.8 2.8l5-5a3.3 3.3 0 0 0-4.7-4.7L3.8 7.4a4.6 4.6 0 0 0 6.5 6.5l4-4"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="edge-composer-expanded">
+      <div class="composer-panel">
+        <div class="composer-text">把边缘面板的键盘边界记下来：
+- 悬停只读，不抢焦点
+- 点击才进入可滚动面板
+- 速记只在这里接管键盘</div>
+        <div class="tag-row">
+          <span class="tag-chip">#dayline <button aria-label="移除标签 #dayline">×</button></span>
+          <span class="tag-chip">#design <button aria-label="移除标签 #design">×</button></span>
+          <span class="tag-input">标签名</span>
+        </div>
+        <div class="composer-actions">
+          <span class="kbd-hint">⌘↩</span>
+          <button class="primary-btn">记录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="edge-list">
+
+    <div class="edge-today-list">
+      <div class="day-header">
+        <div class="day-spine"></div><div class="day-node filled"></div>
+        <span class="day-label">今天</span>
+      </div>
+
+      <article class="entry">
+        <div class="entry-time">08:15</div>
+        <div class="entry-body">
+          <p>把时间线的分组逻辑定下来了：按天倒序，跨天不断线。今晚先把吸顶标题的遮罩画对。</p>
+          <div class="tags"><span class="tag">#dayline</span><span class="tag">#design</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+
+      <article class="entry is-hover">
+        <div class="edge-open"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></div>
+        <div class="entry-time">09:40</div>
+        <div class="entry-body">
+          <p>把渲染层的虚拟化列表接完了，滚动不再掉帧。</p>
+          <ul class="tasks">
+            <li><span class="check checked"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>接完虚拟化列表</li>
+            <li><span class="check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>给吸顶标题补视图测试</li>
+          </ul>
+          <div class="tags"><span class="tag">#dayline</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">11:02</div>
+        <div class="entry-body">
+          <p>截图：脊线在吸顶标题下的效果。</p>
+          <div class="shot editor">
+            <div class="editor-bar"><span class="editor-dot"></span><span class="editor-dot"></span><span class="editor-dot"></span><span class="editor-tab">timeline.go</span></div>
+            <div class="editor-body">
+              <div class="editor-line"><span class="editor-ln">1</span><span class="editor-code"><span class="kw">func</span> (v *Timeline) <span class="fn">View</span>(c *Ctx) {</span></div>
+              <div class="editor-line"><span class="editor-ln">2</span><span class="editor-code">    day := v.visibleDay()</span></div>
+              <div class="editor-line"><span class="editor-ln">3</span><span class="editor-code">    c.Row().Header(day).Sticky()</span></div>
+              <div class="editor-line"><span class="editor-ln">4</span><span class="editor-code">    <span class="kw">for</span> _, e := <span class="kw">range</span> v.entries {</span></div>
+              <div class="editor-line"><span class="editor-ln">5</span><span class="editor-code">        <span class="cm">// 日期标题重画本段脊线</span></span></div>
+              <div class="editor-line"><span class="editor-ln">6</span><span class="editor-code">        v.drawSpine(e, day)</span></div>
+              <div class="editor-line"><span class="editor-ln">7</span><span class="editor-code">        v.drawEntry(e)</span></div>
+            </div>
+          </div>
+          <div class="tags"><span class="tag">#design</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">12:30</div>
+        <div class="entry-body">
+          <p>设计稿定稿了，PDF 放在附件里。</p>
+          <div class="file-card">
+            <svg class="file-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>
+            <span class="file-name">设计稿.pdf</span>
+            <span class="file-size">1.2 MB</span>
+          </div>
+          <div class="tags"><span class="tag">#design</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+    </div>
+
+    <div class="edge-older-list">
+      <div class="day-header">
+        <div class="day-spine"></div><div class="day-node"></div>
+        <span class="day-label">11月18日 周三</span>
+      </div>
+
+      <article class="entry is-hover">
+        <div class="edge-open"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></div>
+        <div class="entry-time">10:12</div>
+        <div class="entry-body">
+          <p>把虚拟化的阈值记下来：1 万条再做压力测试。</p>
+          <div class="tags"><span class="tag">#dayline</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">14:30</div>
+        <div class="entry-body">
+          <p>把边缘面板的两种状态画出来：静止和展开。</p>
+          <div class="tags"><span class="tag">#design</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">18:05</div>
+        <div class="entry-body">
+          <p>晚上把吸顶标题的遮罩补完，跨天的时候线不再断。</p>
+          <div class="tags"><span class="tag">#dayline</span></div>
+        </div>
+        <div class="entry-node"></div>
+      </article>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

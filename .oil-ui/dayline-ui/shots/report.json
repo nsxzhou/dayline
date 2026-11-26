@@ -1,0 +1,144 @@
+[
+  {
+    "file": "stitch.png",
+    "width": 2000,
+    "height": 2228,
+    "columns": 3,
+    "items": [
+      {
+        "naturalWidth": 840,
+        "naturalHeight": 900,
+        "scale": 1,
+        "renderScale": 0.7619047619047619,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 900
+        },
+        "width": 640,
+        "height": 686,
+        "labelHeight": 32,
+        "x": 24,
+        "y": 24,
+        "label": "主窗口 · 760×820",
+        "labelY": 718
+      },
+      {
+        "naturalWidth": 840,
+        "naturalHeight": 900,
+        "scale": 1,
+        "renderScale": 0.7619047619047619,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 900
+        },
+        "width": 640,
+        "height": 686,
+        "labelHeight": 32,
+        "x": 680,
+        "y": 24,
+        "label": "速记展开",
+        "labelY": 718
+      },
+      {
+        "naturalWidth": 840,
+        "naturalHeight": 900,
+        "scale": 1,
+        "renderScale": 0.7619047619047619,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 900
+        },
+        "width": 640,
+        "height": 686,
+        "labelHeight": 32,
+        "x": 1336,
+        "y": 24,
+        "label": "搜索 + 标签过滤",
+        "labelY": 718
+      },
+      {
+        "naturalWidth": 840,
+        "naturalHeight": 900,
+        "scale": 1,
+        "renderScale": 0.7619047619047619,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 900
+        },
+        "width": 640,
+        "height": 686,
+        "labelHeight": 32,
+        "x": 24,
+        "y": 758,
+        "label": "回收站",
+        "labelY": 1452
+      },
+      {
+        "naturalWidth": 840,
+        "naturalHeight": 900,
+        "scale": 1,
+        "renderScale": 0.7619047619047619,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 900
+        },
+        "width": 640,
+        "height": 686,
+        "labelHeight": 32,
+        "x": 680,
+        "y": 758,
+        "label": "深色",
+        "labelY": 1452
+      },
+      {
+        "naturalWidth": 600,
+        "naturalHeight": 640,
+        "scale": 1,
+        "renderScale": 1,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 600,
+          "height": 640
+        },
+        "width": 600,
+        "height": 640,
+        "labelHeight": 32,
+        "x": 1356,
+        "y": 758,
+        "label": "设置",
+        "labelY": 1406
+      },
+      {
+        "naturalWidth": 560,
+        "naturalHeight": 680,
+        "scale": 1,
+        "renderScale": 1,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 560,
+          "height": 680
+        },
+        "width": 560,
+        "height": 680,
+        "labelHeight": 32,
+        "x": 64,
+        "y": 1492,
+        "label": "480×600 · English",
+        "labelY": 2180
+      }
+    ],
+    "issues": []
+  }
+]

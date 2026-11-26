@@ -1,0 +1,32 @@
+# Dayline
+
+一个本地优先的个人记录 app：随时记下一句话，按天回看。
+
+macOS 优先，使用 [MyGo](https://github.com/egoist/mygo) 的 native Go UI 构建。
+
+## 当前状态
+
+**只有设计文档，没有实现代码。** 本仓库此刻记录的是经过完整设计讨论后确定的产品范围、数据模型、工程约定与决策依据，供后续实现阶段遵循。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [GLOSSARY.md](./GLOSSARY.md) | 领域词汇表。所有文档与代码都以此为准 |
+| [docs/PRD.md](./docs/PRD.md) | 产品定位、核心场景、v1 范围、明确不做的清单 |
+| [docs/architecture.md](./docs/architecture.md) | 技术栈、包分层、数据流、耐久性不变式 |
+| [docs/data-model.md](./docs/data-model.md) | SQLite schema、迁移机制、查询模式 |
+| [docs/export-format.md](./docs/export-format.md) | Markdown 导出的目录结构与文件格式 |
+| [docs/roadmap.md](./docs/roadmap.md) | S0 能力验证、M0–M4 里程碑与验收标准 |
+| [docs/implementation-plan.md](./docs/implementation-plan.md) | 从零代码到 M1 的步骤、门槛与首次动手清单 |
+| [docs/conventions.md](./docs/conventions.md) | 分层边界、迁移写法、视图测试、资源纪律、升级流程 |
+| [docs/risks.md](./docs/risks.md) | 已知风险与缓解措施 |
+| [docs/ui-design.md](./docs/ui-design.md) | UI 设计说明（v2 刻度纸）：布局、视觉语言、状态、交互与无障碍约定 |
+| [docs/adr/](./docs/adr/) | 架构决策记录 |
+
+## 快速理解这个项目
+
+1. 它是从 Obsidian 插件 `dayline` 独立出来的，但**不兼容**插件的 Markdown 存储格式（见 [ADR-0002](./docs/adr/0002-sqlite-over-markdown.md)）。
+2. 数据存在一个 SQLite 文件里，Markdown 是正文格式和导出格式，不是存储格式。
+3. v1 没有音频、没有云同步、没有导入器。
+4. 界面用 Go 直接绘制，没有 HTML/CSS/JavaScript（见 [ADR-0001](./docs/adr/0001-native-go-ui.md)）。

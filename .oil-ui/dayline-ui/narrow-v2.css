@@ -1,0 +1,64 @@
+/* Narrow / English v2 — 480×600, English copy, long file name, photo and quote. */
+
+.window.narrow {
+  width: 480px;
+  height: 600px;
+}
+
+.window.narrow .page { width: 440px; }
+.window.narrow .page::before { left: 48px; top: 36px; }
+.window.narrow .today-slice::before { left: 48px; top: 36px; }
+
+.window.narrow .day-head { height: 72px; }
+.window.narrow .seal {
+  left: 30px;
+  top: 18px;
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+}
+.window.narrow .day-meta { left: 72px; top: 16px; }
+.window.narrow .day-meta h2 { font-size: 15px; line-height: 19px; }
+.window.narrow .day-date { margin-top: 3px; font-size: 11px; line-height: 13px; letter-spacing: .06em; }
+
+.window.narrow .day-head.past { height: 72px; }
+.window.narrow .day-head.past .seal { left: 30px; top: 18px; width: 36px; height: 36px; font-size: 18px; }
+.window.narrow .day-head.past .day-meta { left: 72px; top: 18px; }
+.window.narrow .day-head.past .day-meta h2 { font-size: 14px; }
+
+.window.narrow .now { height: 40px; }
+.window.narrow .now-meta { left: 0; top: 8px; width: 40px; }
+.window.narrow .now-label { font-size: 10px; }
+.window.narrow .now-time { font-size: 11px; }
+.window.narrow .now-line { left: 48px; right: 20px; top: 20px; }
+.window.narrow .now-dot { left: 45px; top: 17px; }
+
+.window.narrow .composer-collapsed { height: 52px; padding: 0 20px 0 72px; }
+.window.narrow .caret { left: 64px; top: 16px; }
+.window.narrow .placeholder { font-size: 16px; }
+.window.narrow .composer-collapsed::after { left: 72px; right: 20px; }
+
+.window.narrow .entry {
+  grid-template-columns: 40px 1fr;
+  column-gap: 32px;
+  padding: 14px 20px 14px 0;
+}
+.window.narrow .entry-time { line-height: 27.2px; }
+.window.narrow .entry-body { font-size: 16px; }
+.window.narrow .entry::before { left: 43px; top: 27px; }
+.window.narrow .entry.is-hover::before { left: 41px; }
+.window.narrow .entry-body p { margin-bottom: 8px; }
+
+.window.narrow .photo { height: 150px; }
+
+.window.narrow .quote { font-size: 16px; line-height: 1.75; }
+.window.narrow .quote.en { font-family: var(--serif); }
+.window.narrow .source { font-size: 11px; }
+.window.narrow .tags { gap: 10px; }
+
+.window.narrow .tasks { gap: 4px; }
+.window.narrow .tasks li { font-size: 16px; line-height: 26px; }
+.window.narrow .check { margin-top: 6px; }
+
+.window.narrow .file-row { height: 40px; margin-top: 8px; }
+.window.narrow .file-row .file-name { font-size: 13px; }

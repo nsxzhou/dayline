@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · Settings</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="v2.css">
+<link rel="stylesheet" href="settings-v2.css">
+</head>
+<body>
+<div class="window settings-win">
+
+  <div class="settings-bar">
+    <div class="traffic" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+    <div class="settings-title">Settings</div>
+  </div>
+
+  <div class="settings-content">
+
+    <section class="settings-section">
+      <h2>General</h2>
+      <div class="settings-row">
+        <span class="settings-label">Language</span>
+        <div class="select">System
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">Time Format</span>
+        <div class="segmented"><span class="active">24-Hour</span><span>12-Hour</span></div>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>Library</h2>
+      <div class="settings-row">
+        <span class="settings-label">Library Location</span>
+        <div class="path-controls">
+          <div class="path-field">~/Documents/Dayline</div>
+          <button class="mini-btn">Change…</button>
+        </div>
+      </div>
+      <div class="settings-subrow">
+        <button class="link-btn">Show in Finder</button>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>Export</h2>
+      <div class="settings-row">
+        <span class="settings-label">Last Export</span>
+        <div class="export-controls">
+          <span class="settings-value">2026-11-20 14:32</span>
+          <button class="mini-btn">Export…</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>About</h2>
+      <div class="settings-row">
+        <span class="settings-label">Version</span>
+        <span class="settings-value">0.1.0</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

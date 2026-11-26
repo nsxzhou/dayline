@@ -1,0 +1,29 @@
+[
+  {
+    "file": "composer.png",
+    "state": "composer",
+    "size": "840x900",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "search.png",
+    "state": "search",
+    "size": "840x900",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "trash.png",
+    "state": "trash",
+    "size": "840x900",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  }
+]

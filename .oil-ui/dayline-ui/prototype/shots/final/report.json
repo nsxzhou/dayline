@@ -1,0 +1,192 @@
+[
+  {
+    "file": "page-timeline.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "timeline",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-composer.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "composer",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-tag-picker.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "tag-picker",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edit-tasks.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edit-tasks",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edit-photo.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edit-photo",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edit-quote.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edit-quote",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-calendar.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "calendar",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-calendar-jump.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "calendar-jump",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-search.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "search",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-search-empty.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "search-empty",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-trash.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "trash",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-settings.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "settings",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-dark.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "dark",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-narrow.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "narrow",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edge-rest.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edge-rest",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edge-preview.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edge-preview",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edge-panel.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edge-panel",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-edge-error.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "edge-error",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "page-guide.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "guide",
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  }
+]

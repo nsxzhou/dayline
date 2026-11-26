@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · 设置</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="v2.css">
+<link rel="stylesheet" href="settings-v2.css">
+</head>
+<body>
+<div class="window settings-win">
+
+  <div class="settings-bar">
+    <div class="traffic" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+    <div class="settings-title">设置</div>
+  </div>
+
+  <div class="settings-content">
+
+    <section class="settings-section">
+      <h2>通用</h2>
+      <div class="settings-row">
+        <span class="settings-label">语言</span>
+        <div class="select">跟随系统
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span class="settings-label">时间格式</span>
+        <div class="segmented"><span class="active">24 小时</span><span>12 小时</span></div>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>库</h2>
+      <div class="settings-row">
+        <span class="settings-label">库位置</span>
+        <div class="path-controls">
+          <div class="path-field">~/Documents/Dayline</div>
+          <button class="mini-btn">更改…</button>
+        </div>
+      </div>
+      <div class="settings-subrow">
+        <button class="link-btn">在 Finder 中显示</button>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>导出</h2>
+      <div class="settings-row">
+        <span class="settings-label">上次导出</span>
+        <div class="export-controls">
+          <span class="settings-value">2026-11-20 14:32</span>
+          <button class="mini-btn">导出…</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h2>关于</h2>
+      <div class="settings-row">
+        <span class="settings-label">版本</span>
+        <span class="settings-value">0.1.0</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

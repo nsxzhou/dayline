@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-Hans" data-state="timeline" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · UI 设计稿</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var state = p.get('state');
+    if (['timeline', 'composer', 'search', 'trash'].indexOf(state) === -1) state = 'timeline';
+    document.documentElement.dataset.state = state;
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="window">
+
+  <div class="titlebar">
+    <div class="traffic"><span class="red"></span><span class="yellow"></span><span class="green"></span></div>
+    <div class="window-title">Dayline</div>
+  </div>
+
+  <!-- main toolbar -->
+  <div class="toolbar toolbar-main">
+    <div class="toolbar-inner">
+      <div class="search-field">
+        <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 14 14"/></svg>
+        <span class="search-placeholder">搜索记录</span>
+        <span class="search-query">虚拟化</span>
+        <button class="clear-btn" aria-label="清除搜索">×</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="result-count">3 条结果</div>
+      <button class="icon-btn filter-btn" aria-label="按标签筛选">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 3h11L9.4 8v4.6l-2.8 1.4V8z"/></svg>
+      </button>
+      <div class="filter-chip"><span class="hash">#</span>dayline<button class="chip-x" aria-label="清除筛选">×</button></div>
+      <button class="icon-btn more-btn" aria-label="更多">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- trash toolbar -->
+  <div class="toolbar toolbar-trash">
+    <div class="toolbar-inner">
+      <button class="back-btn">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+        时间线
+      </button>
+      <div class="toolbar-title">回收站</div>
+      <div class="spacer"></div>
+      <div class="clean-count">1 条可清理</div>
+      <button class="mini-btn clean-btn">清理可删除项…</button>
+      <button class="icon-btn" aria-label="更多">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="content-inner">
+
+      <!-- composer -->
+      <div class="composer">
+        <div class="draft-node"></div>
+        <div class="composer-collapsed">
+          <div class="composer-field">
+            <span class="composer-caret"></span>
+            <span class="composer-placeholder">记下点什么…</span>
+            <span class="composer-hint">⌘↩</span>
+            <button class="icon-btn attach-btn" aria-label="添加附件">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10.8 4.2 5.5 9.5a2 2 0 0 0 2.8 2.8l5-5a3.3 3.3 0 0 0-4.7-4.7L3.8 7.4a4.6 4.6 0 0 0 6.5 6.5l4-4"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="composer-expanded">
+          <div class="composer-panel">
+            <div class="composer-text">把速记框的展开态定下来：
+- 收起只占一行
+- 聚焦后最多六行
+- 标签独立一行</div>
+            <div class="attach-tray">
+              <div class="thumb editor-mini"><i></i><i></i><i></i><i></i><button class="remove" aria-label="移除附件">×</button></div>
+              <div class="thumb file-thumb">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>
+                PDF
+                <button class="remove" aria-label="移除附件">×</button>
+              </div>
+            </div>
+            <div class="tag-row">
+              <span class="tag-chip">#dayline <button aria-label="移除标签 #dayline">×</button></span>
+              <span class="tag-chip">#design <button aria-label="移除标签 #design">×</button></span>
+              <span class="tag-input">标签名</span>
+            </div>
+            <div class="composer-actions">
+              <span class="kbd-hint">⌘↩</span>
+              <button class="primary-btn">记录</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- timeline -->
+      <div class="timeline screen-timeline">
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node filled"></div>
+          <span class="day-label">今天</span>
+        </div>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">08:15</div>
+          <div class="entry-body">
+            <p>把时间线的分组逻辑定下来了：按天倒序，跨天不断线。今晚先把吸顶标题的遮罩画对。</p>
+            <div class="tags"><span class="tag">#dayline</span><span class="tag">#design</span></div>
+          </div>
+        </article>
+
+        <article class="entry is-hover">
+          <div class="entry-node"></div>
+          <div class="entry-time">09:40</div>
+          <div class="entry-body">
+            <p>把渲染层的虚拟化列表接完了，滚动不再掉帧。</p>
+            <ul class="tasks">
+              <li><span class="check checked"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>接完虚拟化列表</li>
+              <li><span class="check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>给吸顶标题补视图测试</li>
+            </ul>
+            <div class="tags"><span class="tag">#dayline</span></div>
+          </div>
+          <div class="entry-actions">
+            <button class="icon-btn" aria-label="编辑">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 13l.7-3.3L11.6 1.8a1.4 1.4 0 0 1 2 2L5.7 11.7 3 13z"/><path d="M10.3 3.1 12.9 5.7"/></svg>
+            </button>
+            <button class="icon-btn" aria-label="复制">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.2" y="5.2" width="8" height="8" rx="1.5"/><path d="M3 10.2V4.5A1.5 1.5 0 0 1 4.5 3h5.7"/></svg>
+            </button>
+            <button class="icon-btn" aria-label="删除">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4.4h10M6 4.4V3h4v1.4M4.6 4.4l.6 8.2h5.6l.6-8.2"/><path d="M6.6 6.8v3.6M9.4 6.8v3.6"/></svg>
+            </button>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">11:02</div>
+          <div class="entry-body">
+            <p>截图：脊线在吸顶标题下的效果。</p>
+            <div class="shot editor">
+              <div class="editor-bar"><span class="editor-dot"></span><span class="editor-dot"></span><span class="editor-dot"></span><span class="editor-tab">timeline.go</span></div>
+              <div class="editor-body">
+                <div class="editor-line"><span class="editor-ln">1</span><span class="editor-code"><span class="kw">func</span> (v *Timeline) <span class="fn">View</span>(c *myui.Context) {</span></div>
+                <div class="editor-line"><span class="editor-ln">2</span><span class="editor-code">    day := v.visibleDay()</span></div>
+                <div class="editor-line"><span class="editor-ln">3</span><span class="editor-code">    c.Row().Header(day).Sticky()</span></div>
+                <div class="editor-line"><span class="editor-ln">4</span><span class="editor-code">    <span class="kw">for</span> _, e := <span class="kw">range</span> v.entries {</span></div>
+                <div class="editor-line"><span class="editor-ln">5</span><span class="editor-code">        <span class="cm">// 日期标题重画本段脊线</span></span></div>
+                <div class="editor-line"><span class="editor-ln">6</span><span class="editor-code">        <span class="cm">// 跨天不断线</span></span></div>
+                <div class="editor-line"><span class="editor-ln">7</span><span class="editor-code">        v.drawSpine(e, day)</span></div>
+                <div class="editor-line"><span class="editor-ln">8</span><span class="editor-code">        v.drawEntry(e)</span></div>
+                <div class="editor-line"><span class="editor-ln">9</span><span class="editor-code">    }</span></div>
+                <div class="editor-line"><span class="editor-ln">10</span><span class="editor-code">}</span></div>
+              </div>
+            </div>
+            <div class="tags"><span class="tag">#design</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">12:30</div>
+          <div class="entry-body">
+            <p>设计稿定稿了，PDF 放在附件里。</p>
+            <div class="file-card">
+              <svg class="file-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>
+              <span class="file-name">设计稿.pdf</span>
+              <span class="file-size">1.2 MB</span>
+            </div>
+            <div class="tags"><span class="tag">#design</span></div>
+          </div>
+        </article>
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node"></div>
+          <span class="day-label">昨天</span>
+        </div>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">21:10</div>
+          <div class="entry-body">
+            <p>晚上翻了一下旧插件的样式，发现最该保留的其实是那条竖线。</p>
+            <div class="tags"><span class="tag">#dayline</span></div>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- search results -->
+      <div class="timeline screen-search">
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node filled"></div>
+          <span class="day-label">今天</span>
+        </div>
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">09:40</div>
+          <div class="entry-body">
+            <p>把渲染层的<mark>虚拟化</mark>列表接完了，滚动不再掉帧。</p>
+            <div class="tags"><span class="tag">#dayline</span></div>
+          </div>
+        </article>
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node"></div>
+          <span class="day-label">昨天</span>
+        </div>
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">21:10</div>
+          <div class="entry-body">
+            <p>晚上翻旧插件，顺手把<mark>虚拟化</mark>的旧代码删了。</p>
+            <div class="tags"><span class="tag">#dayline</span></div>
+          </div>
+        </article>
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node"></div>
+          <span class="day-label">11月18日 周三</span>
+        </div>
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">10:12</div>
+          <div class="entry-body">
+            <p>把<mark>虚拟化</mark>的阈值记下来：1 万条再做压力测试。</p>
+            <div class="tags"><span class="tag">#dayline</span></div>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- trash -->
+      <div class="timeline screen-trash">
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node filled"></div>
+          <span class="day-label">今天</span>
+        </div>
+
+        <article class="entry is-hover">
+          <div class="entry-node"></div>
+          <div class="entry-time">14:20</div>
+          <div class="entry-body">
+            <p class="trash-body">设计稿定稿了，PDF 放在附件里。</p>
+            <div class="trash-meta"><span>1 个附件</span><span class="sep">·</span><span>#design</span></div>
+          </div>
+          <div class="trash-actions">
+            <button class="text-btn strong">恢复</button>
+            <button class="text-btn danger">彻底删除</button>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">16:05</div>
+          <div class="entry-body">
+            <p class="trash-body">把渲染层的虚拟化列表接完了，滚动不再掉帧。</p>
+            <div class="trash-meta"><span>1 个附件</span><span class="sep">·</span><span>#dayline</span></div>
+          </div>
+        </article>
+
+        <div class="day-header">
+          <div class="day-spine"></div><div class="day-node"></div>
+          <span class="day-label">10月20日 周二</span>
+        </div>
+
+        <article class="entry">
+          <div class="entry-node"></div>
+          <div class="entry-time">09:12</div>
+          <div class="entry-body">
+            <p class="trash-body">旧插件里那条竖线的实现，回头再看一眼。</p>
+            <div class="trash-meta"><span>1 个附件</span><span class="sep">·</span><span>#dayline</span><span class="sep">·</span><span>可清理</span></div>
+          </div>
+        </article>
+
+      </div>
+
+      <div class="restore-banner">
+        <span>已恢复到 11月18日</span>
+        <button class="text-btn">查看</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+</body>
+</html>

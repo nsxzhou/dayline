@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-Hans" data-state="rest" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline · 边缘面板</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var s = p.get('state');
+    if (['rest', 'preview', 'panel', 'scrolled', 'composing', 'pinned', 'empty', 'error', 'autohide', 'fullscreen'].indexOf(s) === -1) s = 'rest';
+    document.documentElement.dataset.state = s;
+    document.documentElement.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="v2.css">
+<link rel="stylesheet" href="edge-v2.css">
+</head>
+<body class="edge">
+
+<div class="menubar">
+  <span class="app">Finder</span>
+  <span>文件</span><span>编辑</span><span>显示</span><span>前往</span><span>窗口</span><span>帮助</span>
+  <span class="spacer"></span>
+  <span class="clock">周一 14:32</span>
+</div>
+
+<div class="dock"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+<!-- always-present rail -->
+<div class="edge-rail" aria-label="Dayline 边缘">
+  <button class="edge-plus" aria-label="速记"><span>+</span></button>
+  <div class="rail-seal" aria-hidden="true">23</div>
+  <div class="rail-month" aria-hidden="true">11月</div>
+  <div class="edge-rail-line" aria-hidden="true"></div>
+  <div class="edge-rail-past" aria-hidden="true"></div>
+  <div class="rail-tick" style="top:120px"></div>
+  <div class="rail-tick" style="top:142px"></div>
+  <div class="rail-now" aria-hidden="true"><span class="rail-now-time">14:32</span><i class="rail-now-dot"></i></div>
+  <div class="rail-day" style="top:250px">22</div>
+  <div class="rail-day" style="top:380px">21</div>
+  <div class="rail-day" style="top:510px">20</div>
+  <div class="rail-day" style="top:640px">19</div>
+  <div class="rail-day" style="top:770px">18</div>
+  <div class="rail-end" aria-hidden="true"></div>
+</div>
+
+<!-- auto-hide fallback: a 6px edge handle + a centre tab; hover or ⌥Space reveals the bookmark -->
+<div class="edge-peek">
+  <div class="edge-peek-line"></div>
+  <button class="edge-peek-tab" aria-label="展开 Dayline">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+  </button>
+  <div class="edge-peek-tip">
+    <div class="name">Dayline</div>
+    <div class="hint">悬停或 ⌥Space 展开</div>
+  </div>
+</div>
+
+<!-- hover preview: read-only, never takes the keyboard -->
+<div class="edge-preview" role="region" aria-label="今天预览">
+  <div class="preview-head">
+    <span class="preview-seal">23</span>
+    <span class="title">今天</span>
+    <span class="date">十一月 · 周一</span>
+  </div>
+  <div class="preview-entry">
+    <div class="preview-time">14:05</div>
+    <div class="preview-body">
+      <p>把评审意见整理成了三条，明天逐条过。</p>
+      <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span><span class="tag"><span class="hash">#</span>design</span></div>
+    </div>
+  </div>
+  <div class="preview-entry">
+    <div class="preview-time">11:06</div>
+    <div class="preview-body">
+      <p>翻到上个月在山里的照片。那天雾压得很低，旗子一直在响。</p>
+      <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+    </div>
+  </div>
+  <div class="preview-foot"><span>点击展开</span>
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+  </div>
+</div>
+
+<!-- clicked panel: takes the keyboard, scrolls history, captures -->
+<div class="edge-panel" role="complementary" aria-label="Dayline 面板">
+
+  <div class="edge-top">
+    <span class="edge-brand"><span class="brand-dot"></span>DAYLINE</span>
+    <div class="spacer"></div>
+    <button class="edge-icon pin-btn" aria-label="钉住面板">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9.2 2.2l4.6 4.6-2.4 2.4-.3 3.1-3-3-3.4 3.4-.8-.8 3.4-3.4-3-3 3.1-.3z"/></svg>
+    </button>
+    <span class="pin-state" aria-hidden="true">已钉住</span>
+    <button class="edge-icon" aria-label="在主窗口中打开">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M6.2 3H3v10h10v-3.2"/><path d="M9.2 3H13v3.8"/><path d="M13 3 7.4 8.6"/></svg>
+    </button>
+  </div>
+
+  <div class="edge-composer">
+    <div class="edge-composer-collapsed">
+      <span class="edge-caret" aria-hidden="true"></span>
+      <span class="edge-placeholder">记下此刻…</span>
+      <div class="spacer"></div>
+      <span class="hint" aria-hidden="true">⌘↩</span>
+      <button class="edge-icon" aria-label="添加附件">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M10.8 4.2 5.5 9.5a2 2 0 0 0 2.8 2.8l5-5a3.3 3.3 0 0 0-4.7-4.7L3.8 7.4a4.6 4.6 0 0 0 6.5 6.5l4-4"/></svg>
+      </button>
+    </div>
+    <div class="edge-composer-expanded">
+      <div class="edge-draft-panel">
+        <div class="edge-draft">周一总是很难开始。先把这周要做的三件事写下来，再回邮件。<span class="draft-caret" aria-hidden="true"></span></div>
+        <div class="edge-draft-tags">
+          <span class="draft-tag">#life</span>
+          <span class="draft-tag">#week</span>
+        </div>
+        <div class="edge-draft-actions">
+          <button class="edge-icon" aria-label="添加附件">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M10.8 4.2 5.5 9.5a2 2 0 0 0 2.8 2.8l5-5a3.3 3.3 0 0 0-4.7-4.7L3.8 7.4a4.6 4.6 0 0 0 6.5 6.5l4-4"/></svg>
+          </button>
+          <span class="hint" aria-hidden="true">⌘↩</span>
+          <button class="record">记录</button>
+        </div>
+      </div>
+      <div class="edge-error"><span role="status">无法保存：磁盘已满。请腾出空间后重试。草稿已保留。</span><button class="retry">重试</button></div>
+    </div>
+  </div>
+
+  <div class="edge-list">
+
+    <div class="edge-today-list">
+      <div class="day-header" role="heading" aria-level="2" aria-label="今天，11月23日 周一">
+        <div class="day-seal">23</div>
+        <div class="day-text"><span class="day-label">今天</span><span class="day-date">十一月 · 周一</span></div>
+      </div>
+
+      <div class="edge-now" aria-label="现在 14:32">
+        <div class="edge-now-meta" aria-hidden="true"><span class="edge-now-label">现在</span><span class="edge-now-time">14:32</span></div>
+        <div class="edge-now-line" aria-hidden="true"></div>
+        <div class="edge-now-dot" aria-hidden="true"></div>
+      </div>
+
+      <div class="edge-empty" role="status">今天还没有记录。写下的第一句话会出现在这里。</div>
+
+      <article class="entry">
+        <div class="entry-time">14:05</div>
+        <div class="entry-body">
+          <p>把评审意见整理成了三条，明天逐条过。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span><span class="tag"><span class="hash">#</span>design</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">12:40</div>
+        <div class="entry-body">
+          <p>下午剩下三件事：</p>
+          <ul class="tasks">
+            <li class="done"><span class="check checked" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3.5 8.5 6.5 11.5 12.5 5.5"/></svg></span>把吸顶标题的遮罩补完</li>
+            <li><span class="check" aria-hidden="true"></span>给跨天补一个视图测试</li>
+            <li><span class="check" aria-hidden="true"></span>把导出格式的文档过一遍</li>
+          </ul>
+          <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">11:06</div>
+        <div class="entry-body">
+          <p>翻到上个月在山里的照片。那天雾压得很低，旗子一直在响。</p>
+          <img class="photo" src="assets/mountain.jpg" alt="山谷里的雾和经幡">
+          <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">09:18</div>
+        <div class="entry-body">
+          <blockquote class="quote">「写作不是把想到的东西记下来，而是把没想清楚的东西想清楚。」</blockquote>
+          <div class="source">— 摘抄，11月19日</div>
+          <div class="tags"><span class="tag"><span class="hash">#</span>reading</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">07:42</div>
+        <div class="entry-body">
+          <p>早上六点就醒了，索性起来把昨天没写完的那段补完。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+        </div>
+      </article>
+    </div>
+
+    <div class="edge-older-list">
+      <div class="day-header" role="heading" aria-level="2" aria-label="昨天，11月22日 周日">
+        <div class="day-seal outline">22</div>
+        <div class="day-text"><span class="day-label">昨天</span><span class="day-date">十一月 · 周日</span></div>
+      </div>
+
+      <article class="entry">
+        <div class="entry-time">21:15</div>
+        <div class="entry-body">
+          <p>晚上把吸顶标题的遮罩补完，跨天的时候线不再断。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">18:02</div>
+        <div class="entry-body">
+          <p>和 L 聊了半小时，决定 v1 不做音频。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>notes</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">16:20</div>
+        <div class="entry-body">
+          <p>把导出格式的文档过了一遍，JSON 和 Markdown 都对得上。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">14:10</div>
+        <div class="entry-body">
+          <p>午后去楼下走了十分钟，回来把剩下的测试补完。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+        </div>
+      </article>
+
+      <div class="day-header" role="heading" aria-level="2" aria-label="11月21日 周六">
+        <div class="day-seal outline">21</div>
+        <div class="day-text"><span class="day-label">11月21日</span><span class="day-date">周六</span></div>
+      </div>
+
+      <article class="entry">
+        <div class="entry-time">10:12</div>
+        <div class="entry-body">
+          <p>把虚拟化的阈值记下来：一万条再做压力测试。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>dayline</span></div>
+        </div>
+      </article>
+
+      <article class="entry">
+        <div class="entry-time">08:40</div>
+        <div class="entry-body">
+          <p>周六早上去菜市场，买到了很好的番茄。</p>
+          <div class="tags"><span class="tag"><span class="hash">#</span>life</span></div>
+        </div>
+      </article>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
