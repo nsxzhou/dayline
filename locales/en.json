@@ -135,5 +135,22 @@
   "backToToday": "Back to Today",
   "historyFromDay": "Viewing history from {day}",
   "historyDaysCount": "{count, plural, =0 {No history yet} one {# day with entries} other {# days with entries}}",
-  "hasEntries": "Has entries"
+  "hasEntries": "Has entries",
+  "renameTag": "Rename…",
+  "mergeTag": "Merge into…",
+  "deleteTag": "Delete Tag…",
+  "renameTagPlaceholder": "New tag name",
+  "mergeIntoPrompt": "Choose a tag to merge #{name} into",
+  "mergeTagTitle": "Merge tags?",
+  "mergeTagMessage": "Merge #{from} into #{to}? Existing entries will be updated.",
+  "mergeTagConfirm": "Merge",
+  "deleteTagTitle": "Delete #{name}?",
+  "deleteTagMessage": "{count, plural, =0 {This tag isn't attached to any entries. Delete it?} one {This removes the tag from # entry (including the Recycle Bin). No entries will be deleted.} other {This removes the tag from # entries (including the Recycle Bin). No entries will be deleted.}}",
+  "unusedTagsTitle": "Unused",
+  "trashedOnlyBadge": "Trash only",
+  "cleanUnusedTags": "{count, plural, one {Clean up # unused tag} other {Clean up # unused tags}}",
+  "cleanedUnusedTags": "{count, plural, one {Cleaned up # unused tag} other {Cleaned up # unused tags}}",
+  "tagRenameFailed": "Couldn't rename the tag. Check that the name is valid.",
+  "tagMergeFailed": "Couldn't merge tags. Try again.",
+  "tagDeleteFailed": "Couldn't delete the tag. Try again."
 }

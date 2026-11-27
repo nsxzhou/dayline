@@ -168,6 +168,74 @@ func (v viewActions) TagUsages(done func([]model.TagUsage, error)) {
 	v.app.TagUsagesAsync(context.Background(), done)
 }
 
+func (v viewActions) AllTagUsages(done func([]app.TagOverview, error)) {
+	v.app.AllTagUsagesAsync(context.Background(), done)
+}
+
+func (v viewActions) RenameTag(id int64, newName, confirmTitle, confirmFmt, confirmBtn, cancelBtn string, done func(app.TagRenameResult, bool, error)) {
+	go func() {
+		ctx := context.Background()
+		prev, err := v.app.PreviewRenameTag(ctx, id, newName)
+		if err != nil {
+			postToMain(func() { done(app.TagRenameResult{}, false, err) })
+			return
+		}
+		if prev.WillMerge {
+			target := prev.TargetName
+			if len(prev.Collisions) > 0 {
+				target = prev.Collisions[0]
+			}
+			res, err := mygo.Dialog.Message(mygo.MessageOptions{
+				Parent: mainWindow, Type: mygo.MessageQuestion,
+				Title: confirmTitle, Message: fmt.Sprintf(confirmFmt, target),
+				Buttons: []string{confirmBtn, cancelBtn}, DefaultButton: 0, CancelButton: 1,
+			})
+			if err != nil || res.Button != 0 {
+				postToMain(func() { done(app.TagRenameResult{}, false, err) })
+				return
+			}
+		}
+		out, err := v.app.RenameTag(ctx, id, newName)
+		postToMain(func() { done(out, err == nil, err) })
+	}()
+}
+
+func (v viewActions) MergeTag(fromID, toID int64, title, message, confirmBtn, cancelBtn string, done func(model.Tag, bool, error)) {
+	go func() {
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: mainWindow, Type: mygo.MessageQuestion,
+			Title: title, Message: message,
+			Buttons: []string{confirmBtn, cancelBtn}, DefaultButton: 0, CancelButton: 1,
+		})
+		if err != nil || res.Button != 0 {
+			postToMain(func() { done(model.Tag{}, false, err) })
+			return
+		}
+		dst, err := v.app.MergeTag(context.Background(), fromID, toID)
+		postToMain(func() { done(dst, err == nil, err) })
+	}()
+}
+
+func (v viewActions) DeleteTag(id int64, title, message, confirmBtn, cancelBtn string, done func(bool, error)) {
+	go func() {
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: mainWindow, Type: mygo.MessageWarning,
+			Title: title, Message: message,
+			Buttons: []string{confirmBtn, cancelBtn}, DefaultButton: 0, CancelButton: 1,
+			DestructiveButtons: []int{0},
+		})
+		if err != nil || res.Button != 0 {
+			postToMain(func() { done(false, err) })
+			return
+		}
+		v.app.DeleteTagAsync(context.Background(), id, func(err error) { done(err == nil, err) })
+	}()
+}
+
+func (v viewActions) CleanUnusedTags(done func(int, error)) {
+	v.app.CleanUnusedTagsAsync(context.Background(), done)
+}
+
 func (v viewActions) Trash(done func([]app.EntryView, error)) {
 	v.app.TrashAsync(context.Background(), done)
 }

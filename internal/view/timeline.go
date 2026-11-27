@@ -59,9 +59,14 @@ type Actions interface {
 	TimelineUpto(upto model.Day, done func(app.TimelinePage, error))
 	Days(done func([]model.Day, error))
 
-	// 搜索与标签筛选。
-	Search(query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error))
-	TagUsages(done func([]model.TagUsage, error))
+	// 搜索与标签管理。
+	Search          (query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error))
+	TagUsages       (done func([]model.TagUsage, error))
+	AllTagUsages    (done func([]app.TagOverview, error))
+	RenameTag       (id int64, newName, confirmTitle, confirmFmt, confirmBtn, cancelBtn string, done func(app.TagRenameResult, bool, error))
+	MergeTag        (fromID, toID int64, title, message, confirmBtn, cancelBtn string, done func(model.Tag, bool, error))
+	DeleteTag       (id int64, title, message, confirmBtn, cancelBtn string, done func(bool, error))
+	CleanUnusedTags (done func(int, error))
 
 	// 回收站：读列表、彻底删除单条与清理旧条目（对话框在装配层）。
 	Trash(done func([]app.EntryView, error))
@@ -114,6 +119,7 @@ type State struct {
 	OnCaptured        func(app.EntryView)
 	OnEntryUpdated    func(app.EntryView)
 	OnEntryDeleted    func(id string)
+	OnTagsChanged     func()
 
 	// PendingScroll 是下一次渲染要定位并选中的条目 id。
 	PendingScroll string
@@ -160,13 +166,16 @@ type State struct {
 	trashReturn *trashReturnState
 
 	// 搜索与标签筛选；绘制与查询调度在 search.go / topbar.go。
-	search      searchState
-	filterTag   *model.Tag
-	filterOpen  bool
-	filterQuery string
-	tagUsages   []model.TagUsage
-	tagsLoaded  bool
-	tagsLoading bool
+	search       searchState
+	filterTag    *model.Tag
+	filterOpen   bool
+	filterQuery  string
+	tagUsages    []model.TagUsage
+	tagOverviews []app.TagOverview
+	tagsLoaded   bool
+	tagsLoading  bool
+	tagEdit      *tagEditState
+	tagMerge     *tagMergeState
 
 	// 月历跳转与历史日期定位；绘制与交互在 calendar.go。
 	calendarOpen   bool
@@ -855,6 +864,15 @@ func (s *State) bindKeys(c *ui.Context) {
 			c.Invalidate()
 		case s.calendarOpen:
 			s.calendarOpen = false
+			c.Invalidate()
+		case s.tagEdit != nil:
+			s.tagEdit = nil
+			c.Invalidate()
+		case s.tagMerge != nil:
+			s.tagMerge = nil
+			c.Invalidate()
+		case s.filterOpen:
+			s.filterOpen = false
 			c.Invalidate()
 		case s.trash != nil:
 			s.exitTrash(c)

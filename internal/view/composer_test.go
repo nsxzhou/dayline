@@ -62,6 +62,7 @@ type fakeActions struct {
 	settingsOpened int
 	exportCalls    []string
 	tagUsages      []model.TagUsage
+	allTagUsages   []app.TagOverview
 	searchEntries  []app.EntryView
 	firstEntries   []app.EntryView
 	days           []model.Day
@@ -86,9 +87,14 @@ type fakeActions struct {
 	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
 	onStage      func(files []string, done func([]app.Staged, error))
 	onThumb      func(att model.Attachment, maxEdge int, done func(ImageResult))
-	onSearch     func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
-	onTagUsages  func(done func([]model.TagUsage, error))
-	onFirst      func(done func(app.TimelinePage, error))
+	onSearch       func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
+	onTagUsages    func(done func([]model.TagUsage, error))
+	onAllTagUsages func(done func([]app.TagOverview, error))
+	onRenameTag    func(id int64, newName, confirmTitle, confirmFmt, confirmBtn, cancelBtn string, done func(app.TagRenameResult, bool, error))
+	onMergeTag     func(fromID, toID int64, title, message, confirmBtn, cancelBtn string, done func(model.Tag, bool, error))
+	onDeleteTag    func(id int64, title, message, confirmBtn, cancelBtn string, done func(bool, error))
+	onCleanUnused  func(done func(int, error))
+	onFirst        func(done func(app.TimelinePage, error))
 	onUpto       func(upto model.Day, done func(app.TimelinePage, error))
 	onDays       func(done func([]model.Day, error))
 	onTrash      func(done func([]app.EntryView, error))
@@ -266,6 +272,54 @@ func (f *fakeActions) TagUsages(done func([]model.TagUsage, error)) {
 		return
 	}
 	done(f.tagUsages, nil)
+}
+
+func (f *fakeActions) AllTagUsages(done func([]app.TagOverview, error)) {
+	if f.onAllTagUsages != nil {
+		f.onAllTagUsages(done)
+		return
+	}
+	if len(f.allTagUsages) > 0 {
+		done(f.allTagUsages, nil)
+		return
+	}
+	out := make([]app.TagOverview, len(f.tagUsages))
+	for i, u := range f.tagUsages {
+		out[i] = app.TagOverview{Tag: u.Tag, AliveEntries: u.Entries}
+	}
+	done(out, nil)
+}
+
+func (f *fakeActions) RenameTag(id int64, newName, confirmTitle, confirmFmt, confirmBtn, cancelBtn string, done func(app.TagRenameResult, bool, error)) {
+	if f.onRenameTag != nil {
+		f.onRenameTag(id, newName, confirmTitle, confirmFmt, confirmBtn, cancelBtn, done)
+		return
+	}
+	done(app.TagRenameResult{}, true, nil)
+}
+
+func (f *fakeActions) MergeTag(fromID, toID int64, title, message, confirmBtn, cancelBtn string, done func(model.Tag, bool, error)) {
+	if f.onMergeTag != nil {
+		f.onMergeTag(fromID, toID, title, message, confirmBtn, cancelBtn, done)
+		return
+	}
+	done(model.Tag{}, true, nil)
+}
+
+func (f *fakeActions) DeleteTag(id int64, title, message, confirmBtn, cancelBtn string, done func(bool, error)) {
+	if f.onDeleteTag != nil {
+		f.onDeleteTag(id, title, message, confirmBtn, cancelBtn, done)
+		return
+	}
+	done(true, nil)
+}
+
+func (f *fakeActions) CleanUnusedTags(done func(int, error)) {
+	if f.onCleanUnused != nil {
+		f.onCleanUnused(done)
+		return
+	}
+	done(0, nil)
 }
 
 func (f *fakeActions) Stage(files []string, done func([]app.Staged, error)) {

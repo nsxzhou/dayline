@@ -247,36 +247,58 @@ func (s *State) setFilter(c *ui.Context, tag *model.Tag) {
 	s.issueSearch(c, q, tagKey, nil)
 }
 
-// openFilter 打开标签筛选浮层，需要时加载标签树。
+// openFilter 打开标签筛选与管理浮层，需要时加载标签统计。
 func (s *State) openFilter(c *ui.Context) {
 	s.filterOpen = true
-	if !s.tagsLoaded && !s.tagsLoading && s.Actions != nil {
-		s.tagsLoading = true
-		s.Actions.TagUsages(func(list []model.TagUsage, err error) {
-			s.tagsLoading = false
-			if err == nil {
-				s.tagUsages = list
-				s.tagsLoaded = true
-			}
-			c.Invalidate()
-		})
-	}
+	s.tagEdit = nil
+	s.tagMerge = nil
+	s.reloadTags(c)
 	c.Invalidate()
 }
 
-// filteredTags 返回符合筛选框输入的标签。
-func (s *State) filteredTags() []model.TagUsage {
-	q := strings.ToLower(strings.TrimSpace(s.filterQuery))
-	if q == "" {
-		return s.tagUsages
+func (s *State) reloadTags(c *ui.Context) {
+	if s.tagsLoading || s.Actions == nil {
+		return
 	}
-	out := make([]model.TagUsage, 0, len(s.tagUsages))
-	for _, u := range s.tagUsages {
-		if strings.Contains(strings.ToLower(u.Tag.Name), q) || strings.Contains(u.Tag.Key, q) {
-			out = append(out, u)
+	if s.tagsLoaded {
+		return
+	}
+	s.tagsLoading = true
+	s.Actions.AllTagUsages(func(list []app.TagOverview, err error) {
+		s.tagsLoading = false
+		if err == nil {
+			s.tagOverviews = list
+			tags := make([]model.Tag, len(list))
+			var usages []model.TagUsage
+			for i, o := range list {
+				tags[i] = o.Tag
+				if o.AliveEntries > 0 {
+					usages = append(usages, model.TagUsage{Tag: o.Tag, Entries: o.AliveEntries})
+				}
+			}
+			s.Tags = tags
+			s.tagUsages = usages
+			s.tagsLoaded = true
+		}
+		c.Invalidate()
+	})
+}
+
+
+// filteredTagOverviews 返回符合筛选框输入的标签（拆为有存活记录与未使用两组）。
+func (s *State) filteredTagOverviews() (active, unused []app.TagOverview) {
+	q := strings.ToLower(strings.TrimSpace(s.filterQuery))
+	for _, o := range s.tagOverviews {
+		if q != "" && !strings.Contains(strings.ToLower(o.Tag.Name), q) && !strings.Contains(o.Tag.Key, q) {
+			continue
+		}
+		if o.AliveEntries > 0 {
+			active = append(active, o)
+		} else {
+			unused = append(unused, o)
 		}
 	}
-	return out
+	return active, unused
 }
 
 // searchRows 是搜索结果的行：写作行、结果计数行、38px 日期头与条目。

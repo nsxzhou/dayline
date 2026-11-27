@@ -109,6 +109,12 @@ func (e *edgeShell) build() {
 		e.state.RemoveEntry(id)
 		e.invalidateSurfaces()
 	}
+	e.sess.state.OnTagsChanged = func() {
+		e.state.Tags = append([]model.Tag(nil), e.sess.state.Tags...)
+		e.state.ComposerTags = append([]model.TagKey(nil), e.sess.state.ComposerTags...)
+		e.reloadEdge()
+		e.invalidateSurfaces()
+	}
 
 	e.rail = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,

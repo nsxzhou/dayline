@@ -135,5 +135,22 @@
   "backToToday": "回到今天",
   "historyFromDay": "正在浏览 {day} 起的历史记录",
   "historyDaysCount": "{count, plural, =0 {暂无历史记录} other {共 # 天有记录}}",
-  "hasEntries": "有记录"
+  "hasEntries": "有记录",
+  "renameTag": "重命名…",
+  "mergeTag": "合并到…",
+  "deleteTag": "删除标签…",
+  "renameTagPlaceholder": "输入新标签名",
+  "mergeIntoPrompt": "选择要将 #{name} 合并到的标签",
+  "mergeTagTitle": "合并标签？",
+  "mergeTagMessage": "将 #{from} 合并到 #{to}？原有记录的标签关联会一并迁移。",
+  "mergeTagConfirm": "合并",
+  "deleteTagTitle": "删除 #{name}？",
+  "deleteTagMessage": "{count, plural, =0 {这个标签没有关联任何记录，确定删除？} other {会从 # 条记录（含回收站）中移除该标签。记录本身不会被删除。}}",
+  "unusedTagsTitle": "未使用",
+  "trashedOnlyBadge": "仅回收站",
+  "cleanUnusedTags": "{count, plural, other {清理 # 个未使用标签}}",
+  "cleanedUnusedTags": "{count, plural, other {已清理 # 个未使用标签}}",
+  "tagRenameFailed": "无法重命名标签。请检查名称是否有效。",
+  "tagMergeFailed": "无法合并标签。请重试。",
+  "tagDeleteFailed": "无法删除标签。请重试。"
 }

@@ -171,6 +171,24 @@ type text struct {
 	historyFromDay   func(day string) string
 	historyDaysCount func(n int) string
 	hasEntries       string
+
+	renameTag            string
+	mergeTag             string
+	deleteTag            string
+	renameTagPlaceholder string
+	mergeIntoPrompt      func(name string) string
+	mergeTagTitle        string
+	mergeTagMessage      func(from, to string) string
+	mergeTagConfirm      string
+	deleteTagTitle       func(name string) string
+	deleteTagMessage     func(count int) string
+	unusedTagsTitle      string
+	trashedOnlyBadge     string
+	cleanUnusedTags      func(count int) string
+	cleanedUnusedTags    func(count int) string
+	tagRenameFailed      string
+	tagMergeFailed       string
+	tagDeleteFailed      string
 }
 
 func textFor(l Lang) text {
@@ -325,6 +343,24 @@ func textFor(l Lang) text {
 		historyFromDay:   lc.HistoryFromDay,
 		historyDaysCount: lc.HistoryDaysCount,
 		hasEntries:       lc.HasEntries(),
+
+		renameTag:            lc.RenameTag(),
+		mergeTag:             lc.MergeTag(),
+		deleteTag:            lc.DeleteTag(),
+		renameTagPlaceholder: lc.RenameTagPlaceholder(),
+		mergeIntoPrompt:      lc.MergeIntoPrompt,
+		mergeTagTitle:        lc.MergeTagTitle(),
+		mergeTagMessage:      lc.MergeTagMessage,
+		mergeTagConfirm:      lc.MergeTagConfirm(),
+		deleteTagTitle:       lc.DeleteTagTitle,
+		deleteTagMessage:     lc.DeleteTagMessage,
+		unusedTagsTitle:      lc.UnusedTagsTitle(),
+		trashedOnlyBadge:     lc.TrashedOnlyBadge(),
+		cleanUnusedTags:      lc.CleanUnusedTags,
+		cleanedUnusedTags:    lc.CleanedUnusedTags,
+		tagRenameFailed:      lc.TagRenameFailed(),
+		tagMergeFailed:       lc.TagMergeFailed(),
+		tagDeleteFailed:      lc.TagDeleteFailed(),
 	}
 }
 

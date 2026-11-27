@@ -1397,3 +1397,175 @@ func HasEntries() string { return In(i18n.Locale()).HasEntries() }
 func (msgs Messages) HasEntries() string {
 	return Catalog.Format(msgs.locale, "hasEntries", nil)
 }
+
+// RenameTag says "重命名…"
+// in the language the app shows.
+func RenameTag() string { return In(i18n.Locale()).RenameTag() }
+
+// RenameTag says "重命名…"
+// in the language of msgs.
+func (msgs Messages) RenameTag() string {
+	return Catalog.Format(msgs.locale, "renameTag", nil)
+}
+
+// MergeTag says "合并到…"
+// in the language the app shows.
+func MergeTag() string { return In(i18n.Locale()).MergeTag() }
+
+// MergeTag says "合并到…"
+// in the language of msgs.
+func (msgs Messages) MergeTag() string {
+	return Catalog.Format(msgs.locale, "mergeTag", nil)
+}
+
+// DeleteTag says "删除标签…"
+// in the language the app shows.
+func DeleteTag() string { return In(i18n.Locale()).DeleteTag() }
+
+// DeleteTag says "删除标签…"
+// in the language of msgs.
+func (msgs Messages) DeleteTag() string {
+	return Catalog.Format(msgs.locale, "deleteTag", nil)
+}
+
+// RenameTagPlaceholder says "输入新标签名"
+// in the language the app shows.
+func RenameTagPlaceholder() string { return In(i18n.Locale()).RenameTagPlaceholder() }
+
+// RenameTagPlaceholder says "输入新标签名"
+// in the language of msgs.
+func (msgs Messages) RenameTagPlaceholder() string {
+	return Catalog.Format(msgs.locale, "renameTagPlaceholder", nil)
+}
+
+// MergeIntoPrompt says "选择要将 #{name} 合并到的标签"
+// in the language the app shows.
+func MergeIntoPrompt(name string) string { return In(i18n.Locale()).MergeIntoPrompt(name) }
+
+// MergeIntoPrompt says "选择要将 #{name} 合并到的标签"
+// in the language of msgs.
+func (msgs Messages) MergeIntoPrompt(name string) string {
+	return Catalog.Format(msgs.locale, "mergeIntoPrompt", map[string]any{"name": name})
+}
+
+// MergeTagTitle says "合并标签？"
+// in the language the app shows.
+func MergeTagTitle() string { return In(i18n.Locale()).MergeTagTitle() }
+
+// MergeTagTitle says "合并标签？"
+// in the language of msgs.
+func (msgs Messages) MergeTagTitle() string {
+	return Catalog.Format(msgs.locale, "mergeTagTitle", nil)
+}
+
+// MergeTagMessage says "将 #{from} 合并到 #{to}？原有记录的标签关联会一并迁移。"
+// in the language the app shows.
+func MergeTagMessage(from string, to string) string {
+	return In(i18n.Locale()).MergeTagMessage(from, to)
+}
+
+// MergeTagMessage says "将 #{from} 合并到 #{to}？原有记录的标签关联会一并迁移。"
+// in the language of msgs.
+func (msgs Messages) MergeTagMessage(from string, to string) string {
+	return Catalog.Format(msgs.locale, "mergeTagMessage", map[string]any{"from": from, "to": to})
+}
+
+// MergeTagConfirm says "合并"
+// in the language the app shows.
+func MergeTagConfirm() string { return In(i18n.Locale()).MergeTagConfirm() }
+
+// MergeTagConfirm says "合并"
+// in the language of msgs.
+func (msgs Messages) MergeTagConfirm() string {
+	return Catalog.Format(msgs.locale, "mergeTagConfirm", nil)
+}
+
+// DeleteTagTitle says "删除 #{name}？"
+// in the language the app shows.
+func DeleteTagTitle(name string) string { return In(i18n.Locale()).DeleteTagTitle(name) }
+
+// DeleteTagTitle says "删除 #{name}？"
+// in the language of msgs.
+func (msgs Messages) DeleteTagTitle(name string) string {
+	return Catalog.Format(msgs.locale, "deleteTagTitle", map[string]any{"name": name})
+}
+
+// DeleteTagMessage says "{count, plural, =0 {这个标签没有关联任何记录，确定删除？} other {会从 # …"
+// in the language the app shows.
+func DeleteTagMessage(count int) string { return In(i18n.Locale()).DeleteTagMessage(count) }
+
+// DeleteTagMessage says "{count, plural, =0 {这个标签没有关联任何记录，确定删除？} other {会从 # …"
+// in the language of msgs.
+func (msgs Messages) DeleteTagMessage(count int) string {
+	return Catalog.Format(msgs.locale, "deleteTagMessage", map[string]any{"count": count})
+}
+
+// UnusedTagsTitle says "未使用"
+// in the language the app shows.
+func UnusedTagsTitle() string { return In(i18n.Locale()).UnusedTagsTitle() }
+
+// UnusedTagsTitle says "未使用"
+// in the language of msgs.
+func (msgs Messages) UnusedTagsTitle() string {
+	return Catalog.Format(msgs.locale, "unusedTagsTitle", nil)
+}
+
+// TrashedOnlyBadge says "仅回收站"
+// in the language the app shows.
+func TrashedOnlyBadge() string { return In(i18n.Locale()).TrashedOnlyBadge() }
+
+// TrashedOnlyBadge says "仅回收站"
+// in the language of msgs.
+func (msgs Messages) TrashedOnlyBadge() string {
+	return Catalog.Format(msgs.locale, "trashedOnlyBadge", nil)
+}
+
+// CleanUnusedTags says "{count, plural, other {清理 # 个未使用标签}}"
+// in the language the app shows.
+func CleanUnusedTags(count int) string { return In(i18n.Locale()).CleanUnusedTags(count) }
+
+// CleanUnusedTags says "{count, plural, other {清理 # 个未使用标签}}"
+// in the language of msgs.
+func (msgs Messages) CleanUnusedTags(count int) string {
+	return Catalog.Format(msgs.locale, "cleanUnusedTags", map[string]any{"count": count})
+}
+
+// CleanedUnusedTags says "{count, plural, other {已清理 # 个未使用标签}}"
+// in the language the app shows.
+func CleanedUnusedTags(count int) string { return In(i18n.Locale()).CleanedUnusedTags(count) }
+
+// CleanedUnusedTags says "{count, plural, other {已清理 # 个未使用标签}}"
+// in the language of msgs.
+func (msgs Messages) CleanedUnusedTags(count int) string {
+	return Catalog.Format(msgs.locale, "cleanedUnusedTags", map[string]any{"count": count})
+}
+
+// TagRenameFailed says "无法重命名标签。请检查名称是否有效。"
+// in the language the app shows.
+func TagRenameFailed() string { return In(i18n.Locale()).TagRenameFailed() }
+
+// TagRenameFailed says "无法重命名标签。请检查名称是否有效。"
+// in the language of msgs.
+func (msgs Messages) TagRenameFailed() string {
+	return Catalog.Format(msgs.locale, "tagRenameFailed", nil)
+}
+
+// TagMergeFailed says "无法合并标签。请重试。"
+// in the language the app shows.
+func TagMergeFailed() string { return In(i18n.Locale()).TagMergeFailed() }
+
+// TagMergeFailed says "无法合并标签。请重试。"
+// in the language of msgs.
+func (msgs Messages) TagMergeFailed() string {
+	return Catalog.Format(msgs.locale, "tagMergeFailed", nil)
+}
+
+// TagDeleteFailed says "无法删除标签。请重试。"
+// in the language the app shows.
+func TagDeleteFailed() string { return In(i18n.Locale()).TagDeleteFailed() }
+
+// TagDeleteFailed says "无法删除标签。请重试。"
+// in the language of msgs.
+func (msgs Messages) TagDeleteFailed() string {
+	return Catalog.Format(msgs.locale, "tagDeleteFailed", nil)
+}
