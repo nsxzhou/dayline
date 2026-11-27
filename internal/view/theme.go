@@ -38,29 +38,32 @@ const (
 //
 // 98% 纯净中性黑白灰精确分层 + 2% 跟随系统 Accent 的克制状态点。
 type Palette struct {
-	Paper        ui.Color
-	Surface      ui.Color
-	Surface2     ui.Color
-	SurfaceHover ui.Color
-	Selection    ui.Color
-	Ink          ui.Color
-	Muted        ui.Color
-	Border       ui.Color
-	BorderStrong ui.Color
-	Accent       ui.Color
-	Seal         ui.Color
-	SealText     ui.Color
-	SealFrame    ui.Color
-	SealFaint    ui.Color
-	Focus        ui.Color
-	AccentLine   ui.Color
-	Checkbox     ui.Color
-	Danger       ui.Color
-	Warning      ui.Color
-	Success      ui.Color
-	Scrim        ui.Color
-	ScrimStrong  ui.Color
-	Dark         bool
+	Paper          ui.Color
+	Surface        ui.Color
+	Surface2       ui.Color
+	RowHover       ui.Color
+	SurfaceHover   ui.Color
+	SurfacePressed ui.Color
+	Selection      ui.Color
+	Ink            ui.Color
+	Muted          ui.Color
+	Border         ui.Color
+	BorderStrong   ui.Color
+	Accent         ui.Color
+	AccentHover    ui.Color
+	Seal           ui.Color
+	SealText       ui.Color
+	SealFrame      ui.Color
+	SealFaint      ui.Color
+	Focus          ui.Color
+	AccentLine     ui.Color
+	Checkbox       ui.Color
+	Danger         ui.Color
+	Warning        ui.Color
+	Success        ui.Color
+	Scrim          ui.Color
+	ScrimStrong    ui.Color
+	Dark           bool
 }
 
 // PaletteFor 返回浅色或深色的调色板。
@@ -71,29 +74,32 @@ func PaletteFor(dark bool) Palette {
 			accent = ui.Hex("#0A84FF")
 		}
 		return Palette{
-			Paper:        ui.Hex("#161618"),
-			Surface:      ui.Hex("#202024"),
-			Surface2:     ui.Hex("#1C1C1F"),
-			SurfaceHover: ui.Hex("#26262A"),
-			Selection:    withAlpha(accent, 0.20),
-			Ink:          ui.Hex("#F5F5F7"),
-			Muted:        ui.Hex("#98989D"),
-			Border:       ui.RGBA(255, 255, 255, 0.09),
-			BorderStrong: ui.RGBA(255, 255, 255, 0.16),
-			Accent:       accent,
-			Seal:         accent,
-			SealText:     ui.Hex("#FFFFFF"),
-			SealFrame:    ui.RGBA(255, 255, 255, 0.20),
-			SealFaint:    withAlpha(accent, 0.24),
-			Focus:        withAlpha(accent, 0.55),
-			AccentLine:   withAlpha(accent, 0.26),
-			Checkbox:     ui.Hex("#8E8E93"),
-			Danger:       ui.Hex("#FF453A"),
-			Warning:      ui.Hex("#FF9F0A"),
-			Success:      ui.Hex("#30D158"),
-			Scrim:        ui.RGBA(0, 0, 0, 0.45),
-			ScrimStrong:  ui.RGBA(0, 0, 0, 0.72),
-			Dark:         true,
+			Paper:          ui.Hex("#161618"),
+			Surface:        ui.Hex("#202024"),
+			Surface2:       ui.Hex("#1C1C1F"),
+			RowHover:       ui.Hex("#1E1E23"),
+			SurfaceHover:   ui.Hex("#2B2B31"),
+			SurfacePressed: ui.Hex("#35353D"),
+			Selection:      withAlpha(accent, 0.20),
+			Ink:            ui.Hex("#F5F5F7"),
+			Muted:          ui.Hex("#98989D"),
+			Border:         ui.RGBA(255, 255, 255, 0.09),
+			BorderStrong:   ui.RGBA(255, 255, 255, 0.18),
+			Accent:         accent,
+			AccentHover:    withAlpha(accent, 0.86),
+			Seal:           accent,
+			SealText:       ui.Hex("#FFFFFF"),
+			SealFrame:      ui.RGBA(255, 255, 255, 0.20),
+			SealFaint:      withAlpha(accent, 0.24),
+			Focus:          withAlpha(accent, 0.55),
+			AccentLine:     withAlpha(accent, 0.26),
+			Checkbox:       ui.Hex("#8E8E93"),
+			Danger:         ui.Hex("#FF453A"),
+			Warning:        ui.Hex("#FF9F0A"),
+			Success:        ui.Hex("#30D158"),
+			Scrim:          ui.RGBA(0, 0, 0, 0.45),
+			ScrimStrong:    ui.RGBA(0, 0, 0, 0.72),
+			Dark:           true,
 		}
 	}
 	accent := ui.LightTheme().Accent
@@ -101,28 +107,31 @@ func PaletteFor(dark bool) Palette {
 		accent = ui.Hex("#007AFF")
 	}
 	return Palette{
-		Paper:        ui.Hex("#FFFFFF"),
-		Surface:      ui.Hex("#F5F5F7"),
-		Surface2:     ui.Hex("#F8F8FA"),
-		SurfaceHover: ui.Hex("#F2F2F4"),
-		Selection:    withAlpha(accent, 0.12),
-		Ink:          ui.Hex("#1D1D1F"),
-		Muted:        ui.Hex("#6E6E73"),
-		Border:       ui.RGBA(0, 0, 0, 0.08),
-		BorderStrong: ui.RGBA(0, 0, 0, 0.15),
-		Accent:       accent,
-		Seal:         accent,
-		SealText:     ui.Hex("#FFFFFF"),
-		SealFrame:    ui.RGBA(255, 255, 255, 0.24),
-		SealFaint:    withAlpha(accent, 0.18),
-		Focus:        withAlpha(accent, 0.45),
-		AccentLine:   withAlpha(accent, 0.20),
-		Checkbox:     ui.Hex("#8E8E93"),
-		Danger:       ui.Hex("#D70015"),
-		Warning:      ui.Hex("#B45309"),
-		Success:      ui.Hex("#248A3D"),
-		Scrim:        ui.RGBA(0, 0, 0, 0.36),
-		ScrimStrong:  ui.RGBA(0, 0, 0, 0.68),
+		Paper:          ui.Hex("#FFFFFF"),
+		Surface:        ui.Hex("#F5F5F7"),
+		Surface2:       ui.Hex("#F8F8FA"),
+		RowHover:       ui.Hex("#F5F5F7"),
+		SurfaceHover:   ui.Hex("#EAEAEF"),
+		SurfacePressed: ui.Hex("#DFDFE6"),
+		Selection:      withAlpha(accent, 0.12),
+		Ink:            ui.Hex("#1D1D1F"),
+		Muted:          ui.Hex("#6E6E73"),
+		Border:         ui.RGBA(0, 0, 0, 0.08),
+		BorderStrong:   ui.RGBA(0, 0, 0, 0.16),
+		Accent:         accent,
+		AccentHover:    withAlpha(accent, 0.88),
+		Seal:           accent,
+		SealText:       ui.Hex("#FFFFFF"),
+		SealFrame:      ui.RGBA(255, 255, 255, 0.24),
+		SealFaint:      withAlpha(accent, 0.18),
+		Focus:          withAlpha(accent, 0.45),
+		AccentLine:     withAlpha(accent, 0.20),
+		Checkbox:       ui.Hex("#8E8E93"),
+		Danger:         ui.Hex("#D70015"),
+		Warning:        ui.Hex("#B45309"),
+		Success:        ui.Hex("#248A3D"),
+		Scrim:          ui.RGBA(0, 0, 0, 0.36),
+		ScrimStrong:    ui.RGBA(0, 0, 0, 0.68),
 	}
 }
 
@@ -172,7 +181,9 @@ const (
 
 type geometry struct {
 	contentW  float32
-	timePadL  float32 // 左侧安全边距，防止时间贴边裁切
+	bandStart float32
+	bandWidth float32
+	timePadL  float32 // 左侧安全边距，防止面板时间贴边裁切
 	timeSlot  float32
 	spineX    float32
 	bodyX     float32
@@ -199,38 +210,29 @@ func (g geometry) bodyEnd() float32     { return g.bodyX + g.bodyW }
 func (g geometry) rightGutter() float32 { return g.contentW - g.bodyEnd() }
 
 func geometryFor(w float32, f TimeFormat) geometry {
-	if w >= wideContentW {
-		timeSlot, spineX, bodyX, bodyW := float32(48), float32(64), float32(84), float32(536)
-		if f == TimeFormat12 {
-			timeSlot, spineX, bodyX, bodyW = 60, 76, 96, 524
-		}
+	if w >= 624 {
 		return geometry{
-			contentW: wideContentW, timePadL: 0, timeSlot: timeSlot, spineX: spineX, bodyX: bodyX, bodyW: bodyW,
-			headerH: 60, pastHdrH: 52, sealSize: 0, pastSeal: 0, rowPadY: 12,
-			nowH: 0, composerH: 48, titleSize: sizeTitle, subSize: 12,
+			contentW: 624, bandStart: 12, bandWidth: 588,
+			spineX: 29, bodyX: 42, bodyW: 558,
+			headerH: 58, pastHdrH: 50, rowPadY: 11,
+			composerH: 48, titleSize: sizeTitle, subSize: 12,
 			bodySize: sizeBody, bodyLH: lineBody,
 		}
 	}
 	content := w
-	if content > narrowContentW {
-		content = narrowContentW
+	if content < 320 {
+		content = 320
 	}
-	if f == TimeFormat12 {
-		bodyW := content - 92 - 20
-		if bodyW < 200 {
-			bodyW = 200
-		}
-		return geometry{
-			contentW: content, timePadL: 8, timeSlot: 54, spineX: 74, bodyX: 92, bodyW: bodyW,
-			headerH: 54, pastHdrH: 46, sealSize: 0, pastSeal: 0, rowPadY: 10,
-			nowH: 0, composerH: 46, titleSize: 18, subSize: 11.5,
-			bodySize: 14.5, bodyLH: lineBody, narrow: true,
-		}
+	bandW := content - 32
+	bodyW := (content - 16) - 42
+	if bodyW < 200 {
+		bodyW = 200
 	}
 	return geometry{
-		contentW: content, timePadL: 8, timeSlot: 40, spineX: 58, bodyX: 74, bodyW: content - 74 - 20,
-		headerH: 54, pastHdrH: 46, sealSize: 0, pastSeal: 0, rowPadY: 10,
-		nowH: 0, composerH: 46, titleSize: 18, subSize: 11.5,
+		contentW: content, bandStart: 16, bandWidth: bandW,
+		spineX: 31, bodyX: 42, bodyW: bodyW,
+		headerH: 52, pastHdrH: 46, rowPadY: 10,
+		composerH: 46, titleSize: 18, subSize: 11.5,
 		bodySize: 14.5, bodyLH: lineBody, narrow: true,
 	}
 }
@@ -239,25 +241,43 @@ func geometryFor(w float32, f TimeFormat) geometry {
 // 时间槽 16..54，动态微脊线 64，正文 76..324（宽 248），右侧留白 16px。
 func panelGeometry() geometry {
 	return geometry{
-		contentW: 340, timePadL: 16, timeSlot: 38, spineX: 64, bodyX: 76, bodyW: 248,
-		headerH: 46, pastHdrH: 42, sealSize: 0, pastSeal: 0, rowPadY: 10,
-		nowH: 0, composerH: 44, titleSize: 16, subSize: 11,
+		contentW: 340, bandStart: 16, bandWidth: 308,
+		timePadL: 16, timeSlot: 38, spineX: 64, bodyX: 76, bodyW: 248,
+		headerH: 46, pastHdrH: 42, rowPadY: 10,
+		composerH: 44, titleSize: 16, subSize: 11,
 		bodySize: 13.5, bodyLH: 1.55, narrow: true, panel: true,
 	}
 }
 
-// bandW 是速记输入卡的宽度。
+// bandW 是速记输入卡与内容带的统一宽度。
 func (g geometry) bandW() float32 {
+	if g.bandWidth > 0 {
+		return g.bandWidth
+	}
 	if g.panel {
 		return g.contentW - 32
 	}
 	return g.bodyW
 }
 
-// bandX 是速记输入卡的左缘。
+// bandX 是速记输入卡与内容带的统一左缘。
 func (g geometry) bandX() float32 {
+	if g.bandStart > 0 {
+		return g.bandStart
+	}
 	if g.panel {
 		return 16
 	}
 	return g.bodyX
+}
+
+// rowHighlightRect 是条目悬停与键盘焦点的统一底框；主窗口右侧留出滚动条间隙。
+func rowHighlightRect(box ui.Rect, g geometry) ui.Rect {
+	if g.panel {
+		return ui.Rect{X: box.X + 8, Y: box.Y + 2, W: box.W - 16, H: box.H - 4}
+	}
+	if !g.narrow {
+		return ui.Rect{X: box.X, Y: box.Y + 2, W: box.W - 12, H: box.H - 4}
+	}
+	return ui.Rect{X: box.X + 4, Y: box.Y + 2, W: box.W - 16, H: box.H - 4}
 }

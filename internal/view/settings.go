@@ -100,7 +100,8 @@ func (s *SettingsState) View(c *ui.Context) {
 				s.exportRows(c, t, pal, inner)
 			})
 			s.section(c, t, pal, inner, t.about, func() {
-				ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
+				ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Width(140)
 					ui.Text(c, t.version(s.Version)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 				})
 			})
@@ -154,8 +155,9 @@ func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width fl
 		ui.Column(c).Width(width - 140).Gap(6).Children(func() {
 			ui.Text(c, s.Library).Width(width - 140).Font(fontMono).FontSize(sizeMeta).
 				LineHeight(1.4).TextColor(pal.Muted)
-			ui.Row(c).Gap(12).Children(func() {
+			ui.Row(c).Width(width - 140).AlignItems(ui.Center).Children(func() {
 				s.plainLink(c, t.showInFinder, pal, func() { revealPath(c, s.Library) })
+				ui.Box(c).Grow(1)
 				if s.busy == "" {
 					s.linkButton(c, t.change, pal, func() {
 						s.Actions.PickFolder(t.chooseLibraryFolder, "", func(path string, err error) {
@@ -243,17 +245,22 @@ func (s *SettingsState) progressRow(c *ui.Context, t text, pal Palette, width fl
 	})
 }
 
-// plainLink 是设置页里的文字链接：没有边框，hover 时下划线。
+// plainLink 是设置页里的文字链接：没有边框，hover 时清晰高亮并下划线。
 func (s *SettingsState) plainLink(c *ui.Context, label string, pal Palette, fn func()) ui.Element {
-	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 2).Label(label)
+	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 2).Label(label).Cursor(ui.CursorPointer)
 	hover := b.Hovered()
+	pressed := b.Pressed()
+	targetColor := pal.Muted
+	if pressed {
+		targetColor = pal.Accent
+	} else if hover {
+		targetColor = pal.Ink
+	}
+	color := b.AnimateColor("plain-link", targetColor, hoverAnim)
+	b = pressFeedback(b)
 	b.Children(func() {
-		color := pal.Muted
-		if hover {
-			color = pal.Ink
-		}
 		txt := ui.Text(c, label).FontSize(sizeSmall).TextColor(color)
-		if hover {
+		if hover || pressed {
 			txt.Underline()
 		}
 	})
@@ -266,8 +273,8 @@ func (s *SettingsState) plainLink(c *ui.Context, label string, pal Palette, fn f
 // linkButton 是设置页里的柔和圆角按钮。
 func (s *SettingsState) linkButton(c *ui.Context, label string, pal Palette, fn func()) {
 	b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).
-		Background(pal.Surface).Border(1, pal.Border).Label(label)
-	b = paperHover(b, pal, true)
+		Label(label)
+	b = filledButtonHover(b, pal, true)
 	b = paperFocus(b, pal)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)

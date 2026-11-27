@@ -137,18 +137,26 @@ func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKe
 	parts.Popup(func(panel ui.Element) {
 		panel.Padding(4).Background(pal.Paper).Border(1, pal.Border).Radius(4)
 		for _, tag := range matches {
-			item := parts.Item(tag.Name).Padding(6, 10)
+			item := parts.Item(tag.Name).Padding(6, 10).Radius(4).Cursor(ui.CursorPointer)
+			targetBg := ui.Transparent
 			if item.Highlighted() {
-				item.Background(pal.SurfaceHover).Radius(3)
+				targetBg = pal.SurfaceHover
+			}
+			if bg := item.AnimateColor("tag-item-bg", targetBg, hoverAnim); bg.A > 0 {
+				item.Background(bg)
 			}
 			item.Children(func() {
 				ui.Text(c, "#"+tag.Name).FontSize(sizeMeta).TextColor(pal.Ink)
 			})
 		}
 		if newName != "" {
-			item := parts.Item(newName).Padding(6, 10)
+			item := parts.Item(newName).Padding(6, 10).Radius(4).Cursor(ui.CursorPointer)
+			targetBg := ui.Transparent
 			if item.Highlighted() {
-				item.Background(pal.SurfaceHover).Radius(3)
+				targetBg = pal.SurfaceHover
+			}
+			if bg := item.AnimateColor("tag-new-bg", targetBg, hoverAnim); bg.A > 0 {
+				item.Background(bg)
 			}
 			item.Children(func() {
 				ui.Text(c, t.newTag(newName)).FontSize(sizeMeta).TextColor(pal.Muted)

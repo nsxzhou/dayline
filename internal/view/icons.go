@@ -18,6 +18,7 @@ var (
 	iconChevronR  = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 	iconCheck     = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 	iconTrash     = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M6.5 7l1 13h9l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
+	iconCalendar  = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 3.5V6.5M16 3.5V6.5M3.5 9.5h17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`)
 )
 
 func parseIcon(s string) *ui.SVG { return ui.MustParseSVG([]byte(s)) }
@@ -33,10 +34,10 @@ func iconButtonSized(c *ui.Context, pal Palette, svg *ui.SVG, label, tooltip str
 	return iconButtonTint(c, pal, svg, label, tooltip, size, glyph, pal.Muted)
 }
 
-// iconButtonTint 是 iconButtonSized 的着色版，用于钉住这类持久状态。
+// iconButtonTint 是 iconButtonSized 的着色版，带 110ms 悬停渐变、按压缩放与手型指针。
 func iconButtonTint(c *ui.Context, pal Palette, svg *ui.SVG, label, tooltip string, size, glyph float32, tint ui.Color) ui.Element {
 	b := ui.ButtonBase(c).Width(size).Height(size).Radius(radiusControl).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label)
+		AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(label)
 	if tooltip != "" {
 		b = b.Tooltip(tooltip)
 	}
@@ -44,40 +45,46 @@ func iconButtonTint(c *ui.Context, pal Palette, svg *ui.SVG, label, tooltip stri
 	pressed := b.Pressed()
 	focus := b.FocusVisible()
 
-	bg := ui.Color{}
+	targetBg := ui.Color{}
 	switch {
 	case pressed:
-		bg = pal.Border
+		targetBg = pal.SurfacePressed
 	case hover:
-		bg = pal.SurfaceHover
+		targetBg = pal.SurfaceHover
 	}
+	bg := b.AnimateColor("ib-bg", targetBg, hoverAnim)
 	if bg.A > 0 {
 		b = b.Background(bg)
 	}
+	b = pressFeedback(b)
 	if focus {
 		b = b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Stroke(inset(r, 2), pal.Focus, radiusSmall, 2)
 		})
 	}
 	b.Children(func() {
-		color := tint
+		targetColor := tint
 		if hover || pressed {
-			color = pal.Ink
+			targetColor = pal.Ink
 		}
+		color := b.AnimateColor("ib-fg", targetColor, hoverAnim)
 		ui.Icon(c, svg).Size(glyph, glyph).TextColor(color)
 	})
 	return b
 }
 
-// textButton 是纸面上的文字按钮：没有底色，hover 变墨色并出现下划线。
+// textButton 是纸面上的文字按钮：没有底色，hover 平滑过渡到墨色并出现下划线。
 func textButton(c *ui.Context, pal Palette, label, text string) ui.Element {
-	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 2).Label(label)
+	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 4).Radius(radiusSmall).
+		Cursor(ui.CursorPointer).Label(label)
 	hover := b.Hovered() || b.Focused()
+	targetColor := pal.Muted
+	if hover {
+		targetColor = pal.Ink
+	}
+	color := b.AnimateColor("tb-fg", targetColor, hoverAnim)
+	b = pressFeedback(b)
 	b.Children(func() {
-		color := pal.Muted
-		if hover {
-			color = pal.Ink
-		}
 		t := ui.Text(c, text).FontSize(sizeSmall).TextColor(color)
 		if hover {
 			t.Underline()
