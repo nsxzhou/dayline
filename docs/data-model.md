@@ -109,7 +109,7 @@ schema 里 `attachments.entry_id` 上的 `ON DELETE CASCADE` 只在将来"物理
 - `key` 是归一化键：`NFKC` → 小写 → 去除首尾空白 → 层级分隔符统一为 `/` → 合并连续 `/`。
 - `name` 保留用户输入的原始形态，用于展示。
 - 唯一性建在 `key` 上。`Work` 与 `work` 是同一条标签。
-- 标签由用户输入时的补全选择或新建产生；v1 没有标签管理界面，但表结构已经支持重命名（改 `name`）与合并（把 `entry_tags` 的两组指向同一 `tag_id`）。
+- 标签管理已支持重命名（含 `parent/*` 子标签级联）、碰撞/显式合并（`INSERT OR IGNORE` 迁移关联并删除旧标签）、删除（仅解除含回收站在内的 `entry_tags` 关联，不删除任何 Entry）与清理 0 引用未使用标签。
 
 ### `attachments.kind`
 
@@ -165,8 +165,9 @@ v1 需要支持的全部读取：
 | 标签列表（补全） | `SELECT id, key, name, created_at FROM tags ORDER BY key` |
 | 关键词搜索 | 存活记录里 `body LIKE '%' || ? || '%' ESCAPE '\'` 或标签 `name LIKE ...`；按 `(day, created_at, id)` 键集分页，另取 `COUNT(*)` 作结果数 |
 | 标签筛选 | `entry_tags` join `tags`，`key = ? OR key LIKE ? || '/%'`（父标签包含子标签），可与关键词组合 |
-| 标签树（筛选） | `tags` join `entry_tags`/存活 `entries`，按 `key` 分组计 `COUNT(*)` |
+| 标签树（筛选与管理） | `tags` left join `entry_tags` / `entries`，分别统计存活条数与回收站条数 |
 | 回收站 | `WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC` |
+| 未导出增量天数 | `SELECT COUNT(DISTINCT day) FROM entries WHERE deleted_at IS NULL AND (created_at > ? OR updated_at > ?)` |
 
 写入路径：
 
@@ -175,6 +176,8 @@ v1 需要支持的全部读取：
 | 新建 Entry | insert `entries` + upsert `tags` + insert `entry_tags` + insert `attachments` |
 | 编辑 Entry | update `entries.body/updated_at` + 重建该 Entry 的 `entry_tags` + 增删 `attachments` 行 |
 | 勾选任务 | update `entries.body/updated_at`（标签与附件不动） |
+| 重命名 / 合并标签 | 事务外规划父子级联与碰撞目标，批内 `UPDATE tags` 或 `INSERT OR IGNORE INTO entry_tags` + `DELETE FROM tags` |
+| 删除 / 清理标签 | `DELETE FROM tags`（级联清理 `entry_tags`，保留全部记录与附件）；清理未使用标签仅删 0 引用的标签 |
 | 删除 | update `entries.deleted_at` |
 | 草稿 | insert/update `drafts.body`、`drafts.tags`、`drafts.updated_at` |
 | 恢复 | update `entries.deleted_at = NULL` |

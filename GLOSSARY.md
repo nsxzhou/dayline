@@ -21,11 +21,11 @@ _Avoid_: 日文件, day file, daily note, 日志
 _Avoid_: 打卡, check-in, 录入, 新建
 
 **Composer（速记行）**：
-主窗口里执行 Capture 的写作控件。收起时是一行，展开时是一块可写的纸面带；它输入的是 Markdown 源文本。Composer 是控件，Capture 是动作与流程。
+在 **Host** 中执行 **Capture** 的写作控件，用于录入一段 **Entry** 的正文、**Tag** 与 **Attachment**。Composer 是控件，Capture 是动作与流程。
 _Avoid_: 写作框, 输入框, note editor
 
 **Tag（标签）**：
-可层级（`work/project-a`）、可重命名的一等实体，通过 Entry 与 Tag 的关联挂载到记录上。
+可层级（`work/project-a`）、可重命名、可合并的一等实体，通过 **Entry** 与 **Tag** 的关联挂载到记录上；删除标签只解除关联（含 **Recycle bin** 与 **Draft**），不删除任何 **Entry**。
 _Avoid_: 分类, category, label, 目录
 
 **Attachment（附件）**：
@@ -49,23 +49,27 @@ _Avoid_: 标签搜索, 分类过滤
 _Avoid_: 临时记录, 未保存内容
 
 **Export（导出）**：
-把整个 Library 渲染成一组 Markdown 文件的单向操作，用于备份与阅读，永不回读。
+把整个 **Library** 渲染成一组 Markdown 文件的单向操作，用于备份与阅读，永不回读。
 _Avoid_: 同步, 保存, 备份（备份是目的之一，不是这个动作本身）
+
+**Import（导入）**：
+将历史 Obsidian Timeline 笔记一次性迁入 **Library** 的命令行入口，不建立持续同步，也不改变 **Export** 的单向语义。
+_Avoid_: 同步, 双向兼容
 
 **Recycle bin（回收站）**：
 存放已软删除 Entry 的视图。Entry 在 30 天后才可被彻底清理，其附件文件永不随 Entry 删除。
 _Avoid_: 垃圾桶, trash
 
 **Edge rail（边缘书签）**：
-常驻屏幕右缘的极简短胶囊，显示今天日期、状态点与快速记录入口；悬停出预览，点击打开边缘面板。它本身不拿键盘。
+常驻屏幕左缘或右缘（默认右缘，可拖拽调整位置）的极简入口，显示今天日期、状态点与快速 **Capture** 入口；悬停触发 **Edge preview**，点击打开 **Edge panel**。它本身不拿键盘。
 _Avoid_: 侧栏, sidebar, 停靠栏
 
 **Edge preview（悬停预览）**：
-悬停边缘书签时出现的只读纸卡，紧凑显示今天最近两条 Entry；不拿键盘，移开消失。
+悬停 **Edge rail** 时出现的只读预览，紧凑显示今天最近两条 **Entry**；不拿键盘，移开消失。
 _Avoid_: 弹出窗, tooltip
 
 **Edge panel（边缘面板）**：
-点击边缘书签打开的窄面板，用于速记与查看今天及顺手向下浏览近期 Entry；按日跳转、长文编辑、删除、搜索与整理留在主窗口。
+点击 **Edge rail** 打开的窄 **Host**，用于 **Capture** 与查看今天及顺手向下浏览近期 **Entry**；按日跳转、编辑、删除、**Search** 与整理留在主窗口。
 _Avoid_: 侧边栏, 第二主窗口
 
 **Pin（钉住）**：
