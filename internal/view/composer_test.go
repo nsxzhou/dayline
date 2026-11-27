@@ -427,6 +427,24 @@ func TestComposerKeepsContentOnOutsidePress(t *testing.T) {
 	}
 }
 
+func TestComposerTagSuggestionKeepsComposerOpen(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := tagState(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+
+	focusTagInput(t, tt)
+	tt.Type("wo")
+	if !tt.HasText("#work") {
+		t.Fatalf("补全没有出现；现有文本 %q", tt.Texts())
+	}
+	if err := tt.Click("#work"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.composer.expanded {
+		t.Errorf("选择标签补全后速记卡不该收起")
+	}
+}
+
 func TestComposerCollapsible(t *testing.T) {
 	s := &State{Lang: LangZh}
 	if !s.composerCollapsible() {

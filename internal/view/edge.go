@@ -380,6 +380,7 @@ func (s *State) PanelView(c *ui.Context) {
 	if !s.NativeChrome {
 		root = root.Border(1, pal.Border).Radius(16)
 	}
+	root = root.ObserveInput(s.armComposerCollapse)
 	root.Children(func() {
 		s.panelTop(c, t, pal)
 		listEl = ui.List(c, &s.list, len(rows), func(i int) {
@@ -405,6 +406,7 @@ func (s *State) PanelView(c *ui.Context) {
 		c.Invalidate()
 	}
 	s.trimImages()
+	s.applyComposerCollapse(c)
 }
 
 func (s *State) bindPanelKeys(c *ui.Context) {

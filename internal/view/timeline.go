@@ -228,16 +228,17 @@ type toastRequest struct {
 
 // composerState 是速记行的界面状态。除展开/提交外，其余是内部调度。
 type composerState struct {
-	inited       bool
-	expanded     bool
-	submitting   bool
-	composing    bool
-	focused      bool
-	tagFocused   bool
-	focusNow     bool
-	ring         bool // ⌘N 等键盘路径要求显示焦点环
-	focusVisible bool
-	err          string
+	inited          bool
+	expanded        bool
+	collapsePending bool
+	submitting      bool
+	composing       bool
+	focused         bool
+	tagFocused      bool
+	focusNow        bool
+	ring            bool // ⌘N 等键盘路径要求显示焦点环
+	focusVisible    bool
+	err             string
 
 	saved     string // 最近一次写进库的草稿正文
 	savedTags []model.TagKey
@@ -529,7 +530,7 @@ func (s *State) View(c *ui.Context) {
 	if listH < 0 {
 		listH = 0
 	}
-	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
+	ui.Column(c).Fill().Background(pal.Paper).ObserveInput(s.armComposerCollapse).Children(func() {
 		s.topBar(c, t, pal, g, w)
 		ui.Column(c).Width(w).Height(listH).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Fill().MaxWidth(g.contentW).Children(func() {
@@ -627,6 +628,7 @@ func (s *State) View(c *ui.Context) {
 		c.Invalidate()
 	}
 	s.trimImages()
+	s.applyComposerCollapse(c)
 	s.previewLayer(c, t, pal, w, h)
 	s.exportLayer(c, t, pal)
 	s.errorBarLayer(c, t, pal, g)
@@ -987,6 +989,40 @@ func (s *State) composerCollapsible() bool {
 	return !s.composer.submitting && !s.composer.composing &&
 		strings.TrimSpace(s.Draft) == "" &&
 		len(s.ComposerTags) == 0 && len(s.composer.pending) == 0
+}
+
+// armComposerCollapse 在速记卡外松开指针时安排收起。
+//
+// 真正收起等这一帧的构建结束再做（applyComposerCollapse）：如果按下时就收，
+// 卡片高度变化会把指针下的条目挪走，这一次点击就丢了（点条目本该进入编辑）。
+func (s *State) armComposerCollapse(ev ui.InputEvent) {
+	if ev.Kind != ui.InputPointerUp {
+		return
+	}
+	if s.composer.expanded && s.composerCollapsible() {
+		s.composer.collapsePending = true
+	}
+}
+
+// disarmComposerCollapse 取消安排：松开在卡片内，这次点击属于速记卡。
+func (s *State) disarmComposerCollapse(ev ui.InputEvent) {
+	if ev.Kind == ui.InputPointerUp {
+		s.composer.collapsePending = false
+	}
+}
+
+// applyComposerCollapse 在视图构建结束后收起安排好的空速记卡。
+func (s *State) applyComposerCollapse(c *ui.Context) {
+	if !s.composer.collapsePending {
+		return
+	}
+	s.composer.collapsePending = false
+	if !s.composer.expanded || !s.composerCollapsible() {
+		return
+	}
+	s.composer.expanded = false
+	s.composer.ring = false
+	c.Invalidate()
 }
 
 // submit 提交当前草稿。成功时清空（除非用户在提交期间又写了字）。
@@ -1956,7 +1992,8 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 		ui.Box(c).Width(g.bandX())
 
 		card := ui.Column(c).Width(cardW).Padding(12).Radius(radiusCard).
-			Background(pal.Surface2).Border(1, borderColor).Gap(6)
+			Background(pal.Surface2).Border(1, borderColor).Gap(6).
+			ObserveInput(s.disarmComposerCollapse)
 		if s.composer.focusVisible {
 			card = card.DrawOver(func(p *ui.Painter, box ui.Rect) {
 				p.Stroke(inset(box, 1), pal.Focus, radiusCard, 2)
@@ -2006,12 +2043,6 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 				s.errorLine(c, t, pal, g)
 			}
 		})
-		// 点卡片外部收起空输入框；有草稿、标签或附件时保持展开，免得东西突然不见。
-		if card.PressedOutside() && s.composerCollapsible() {
-			s.composer.expanded = false
-			s.composer.ring = false
-			c.Invalidate()
-		}
 	})
 }
 
