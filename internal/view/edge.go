@@ -42,18 +42,49 @@ func (s *State) todayEntries(today model.Day) []app.EntryView {
 	return out
 }
 
-// PreviewHeight 根据今日条目数返回自适应预览卡高度。
+// PreviewHeight 根据今日条目实际行数与标签返回紧凑自适应预览卡高度。
 func (s *State) PreviewHeight() int {
 	now := s.nowAt(nil)
 	entries := s.todayEntries(model.DayOf(now))
-	switch len(entries) {
-	case 0:
-		return 140
-	case 1:
-		return 178
-	default:
-		return 244
+	if len(entries) == 0 {
+		return 128
 	}
+	// 头部(14+17+19) + 底部呼吸与底栏(6+17+14+14)
+	h := float32(96)
+	n := len(entries)
+	if n > 2 {
+		n = 2
+	}
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			h += 13 // 条目间分隔线
+		}
+		ev := entries[i]
+		lines := previewWrappedLines(previewLine(ev.Entry.Body), 220)
+		h += 6 + float32(lines)*19
+		if len(ev.Tags) > 0 {
+			h += 21
+		}
+	}
+	if h < 148 {
+		h = 148
+	}
+	return int(h + 0.5)
+}
+
+func previewWrappedLines(line string, width float32) int {
+	var w float32
+	for _, r := range line {
+		if r < 0x80 {
+			w += 7
+		} else {
+			w += 13
+		}
+		if w > width {
+			return 2
+		}
+	}
+	return 1
 }
 
 func (s *State) monthLabel(now time.Time) string {
@@ -85,18 +116,41 @@ func (s *State) RailView(c *ui.Context) {
 	}
 
 	radius := w / 2
-	b := ui.ButtonBase(c).Width(w).Height(h).Radius(radius).Label(t.railLabel)
+	b := ui.ButtonBase(c).Width(w).Height(h).Label(t.railLabel).Cursor(ui.CursorPointer)
 	hover := b.Hovered()
-	bg := pal.Paper
-	border := pal.BorderStrong
-	if hover {
-		bg = pal.Surface2
-		border = withAlpha(pal.Accent, 0.35)
+	pressed := b.Pressed()
+	targetBg := pal.Paper
+	targetBorder := pal.BorderStrong
+	targetBtnBg := pal.Surface
+	targetIcon := pal.Ink
+	if pressed {
+		targetBg = pal.SurfacePressed
+		targetBorder = withAlpha(pal.Accent, 0.50)
+		targetBtnBg = pal.AccentHover
+		targetIcon = pal.SealText
+	} else if hover {
+		targetBg = pal.Surface2
+		targetBorder = withAlpha(pal.Accent, 0.35)
+		targetBtnBg = pal.Accent
+		targetIcon = pal.SealText
 	}
-	b = b.Background(bg).Border(1, border)
+	bg := b.AnimateColor("rail-bg", targetBg, hoverAnim)
+	border := b.AnimateColor("rail-border", targetBorder, hoverAnim)
+	btnBg := b.AnimateColor("rail-plus-bg", targetBtnBg, hoverAnim)
+	iconColor := b.AnimateColor("rail-plus-fg", targetIcon, hoverAnim)
+	plusScaleTarget := float32(1)
+	if pressed {
+		plusScaleTarget = 0.92
+	}
+	plusScale := b.AnimateTo("rail-plus-scale", plusScaleTarget, hoverAnim)
+	b = b.Background(bg)
+	if !s.NativeChrome {
+		// 离屏测试无 macOS 窗口框，由视图自绘圆角与细描边；实机 Panel 由系统连续圆角与阴影承接，避免双重边框重叠。
+		b = b.Radius(radius).Border(1, border)
+	}
 
 	b.Children(func() {
-		ui.Column(c).Width(w).Height(h).Padding(12, 0, 8, 0).
+		ui.Column(c).Width(w).Height(h).Padding(12, 0, 6, 0).
 			AlignItems(ui.Center).Children(func() {
 			// 顶部：今日日期纯排版 + 轻量月份
 			ui.Column(c).AlignItems(ui.Center).Gap(1).Children(func() {
@@ -112,13 +166,8 @@ func (s *State) RailView(c *ui.Context) {
 			ui.Box(c).Grow(1)
 
 			// 底部：24px 轻盈圆形 + 速记钮
-			btnBg := pal.Surface
-			iconColor := pal.Ink
-			if hover {
-				btnBg = pal.Accent
-				iconColor = pal.SealText
-			}
 			ui.Box(c).Width(24).Height(24).Radius(12).Background(btnBg).
+				Scale(plusScale, plusScale).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Icon(c, iconPlus).Size(12, 12).TextColor(iconColor)
 			})
@@ -151,13 +200,24 @@ func (s *State) PreviewView(c *ui.Context) {
 	today := model.DayOf(now)
 	entries := s.todayEntries(today)
 
-	b := ui.ButtonBase(c).Width(w).Height(h).Radius(radiusWindow).Label(t.railPreview)
+	b := ui.ButtonBase(c).Width(w).Height(h).Label(t.railPreview).Cursor(ui.CursorPointer)
 	hover := b.Hovered()
-	bg := pal.Paper
-	if hover {
-		bg = pal.Surface2
+	pressed := b.Pressed()
+	targetBg := pal.Paper
+	targetFooter := pal.Muted
+	if pressed {
+		targetBg = pal.SurfacePressed
+		targetFooter = pal.Accent
+	} else if hover {
+		targetBg = pal.Surface2
+		targetFooter = pal.Ink
 	}
-	b = b.Background(bg).Border(1, pal.Border)
+	bg := b.AnimateColor("preview-bg", targetBg, hoverAnim)
+	footerColor := b.AnimateColor("preview-footer", targetFooter, hoverAnim)
+	b = b.Background(bg)
+	if !s.NativeChrome {
+		b = b.Radius(radiusWindow).Border(1, pal.Border)
+	}
 	b.Padding(14, 16).AlignItems(ui.Start).Children(func() {
 		innerW := w - 32
 		ui.Column(c).Width(innerW).Height(h - 28).AlignItems(ui.Start).Children(func() {
@@ -182,8 +242,10 @@ func (s *State) PreviewView(c *ui.Context) {
 					ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(6)
 				}
 				ui.Row(c).Width(innerW).AlignItems(ui.Start).Gap(10).MarginY(3).Children(func() {
-					ui.Text(c, s.clock(ev.Entry)).Width(38).Font(fontMono).FontSize(11).
-						TextColor(pal.Muted).NoWrap()
+					ui.Box(c).Width(38).Padding(2, 0, 0, 0).Children(func() {
+						ui.Text(c, s.clock(ev.Entry)).Width(38).Font(fontMono).FontSize(11).
+							TextColor(pal.Muted).NoWrap()
+					})
 					ui.Column(c).Width(innerW - 48).Gap(4).Children(func() {
 						ui.Text(c, previewLine(ev.Entry.Body)).FontSize(13).
 							LineHeight(1.45).TextColor(pal.Ink).MaxLines(2)
@@ -205,9 +267,9 @@ func (s *State) PreviewView(c *ui.Context) {
 			ui.Box(c).Grow(1)
 			ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(8)
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, t.railPreviewOpen).FontSize(11).TextColor(pal.Muted)
+				ui.Text(c, t.railPreviewOpen).FontSize(11).TextColor(footerColor)
 				ui.Box(c).Grow(1)
-				ui.Icon(c, iconChevronR).Size(10, 10).TextColor(pal.Muted)
+				ui.Icon(c, iconChevronR).Size(10, 10).TextColor(footerColor)
 			})
 		})
 	})
@@ -268,6 +330,8 @@ func (s *State) PanelView(c *ui.Context) {
 			return "composer"
 		case rowEmptyToday:
 			return "empty:" + string(r.day)
+		case rowBottomSpacer:
+			return "bottom-spacer"
 		default:
 			return r.entry.Entry.ID
 		}
@@ -280,6 +344,8 @@ func (s *State) PanelView(c *ui.Context) {
 			return t.composerName
 		case rowEmptyToday:
 			return t.emptyToday
+		case rowBottomSpacer:
+			return ""
 		default:
 			return s.clock(r.entry.Entry) + " " + r.entry.Entry.Body
 		}
@@ -292,7 +358,11 @@ func (s *State) PanelView(c *ui.Context) {
 	}
 
 	var listEl ui.Element
-	ui.Column(c).Fill().Background(pal.Paper).Border(1, pal.Border).Radius(16).Children(func() {
+	root := ui.Column(c).Fill().Background(pal.Paper)
+	if !s.NativeChrome {
+		root = root.Border(1, pal.Border).Radius(16)
+	}
+	root.Children(func() {
 		s.panelTop(c, t, pal)
 		listEl = ui.List(c, &s.list, len(rows), func(i int) {
 			switch r := rows[i]; r.kind {
@@ -304,14 +374,17 @@ func (s *State) PanelView(c *ui.Context) {
 				s.emptyTodayRow(c, t, pal, g)
 			case rowLoading:
 				s.loadingRow(c, t, pal, g)
+			case rowBottomSpacer:
+				s.bottomSpacerRow(c, pal, g)
 			default:
 				s.entryRow(c, r, today, t, pal, g, i)
 			}
 		}).Fill()
 	})
 	s.finishList(c, listEl, rows)
-	if !s.hoverSet {
+	if !s.hoverSet && s.hoverRow != -1 {
 		s.hoverRow = -1
+		c.Invalidate()
 	}
 	s.trimImages()
 }
@@ -336,9 +409,10 @@ func (s *State) bindPanelKeys(c *ui.Context) {
 }
 
 // panelTop 是面板的 40px 极简顶栏：Dayline 字标、钉住、在主窗口打开、收起。
+// 左侧 16px 与下方日期头/输入卡严格同缘，右侧留白与面板内容右缘对齐。
 func (s *State) panelTop(c *ui.Context, t text, pal Palette) {
 	ui.Column(c).Width(340).Background(pal.Paper).Children(func() {
-		ui.Row(c).Width(340).Height(39).Padding(0, 14).AlignItems(ui.Center).Gap(2).Children(func() {
+		ui.Row(c).Width(340).Height(39).Padding(0, 10, 0, 16).AlignItems(ui.Center).Gap(2).Children(func() {
 			ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.78))
 			ui.Box(c).Grow(1)
 
@@ -383,6 +457,7 @@ func NewEdgeState(base *State) *State {
 		Clock:        base.Clock,
 		Actions:      base.Actions,
 		Host:         HostEdge,
+		NativeChrome: base.NativeChrome,
 		selected:     -1,
 	}
 }

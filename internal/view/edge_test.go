@@ -82,6 +82,30 @@ func TestEdgeStateStartsClean(t *testing.T) {
 	}
 }
 
+func TestEdgeNativeChromeRenders(t *testing.T) {
+	s, _ := edgeTestState(t)
+	s.NativeChrome = true
+	ui.NewTester(s.RailView, 36, 124)
+	ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
+	ui.NewTester(s.PanelView, 340, 800)
+}
+
+func TestEdgePanelCollapsedAttachExpandsComposer(t *testing.T) {
+	s, fake := edgeTestState(t)
+	fake.pick = []string{"/tmp/photo.png"}
+	tt := ui.NewTester(s.PanelView, 340, 800)
+
+	if err := tt.Click("添加附件"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.composer.expanded {
+		t.Errorf("收起态点击添加附件后速记卡应自动展开")
+	}
+	if len(s.composer.pending) != 1 {
+		t.Errorf("pending = %d, want 1", len(s.composer.pending))
+	}
+}
+
 func TestEdgeCallbacks(t *testing.T) {
 	s, _ := edgeTestState(t)
 	var opens, pins, mains, closes int

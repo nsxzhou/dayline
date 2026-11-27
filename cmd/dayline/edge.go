@@ -25,9 +25,10 @@ type edgeShell struct {
 	preview *mygo.Window
 	panel   *mygo.Window
 
-	pinned      bool
-	panelOpen   bool
-	railOver    bool
+	pinned       bool
+	panelOpen    bool
+	suppressBlur bool
+	railOver     bool
 	previewOver bool
 	hoverTimer  *time.Timer
 	hideTimer   *time.Timer
@@ -59,6 +60,7 @@ func startEdge(sess *session) *edgeShell {
 // build 用当前 sess 建边缘状态与三个窗口。换库时重建。
 func (e *edgeShell) build() {
 	e.state = view.NewEdgeState(&e.sess.state)
+	e.state.NativeChrome = true
 	e.state.OnRailHover = e.setRailOver
 	e.state.OnPreviewHover = e.setPreviewOver
 	e.state.OnOpenPanel = e.openPanel
@@ -125,7 +127,7 @@ func (e *edgeShell) build() {
 		e.closePanel()
 	})
 	e.panel.OnBlur(func() {
-		if e.pinned {
+		if e.pinned || e.suppressBlur {
 			return
 		}
 		e.closePanel()
@@ -261,6 +263,20 @@ func (e *edgeShell) togglePin() {
 	e.pinned = !e.pinned
 	e.state.Pinned = e.pinned
 	if e.panel != nil {
+		e.panel.Update(func() {})
+	}
+}
+
+// beginModal 在边缘面板唤起系统文件选择器前暂停失焦自动收起，避免面板随系统弹窗抢焦点而消失。
+func (e *edgeShell) beginModal() {
+	e.suppressBlur = true
+}
+
+func (e *edgeShell) endModal(refocus bool) {
+	e.suppressBlur = false
+	if refocus && e.panelOpen && e.panel != nil {
+		e.panel.Show()
+		e.panel.Focus()
 		e.panel.Update(func() {})
 	}
 }

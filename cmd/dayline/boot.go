@@ -211,16 +211,36 @@ func (v viewActions) Stage(files []string, done func([]app.Staged, error)) {
 
 // PickFiles 打开系统的文件选择器；Dialog.Open 会阻塞，放到后台等，
 // 结果再送回 UI 线程。取消时 paths 为空。
+//
+// 从未钉住的边缘面板触发时，必须暂时抑制 OnBlur 自动收起并在选完后恢复面板焦点。
 func (v viewActions) PickFiles(done func([]string)) {
+	fromEdge := edge != nil && edge.panelOpen && (mainWindow == nil || !mainWindow.IsFocused())
+	var parent *mygo.Window
+	if fromEdge {
+		edge.beginModal()
+	} else if mainWindow != nil && mainWindow.IsVisible() {
+		parent = mainWindow
+	}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:   parent,
 			Title:    "添加附件",
 			Multiple: true,
 		})
 		if err != nil {
 			paths = nil
 		}
-		postToMain(func() { done(paths) })
+		mygo.RunOnMain(func() {
+			if fromEdge && edge != nil {
+				edge.endModal(true)
+			}
+			done(paths)
+			if fromEdge && edge != nil && edge.panel != nil {
+				edge.panel.Update(func() {})
+			} else if mainWindow != nil {
+				mainWindow.Update(func() {})
+			}
+		})
 	}()
 }
 
