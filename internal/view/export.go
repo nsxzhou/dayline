@@ -94,12 +94,12 @@ func (s *State) exportLayer(c *ui.Context, t text, pal Palette) {
 	}
 	open := true
 	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+		backdrop.Background(pal.Scrim)
 		panel.Width(360).Padding(20).Radius(6).Background(pal.Paper).
 			Label(t.exporting).Children(func() {
 			ui.Text(c, t.exporting).FontSize(15).FontWeight(600).TextColor(pal.Ink)
 			if st.canceled {
-				ui.Text(c, t.exportCanceling).Padding(6, 0, 0, 0).FontSize(11).TextColor(pal.Muted)
+				ui.Text(c, t.exportCanceling).Padding(6, 0, 0, 0).FontSize(sizeMeta).TextColor(pal.Muted)
 			}
 			ratio := float32(0)
 			if st.total > 0 {
@@ -112,12 +112,13 @@ func (s *State) exportLayer(c *ui.Context, t text, pal Palette) {
 				}
 			})
 			ui.Text(c, fmt.Sprintf("%d / %d", st.done, st.total)).
-				Padding(6, 0, 0, 0).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+				Padding(6, 0, 0, 0).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 			if !st.canceled {
 				ui.Row(c).Width(320).Justify(ui.End).Children(func() {
-					b := ui.ButtonBase(c).Padding(6, 6).Label(t.cancel)
+					b := ui.ButtonBase(c).Height(controlButton).Padding(6, 10).Radius(radiusControl).Label(t.cancel)
+					b = paperHover(b, pal, true)
 					b.Children(func() {
-						ui.Text(c, t.cancel).FontSize(12).TextColor(pal.Ink)
+						ui.Text(c, t.cancel).FontSize(sizeSmall).TextColor(pal.Ink)
 					})
 					if b.Clicked() {
 						s.cancelExport(c)

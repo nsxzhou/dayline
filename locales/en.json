@@ -121,5 +121,12 @@
   "exportCanceling": "Canceling…",
   "settingsAction": "Settings…",
   "dismiss": "Dismiss",
-  "libraryCopyGeneric": "Couldn't copy the library. Your current library is unchanged."
+  "libraryCopyGeneric": "Couldn't copy the library. Your current library is unchanged.",
+  "railLabel": "Dayline edge rail",
+  "railPreview": "Dayline hover preview",
+  "railPreviewOpen": "Click to open",
+  "pinPanel": "Pin panel",
+  "openInMain": "Open in main window",
+  "closePanel": "Close panel",
+  "addAttachmentEdit": "Add attachment (edit)"
 }

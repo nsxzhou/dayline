@@ -361,8 +361,8 @@ func TestComposerExpandsOnClick(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
 
-	// 内容列在 760 宽窗口里居中（x=40）；正文 x=88 -> 128；日期头 84 + 现在 44。
-	tt.ClickAt(200, 44+84+44+28)
+	// 内容列在 760 宽窗口里居中（x=40）；顶栏 44 + 日期头 60 + 速记卡中心 28。
+	tt.ClickAt(200, 44+60+28)
 	if !s.composer.expanded {
 		t.Fatalf("点击写作行后没有展开")
 	}

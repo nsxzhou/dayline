@@ -2,10 +2,41 @@ package view
 
 import "github.com/egoist/mygo/ui"
 
-// Palette 是 v2「刻度纸」的颜色与主题。
+// 视觉 token（v3 现代极简 / macOS 原生精致感）。
+// 字号、间距、圆角与控件尺寸只从这里取，绘制代码里不再散落魔法数字。
+const (
+	fontMono  = "SF Mono, Menlo, monospace"
+	fontSerif = "New York, Charter, Songti SC, serif"
+
+	sizeMicro = 10   // 书签月份、⌘↩
+	sizeMeta  = 11.5 // 时间、标签、次要信息
+	sizeSmall = 12   // 次要按钮、辅助说明
+	sizeBody  = 15   // 主窗口正文（现代工具黄金字号）
+	sizeTitle = 20   // 日期头主标题
+
+	lineBody = 1.6
+
+	spaceXS = 4
+	spaceS  = 8
+	spaceM  = 12
+	spaceL  = 16
+	spaceXL = 24
+
+	radiusSmall   = 4
+	radiusPill    = 5
+	radiusControl = 6
+	radiusCard    = 10
+	radiusDialog  = 12
+	radiusWindow  = 14
+
+	controlIcon   = 26 // 顶栏图标按钮
+	controlButton = 28 // 记录、分段、设置按钮
+	controlHit    = 24 // 可点区域的最小高度
+)
+
+// Palette 是 v3「现代极简 / macOS 原生」的颜色与主题。
 //
-// 色值来自 ADR-0007 与 docs/ui-design.md §3.3；深色不是简单反色，
-// 纸面与底盘的明度差、朱红降一档都是单独标定的。
+// 98% 纯净中性黑白灰精确分层 + 2% 跟随系统 Accent 的克制状态点。
 type Palette struct {
 	Paper        ui.Color
 	Surface      ui.Color
@@ -18,54 +49,80 @@ type Palette struct {
 	BorderStrong ui.Color
 	Accent       ui.Color
 	Seal         ui.Color
+	SealText     ui.Color
+	SealFrame    ui.Color
 	SealFaint    ui.Color
 	Focus        ui.Color
 	AccentLine   ui.Color
 	Checkbox     ui.Color
 	Danger       ui.Color
+	Warning      ui.Color
+	Success      ui.Color
+	Scrim        ui.Color
+	ScrimStrong  ui.Color
 	Dark         bool
 }
 
 // PaletteFor 返回浅色或深色的调色板。
 func PaletteFor(dark bool) Palette {
 	if dark {
+		accent := ui.DarkTheme().Accent
+		if accent.A == 0 {
+			accent = ui.Hex("#0A84FF")
+		}
 		return Palette{
-			Paper:        ui.Hex("#1C1812"),
-			Surface:      ui.Hex("#211C15"),
-			Surface2:     ui.Hex("#221D16"),
-			SurfaceHover: ui.Hex("#2B241B"),
-			Selection:    ui.RGBA(208, 106, 84, 0.22),
-			Ink:          ui.Hex("#EFE7D9"),
-			Muted:        ui.Hex("#B5A896"),
-			Border:       ui.Hex("#3E3529"),
-			BorderStrong: ui.Hex("#5A4E3D"),
-			Accent:       ui.Hex("#D06A54"),
-			Seal:         ui.Hex("#B8402A"),
-			SealFaint:    ui.Hex("#8A4A3C"),
-			Focus:        ui.RGBA(208, 106, 84, 0.6),
-			AccentLine:   ui.RGBA(208, 106, 84, 0.28),
-			Checkbox:     ui.Hex("#6E6457"),
-			Danger:       ui.Hex("#D65C4B"),
+			Paper:        ui.Hex("#161618"),
+			Surface:      ui.Hex("#202024"),
+			Surface2:     ui.Hex("#1C1C1F"),
+			SurfaceHover: ui.Hex("#26262A"),
+			Selection:    withAlpha(accent, 0.20),
+			Ink:          ui.Hex("#F5F5F7"),
+			Muted:        ui.Hex("#98989D"),
+			Border:       ui.RGBA(255, 255, 255, 0.09),
+			BorderStrong: ui.RGBA(255, 255, 255, 0.16),
+			Accent:       accent,
+			Seal:         accent,
+			SealText:     ui.Hex("#FFFFFF"),
+			SealFrame:    ui.RGBA(255, 255, 255, 0.20),
+			SealFaint:    withAlpha(accent, 0.24),
+			Focus:        withAlpha(accent, 0.55),
+			AccentLine:   withAlpha(accent, 0.26),
+			Checkbox:     ui.Hex("#8E8E93"),
+			Danger:       ui.Hex("#FF453A"),
+			Warning:      ui.Hex("#FF9F0A"),
+			Success:      ui.Hex("#30D158"),
+			Scrim:        ui.RGBA(0, 0, 0, 0.45),
+			ScrimStrong:  ui.RGBA(0, 0, 0, 0.72),
 			Dark:         true,
 		}
 	}
+	accent := ui.LightTheme().Accent
+	if accent.A == 0 {
+		accent = ui.Hex("#007AFF")
+	}
 	return Palette{
-		Paper:        ui.Hex("#FAF7F1"),
-		Surface:      ui.Hex("#F2ECE1"),
-		Surface2:     ui.Hex("#F6F1E7"),
-		SurfaceHover: ui.Hex("#F3EDE1"),
-		Selection:    ui.RGBA(184, 64, 42, 0.14),
-		Ink:          ui.Hex("#1E1B16"),
-		Muted:        ui.Hex("#6E6457"),
-		Border:       ui.Hex("#E4DCCD"),
-		BorderStrong: ui.Hex("#D0C5B1"),
-		Accent:       ui.Hex("#B8402A"),
-		Seal:         ui.Hex("#B8402A"),
-		SealFaint:    ui.Hex("#DDB4A8"),
-		Focus:        ui.RGBA(184, 64, 42, 0.55),
-		AccentLine:   ui.RGBA(184, 64, 42, 0.28),
-		Checkbox:     ui.Hex("#6E6457"),
-		Danger:       ui.Hex("#A83226"),
+		Paper:        ui.Hex("#FFFFFF"),
+		Surface:      ui.Hex("#F5F5F7"),
+		Surface2:     ui.Hex("#F8F8FA"),
+		SurfaceHover: ui.Hex("#F2F2F4"),
+		Selection:    withAlpha(accent, 0.12),
+		Ink:          ui.Hex("#1D1D1F"),
+		Muted:        ui.Hex("#6E6E73"),
+		Border:       ui.RGBA(0, 0, 0, 0.08),
+		BorderStrong: ui.RGBA(0, 0, 0, 0.15),
+		Accent:       accent,
+		Seal:         accent,
+		SealText:     ui.Hex("#FFFFFF"),
+		SealFrame:    ui.RGBA(255, 255, 255, 0.24),
+		SealFaint:    withAlpha(accent, 0.18),
+		Focus:        withAlpha(accent, 0.45),
+		AccentLine:   withAlpha(accent, 0.20),
+		Checkbox:     ui.Hex("#8E8E93"),
+		Danger:       ui.Hex("#D70015"),
+		Warning:      ui.Hex("#B45309"),
+		Success:      ui.Hex("#248A3D"),
+		Scrim:        ui.RGBA(0, 0, 0, 0.36),
+		ScrimStrong:  ui.RGBA(0, 0, 0, 0.68),
 	}
 }
 
@@ -84,56 +141,74 @@ func (p Palette) Theme() *ui.Theme {
 	}
 	t.Background = p.Paper
 	t.Surface = p.Surface
-	t.SurfacePressed = p.Border
+	t.SurfacePressed = p.SurfaceHover
 	t.Border = p.Border
 	t.Text = p.Ink
 	t.TextMuted = p.Muted
 	t.Accent = p.Accent
-	t.AccentText = p.Paper
-	t.InactiveAccent = p.Seal
+	t.AccentText = p.SealText
+	t.InactiveAccent = p.Muted
 	t.Danger = p.Danger
+	t.Warning = p.Warning
+	t.Success = p.Success
 	t.Selection = p.Selection
-	t.Radius = 4
-	t.FontSize = 16
+	t.Radius = radiusControl
+	t.Spacing = spaceXS
+	t.FontSize = sizeBody
 	return t
 }
 
-// 几何来自 docs/ui-design.md §2.3。
-//
-// 设计稿把界面的宽窄分界定在 560px，但宽档的正文列需要 88+520+72=680px
-// 才不溢出；按实际几何取 680，窄档从 480（窗口最小宽）到 679。
 const (
 	wideContentW   = 680
 	narrowContentW = 440
 )
 
+type Host int
+
+const (
+	HostMain Host = iota
+	HostEdge
+)
+
 type geometry struct {
 	contentW  float32
+	timePadL  float32 // 左侧安全边距，防止时间贴边裁切
 	timeSlot  float32
 	spineX    float32
 	bodyX     float32
 	bodyW     float32
 	headerH   float32
-	sealSize  float32 // 今天的印章；过去是 pastSeal
+	pastHdrH  float32
+	sealSize  float32
 	pastSeal  float32
 	rowPadY   float32
 	nowH      float32
 	composerH float32
 	titleSize float32
 	subSize   float32
+	bodySize  float32
+	bodyLH    float32
 	narrow    bool
+	panel     bool
 }
+
+func (g geometry) bodyLineH() float32 { return g.bodySize * g.bodyLH }
+
+// bodyEnd 是正文右缘；rightGutter 是正文到内容列右缘的留白。
+func (g geometry) bodyEnd() float32     { return g.bodyX + g.bodyW }
+func (g geometry) rightGutter() float32 { return g.contentW - g.bodyEnd() }
 
 func geometryFor(w float32, f TimeFormat) geometry {
 	if w >= wideContentW {
-		timeSlot, spineX, bodyX, bodyW := float32(48), float32(56), float32(88), float32(520)
+		timeSlot, spineX, bodyX, bodyW := float32(48), float32(64), float32(84), float32(536)
 		if f == TimeFormat12 {
-			timeSlot, spineX, bodyX, bodyW = 60, 72, 104, 504
+			timeSlot, spineX, bodyX, bodyW = 60, 76, 96, 524
 		}
 		return geometry{
-			contentW: wideContentW, timeSlot: timeSlot, spineX: spineX, bodyX: bodyX, bodyW: bodyW,
-			headerH: 84, sealSize: 44, pastSeal: 36, rowPadY: 16,
-			nowH: 44, composerH: 56, titleSize: 17, subSize: 11,
+			contentW: wideContentW, timePadL: 0, timeSlot: timeSlot, spineX: spineX, bodyX: bodyX, bodyW: bodyW,
+			headerH: 60, pastHdrH: 52, sealSize: 0, pastSeal: 0, rowPadY: 12,
+			nowH: 0, composerH: 48, titleSize: sizeTitle, subSize: 12,
+			bodySize: sizeBody, bodyLH: lineBody,
 		}
 	}
 	content := w
@@ -141,22 +216,48 @@ func geometryFor(w float32, f TimeFormat) geometry {
 		content = narrowContentW
 	}
 	if f == TimeFormat12 {
-		bodyW := content - 96 - 20
+		bodyW := content - 92 - 20
 		if bodyW < 200 {
 			bodyW = 200
 		}
 		return geometry{
-			contentW: content, timeSlot: 56, spineX: 64, bodyX: 96, bodyW: bodyW,
-			headerH: 72, sealSize: 36, pastSeal: 36, rowPadY: 14,
-			nowH: 40, composerH: 52, titleSize: 15, subSize: 11, narrow: true,
+			contentW: content, timePadL: 8, timeSlot: 54, spineX: 74, bodyX: 92, bodyW: bodyW,
+			headerH: 54, pastHdrH: 46, sealSize: 0, pastSeal: 0, rowPadY: 10,
+			nowH: 0, composerH: 46, titleSize: 18, subSize: 11.5,
+			bodySize: 14.5, bodyLH: lineBody, narrow: true,
 		}
 	}
 	return geometry{
-		contentW: content, timeSlot: 40, spineX: 48, bodyX: 72, bodyW: 348,
-		headerH: 72, sealSize: 36, pastSeal: 36, rowPadY: 14,
-		nowH: 40, composerH: 52, titleSize: 15, subSize: 11, narrow: true,
+		contentW: content, timePadL: 8, timeSlot: 40, spineX: 58, bodyX: 74, bodyW: content - 74 - 20,
+		headerH: 54, pastHdrH: 46, sealSize: 0, pastSeal: 0, rowPadY: 10,
+		nowH: 0, composerH: 46, titleSize: 18, subSize: 11.5,
+		bodySize: 14.5, bodyLH: lineBody, narrow: true,
 	}
 }
 
-// bandW 是写作带从正文 x 到内容列右缘的宽度。
-func (g geometry) bandW() float32 { return g.contentW - g.bodyX }
+// panelGeometry 是 340px 边缘面板的几何：左侧留足 16px 安全边距，
+// 时间槽 16..54，动态微脊线 64，正文 76..324（宽 248），右侧留白 16px。
+func panelGeometry() geometry {
+	return geometry{
+		contentW: 340, timePadL: 16, timeSlot: 38, spineX: 64, bodyX: 76, bodyW: 248,
+		headerH: 46, pastHdrH: 42, sealSize: 0, pastSeal: 0, rowPadY: 10,
+		nowH: 0, composerH: 44, titleSize: 16, subSize: 11,
+		bodySize: 13.5, bodyLH: 1.55, narrow: true, panel: true,
+	}
+}
+
+// bandW 是速记输入卡的宽度。
+func (g geometry) bandW() float32 {
+	if g.panel {
+		return g.contentW - 32
+	}
+	return g.bodyW
+}
+
+// bandX 是速记输入卡的左缘。
+func (g geometry) bandX() float32 {
+	if g.panel {
+		return 16
+	}
+	return g.bodyX
+}

@@ -114,7 +114,7 @@ func TestComposerTagBackspaceAndRemove(t *testing.T) {
 	if len(s.ComposerTags) != 1 || s.ComposerTags[0].Name != "one" {
 		t.Fatalf("Backspace 后标签 = %+v", s.ComposerTags)
 	}
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click("移除标签 one"); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.ComposerTags) != 0 {

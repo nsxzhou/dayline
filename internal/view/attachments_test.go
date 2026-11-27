@@ -204,7 +204,7 @@ func TestEditorAttachmentRemoveAndAdd(t *testing.T) {
 	if err := tt.Click("移除附件 cat.png"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("添加附件"); err != nil {
+	if err := tt.Click("添加附件（编辑）"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyEnter)

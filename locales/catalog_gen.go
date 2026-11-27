@@ -1257,3 +1257,73 @@ func LibraryCopyGeneric() string { return In(i18n.Locale()).LibraryCopyGeneric()
 func (msgs Messages) LibraryCopyGeneric() string {
 	return Catalog.Format(msgs.locale, "libraryCopyGeneric", nil)
 }
+
+// RailLabel says "Dayline 边缘书签"
+// in the language the app shows.
+func RailLabel() string { return In(i18n.Locale()).RailLabel() }
+
+// RailLabel says "Dayline 边缘书签"
+// in the language of msgs.
+func (msgs Messages) RailLabel() string {
+	return Catalog.Format(msgs.locale, "railLabel", nil)
+}
+
+// RailPreview says "Dayline 悬停预览"
+// in the language the app shows.
+func RailPreview() string { return In(i18n.Locale()).RailPreview() }
+
+// RailPreview says "Dayline 悬停预览"
+// in the language of msgs.
+func (msgs Messages) RailPreview() string {
+	return Catalog.Format(msgs.locale, "railPreview", nil)
+}
+
+// RailPreviewOpen says "点击展开"
+// in the language the app shows.
+func RailPreviewOpen() string { return In(i18n.Locale()).RailPreviewOpen() }
+
+// RailPreviewOpen says "点击展开"
+// in the language of msgs.
+func (msgs Messages) RailPreviewOpen() string {
+	return Catalog.Format(msgs.locale, "railPreviewOpen", nil)
+}
+
+// PinPanel says "钉住面板"
+// in the language the app shows.
+func PinPanel() string { return In(i18n.Locale()).PinPanel() }
+
+// PinPanel says "钉住面板"
+// in the language of msgs.
+func (msgs Messages) PinPanel() string {
+	return Catalog.Format(msgs.locale, "pinPanel", nil)
+}
+
+// OpenInMain says "在主窗口打开"
+// in the language the app shows.
+func OpenInMain() string { return In(i18n.Locale()).OpenInMain() }
+
+// OpenInMain says "在主窗口打开"
+// in the language of msgs.
+func (msgs Messages) OpenInMain() string {
+	return Catalog.Format(msgs.locale, "openInMain", nil)
+}
+
+// ClosePanel says "收起面板"
+// in the language the app shows.
+func ClosePanel() string { return In(i18n.Locale()).ClosePanel() }
+
+// ClosePanel says "收起面板"
+// in the language of msgs.
+func (msgs Messages) ClosePanel() string {
+	return Catalog.Format(msgs.locale, "closePanel", nil)
+}
+
+// AddAttachmentEdit says "添加附件（编辑）"
+// in the language the app shows.
+func AddAttachmentEdit() string { return In(i18n.Locale()).AddAttachmentEdit() }
+
+// AddAttachmentEdit says "添加附件（编辑）"
+// in the language of msgs.
+func (msgs Messages) AddAttachmentEdit() string {
+	return Catalog.Format(msgs.locale, "addAttachmentEdit", nil)
+}

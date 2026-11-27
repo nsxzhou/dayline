@@ -77,16 +77,15 @@ func (s *State) mergeTags(tags []model.Tag) {
 //
 // 标签是独立字段；正文里的 # 仍由 Markdown 处理。
 func (s *State) tagRow(c *ui.Context, t text, pal Palette, width float32, tags *[]model.TagKey, input *string, focused *bool, onChange func()) {
-	ui.Row(c).Width(width).Wrap().GapX(10).GapY(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Width(width).Wrap().GapX(6).GapY(4).AlignItems(ui.Center).Children(func() {
 		for i := range *tags {
 			i := i
 			tag := (*tags)[i]
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2, 4, 2, 7).
+				Radius(radiusPill).Background(pal.Surface).Border(1, pal.Border).Children(func() {
 				ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
-				x := ui.ButtonBase(c).Padding(0, 2).Label(t.removeTag(tag.Name))
-				x.Children(func() {
-					ui.Text(c, "×").FontSize(10).TextColor(pal.Muted)
-				})
+				x := iconButtonSized(c, pal, iconClose, t.removeTag(tag.Name),
+					t.removeTag(tag.Name), 16, 9)
 				if x.Clicked() {
 					*tags = append((*tags)[:i], (*tags)[i+1:]...)
 					onChange()
@@ -101,7 +100,7 @@ func (s *State) tagRow(c *ui.Context, t text, pal Palette, width float32, tags *
 func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKey, input *string, focused *bool, onChange func()) {
 	c.Key("tag-input")
 	parts := ui.ComboboxBase(c, input)
-	in := parts.Input.Width(110).FontSize(11).TextColor(pal.Ink).
+	in := parts.Input.Width(110).FontSize(sizeMeta).TextColor(pal.Ink).
 		Placeholder(t.tagPlaceholder).PlaceholderColor(withAlpha(pal.Muted, 0.62)).
 		Label(t.addTag)
 
@@ -143,7 +142,7 @@ func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKe
 				item.Background(pal.SurfaceHover).Radius(3)
 			}
 			item.Children(func() {
-				ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Ink)
+				ui.Text(c, "#"+tag.Name).FontSize(sizeMeta).TextColor(pal.Ink)
 			})
 		}
 		if newName != "" {
@@ -152,11 +151,11 @@ func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKe
 				item.Background(pal.SurfaceHover).Radius(3)
 			}
 			item.Children(func() {
-				ui.Text(c, t.newTag(newName)).FontSize(11).TextColor(pal.Muted)
+				ui.Text(c, t.newTag(newName)).FontSize(sizeMeta).TextColor(pal.Muted)
 			})
 		}
 		if q != "" && len(matches) == 0 && newName == "" {
-			ui.Text(c, t.noTagMatch).Padding(6, 10).FontSize(11).TextColor(pal.Muted)
+			ui.Text(c, t.noTagMatch).Padding(6, 10).FontSize(sizeMeta).TextColor(pal.Muted)
 		}
 	})
 

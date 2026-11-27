@@ -294,11 +294,8 @@ func (s *State) pickFiles(c *ui.Context, apply func([]string)) {
 }
 
 // attachButton 是操作行里的回形针。
-func (s *State) attachButton(c *ui.Context, t text, pal Palette, onPick func()) {
-	b := ui.ButtonBase(c).Width(26).Height(26).Radius(4).Label(t.addAttachment)
-	b.Children(func() {
-		ui.Icon(c, paperclipSVG).Size(16, 16).TextColor(pal.Muted)
-	})
+func (s *State) attachButton(c *ui.Context, t text, pal Palette, label string, onPick func()) {
+	b := iconButtonSized(c, pal, iconPaperclip, label, label, controlIcon, 16)
 	if b.Clicked() {
 		onPick()
 	}
@@ -337,11 +334,8 @@ func (s *State) tray(c *ui.Context, t text, pal Palette, width float32, items []
 				if it.staging {
 					return
 				}
-				x := ui.ButtonBase(c).Width(14).Height(14).Padding(0).Radius(3).
-					Label(t.removeAttachment(it.name))
-				x.Children(func() {
-					ui.Text(c, "×").FontSize(11).TextColor(pal.Muted)
-				})
+				x := iconButtonSized(c, pal, iconClose, t.removeAttachment(it.name),
+					t.removeAttachment(it.name), 20, 12)
 				if x.Clicked() {
 					it.remove()
 					c.Invalidate()
@@ -366,8 +360,8 @@ func (s *State) trayCell(c *ui.Context, t text, pal Palette, it trayItem) {
 		switch {
 		case it.staging:
 			ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Gap(2).Children(func() {
-				ui.Text(c, "…").FontSize(12).TextColor(pal.Muted)
-				ui.Text(c, extLabel(it.name)).Font("SF Mono").FontSize(8).TextColor(pal.Muted)
+				ui.Text(c, "…").FontSize(sizeSmall).TextColor(pal.Muted)
+				ui.Text(c, extLabel(it.name)).Font(fontMono).FontSize(8).TextColor(pal.Muted)
 			})
 		case it.kind == model.KindImage && it.att != nil:
 			st := s.imageFor(c, *it.att, trayEdge)
@@ -384,13 +378,13 @@ func (s *State) trayCell(c *ui.Context, t text, pal Palette, it trayItem) {
 				})
 			default:
 				ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, "…").FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, "…").FontSize(sizeSmall).TextColor(pal.Muted)
 				})
 			}
 		default:
 			ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Gap(2).Children(func() {
 				fileGlyph(c, pal)
-				ui.Text(c, extLabel(it.name)).Font("SF Mono").FontSize(8).TextColor(pal.Muted)
+				ui.Text(c, extLabel(it.name)).Font(fontMono).FontSize(8).TextColor(pal.Muted)
 			})
 		}
 	})
@@ -447,10 +441,10 @@ func (s *State) imageGrid(c *ui.Context, imgs []model.Attachment, t text, pal Pa
 				}
 				if i == 3 && len(imgs) > 4 {
 					ui.Column(c).Absolute().Width(cellW).Height(200).
-						Background(ui.RGBA(0, 0, 0, 0.42)).
+						Background(pal.Scrim).
 						AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, fmt.Sprintf("+%d", len(imgs)-3)).FontSize(20).FontWeight(600).
-							TextColor(ui.RGBA(250, 247, 241, 1))
+							TextColor(pal.SealText)
 					})
 				}
 			})
@@ -494,7 +488,7 @@ func (s *State) singleImage(c *ui.Context, imgs []model.Attachment, t text, pal 
 func (s *State) imagePlaceholder(c *ui.Context, msg string, pal Palette, w, h float32) {
 	ui.Row(c).Width(w).Height(h).Radius(4).Background(pal.Surface2).
 		Border(1, pal.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, msg).FontSize(11).TextColor(pal.Muted)
+		ui.Text(c, msg).FontSize(sizeMeta).TextColor(pal.Muted)
 	})
 }
 
@@ -520,8 +514,9 @@ func (s *State) fileRow(c *ui.Context, att model.Attachment, t text, pal Palette
 			BorderWidth(1, 0, 1, 0).BorderColor(pal.Border).
 			AlignItems(ui.Center).Children(func() {
 			fileGlyph(c, pal)
-			ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Muted)
-			ui.Text(c, t.fileMissing).FontSize(11).TextColor(pal.Muted)
+			ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Muted).
+				SingleLine().TruncateMiddle()
+			ui.Text(c, t.fileMissing).FontSize(sizeMeta).TextColor(pal.Muted)
 		})
 		return
 	}
@@ -530,8 +525,9 @@ func (s *State) fileRow(c *ui.Context, att model.Attachment, t text, pal Palette
 		AlignItems(ui.Center).Label(t.openFile(att.OriginalName))
 	b.Children(func() {
 		fileGlyph(c, pal)
-		ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Ink)
-		ui.Text(c, sizeLabel(att.SizeBytes)).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+		ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Ink).
+			SingleLine().TruncateMiddle()
+		ui.Text(c, sizeLabel(att.SizeBytes)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 	})
 	if b.Clicked() {
 		s.openAttachment(c, att)
@@ -640,18 +636,16 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 	}
 	open := true
 	dlg := ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.72))
+		backdrop.Background(pal.ScrimStrong)
 		panel.Width(maxW).Padding(16).Radius(6).Background(pal.Paper).
 			Label(t.imagePreview).Children(func() {
 			att := p.atts[p.index]
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, att.OriginalName).Grow(1).FontSize(12).TextColor(pal.Muted)
+				ui.Text(c, att.OriginalName).Grow(1).FontSize(sizeSmall).TextColor(pal.Muted).
+					SingleLine().TruncateMiddle()
 				ui.Text(c, fmt.Sprintf("%d / %d", p.index+1, len(p.atts))).
-					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
-				close := ui.ButtonBase(c).Padding(0, 6).Label(t.closePreview)
-				close.Children(func() {
-					ui.Text(c, t.closePreview).FontSize(12).TextColor(pal.Muted)
-				})
+					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+				close := iconButtonSized(c, pal, iconClose, t.closePreview, t.closePreview, controlHit, 12)
 				if close.Clicked() {
 					open = false
 				}
@@ -670,11 +664,11 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 				case st.bitmap != nil:
 					ui.Image(c, st.bitmap).Width(dw).Height(dh).Fit(ui.Contain)
 				case st.missing:
-					ui.Text(c, t.fileMissing).FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, t.fileMissing).FontSize(sizeSmall).TextColor(pal.Muted)
 				case st.failed:
-					ui.Text(c, t.imageFailed).FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, t.imageFailed).FontSize(sizeSmall).TextColor(pal.Muted)
 				default:
-					ui.Text(c, t.loadingImage).FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, t.loadingImage).FontSize(sizeSmall).TextColor(pal.Muted)
 				}
 			})
 			ui.Row(c).Width(innerW).Justify(ui.Center).AlignItems(ui.Center).Gap(12).
@@ -684,7 +678,7 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 					prev = prev.Disabled(true)
 				}
 				prev.Children(func() {
-					ui.Text(c, t.prevImage).FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, t.prevImage).FontSize(sizeSmall).TextColor(pal.Muted)
 				})
 				if prev.Clicked() && p.index > 0 {
 					p.index--
@@ -695,7 +689,7 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 					next = next.Disabled(true)
 				}
 				next.Children(func() {
-					ui.Text(c, t.nextImage).FontSize(12).TextColor(pal.Muted)
+					ui.Text(c, t.nextImage).FontSize(sizeSmall).TextColor(pal.Muted)
 				})
 				if next.Clicked() && p.index < len(p.atts)-1 {
 					p.index++
@@ -708,5 +702,3 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 		s.preview = nil
 	}
 }
-
-var paperclipSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`))

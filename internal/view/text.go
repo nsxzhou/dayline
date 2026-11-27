@@ -36,6 +36,13 @@ type text struct {
 	expand       string
 	collapse     string
 
+	railLabel       string
+	railPreview     string
+	railPreviewOpen string
+	pinPanel        string
+	openInMain      string
+	closePanel      string
+
 	edit        string
 	duplicate   string
 	delete      string
@@ -49,20 +56,21 @@ type text struct {
 	removeTag      func(name string) string
 	newTag         func(name string) string
 
-	addAttachment    string
-	dropToAdd        string
-	removeAttachment func(name string) string
-	fileMissing      string
-	imageFailed      string
-	loadingImage     string
-	attachFailed     string
-	openFailed       string
-	previewImage     func(name string) string
-	openFile         func(name string) string
-	imagePreview     string
-	closePreview     string
-	prevImage        string
-	nextImage        string
+	addAttachment     string
+	addAttachmentEdit string
+	dropToAdd         string
+	removeAttachment  func(name string) string
+	fileMissing       string
+	imageFailed       string
+	loadingImage      string
+	attachFailed      string
+	openFailed        string
+	previewImage      func(name string) string
+	openFile          func(name string) string
+	imagePreview      string
+	closePreview      string
+	prevImage         string
+	nextImage         string
 
 	movedToTrash  string
 	undo          string
@@ -174,6 +182,13 @@ func textFor(l Lang) text {
 		expand:       lc.Expand(),
 		collapse:     lc.Collapse(),
 
+		railLabel:       lc.RailLabel(),
+		railPreview:     lc.RailPreview(),
+		railPreviewOpen: lc.RailPreviewOpen(),
+		pinPanel:        lc.PinPanel(),
+		openInMain:      lc.OpenInMain(),
+		closePanel:      lc.ClosePanel(),
+
 		edit:        lc.Edit(),
 		duplicate:   lc.Duplicate(),
 		delete:      lc.Delete(),
@@ -187,20 +202,21 @@ func textFor(l Lang) text {
 		removeTag:      lc.RemoveTag,
 		newTag:         lc.NewTag,
 
-		addAttachment:    lc.AddAttachment(),
-		dropToAdd:        lc.DropToAdd(),
-		removeAttachment: lc.RemoveAttachment,
-		fileMissing:      lc.FileMissing(),
-		imageFailed:      lc.ImageFailed(),
-		loadingImage:     lc.Loading(),
-		attachFailed:     lc.AttachFailed(),
-		openFailed:       lc.OpenFailed(),
-		previewImage:     lc.PreviewImage,
-		openFile:         lc.OpenFile,
-		imagePreview:     lc.ImagePreview(),
-		closePreview:     lc.ClosePreview(),
-		prevImage:        lc.PrevImage(),
-		nextImage:        lc.NextImage(),
+		addAttachment:     lc.AddAttachment(),
+		addAttachmentEdit: lc.AddAttachmentEdit(),
+		dropToAdd:         lc.DropToAdd(),
+		removeAttachment:  lc.RemoveAttachment,
+		fileMissing:       lc.FileMissing(),
+		imageFailed:       lc.ImageFailed(),
+		loadingImage:      lc.Loading(),
+		attachFailed:      lc.AttachFailed(),
+		openFailed:        lc.OpenFailed(),
+		previewImage:      lc.PreviewImage,
+		openFile:          lc.OpenFile,
+		imagePreview:      lc.ImagePreview(),
+		closePreview:      lc.ClosePreview(),
+		prevImage:         lc.PrevImage(),
+		nextImage:         lc.NextImage(),
 
 		movedToTrash:  lc.MovedToTrash(),
 		undo:          lc.Undo(),
@@ -315,11 +331,16 @@ func (t text) dayLabel(d model.Day, today model.Day) string {
 	return i18n.FormatDate(string(t.lang), tm, i18n.DateOptions{Skeleton: skeleton})
 }
 
-// daySub 返回日期头的副行：十一月 · 周一。
-func (t text) daySub(d model.Day) string {
+// daySub 返回日期头的副行：今天/昨天是「十一月 · 周一」，更早只给周几。
+//
+// 更早的主行已经有月日，副行再重复月份会显得啰嗦；设计说明 §5.1。
+func (t text) daySub(d, today model.Day) string {
 	tm := d.Time(time.Local)
-	month := i18n.FormatDate(string(t.lang), tm, i18n.DateOptions{Skeleton: "MMMM"})
 	weekday := i18n.FormatDate(string(t.lang), tm, i18n.DateOptions{Skeleton: "EEE"})
+	if d != today && d != prevDay(today) {
+		return weekday
+	}
+	month := i18n.FormatDate(string(t.lang), tm, i18n.DateOptions{Skeleton: "MMMM"})
 	return month + " · " + weekday
 }
 

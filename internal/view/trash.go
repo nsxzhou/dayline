@@ -21,6 +21,7 @@ type trashState struct {
 	selectedID string
 	loading    bool
 	loaded     bool
+	failed     bool
 }
 
 // trashReturnState 是退出回收站后要回去的视口与选中。
@@ -130,12 +131,14 @@ func (s *State) loadTrash(c *ui.Context) {
 			return
 		}
 		s.trash.loading = false
-		s.trash.loaded = true
 		if err != nil {
+			s.trash.failed = true
 			s.showError(s.text().trashLoadFailed, func() { s.errBar = nil; s.loadTrash(c) })
 			c.Invalidate()
 			return
 		}
+		s.trash.loaded = true
+		s.trash.failed = false
 		s.trash.entries = list
 		c.Invalidate()
 	})
@@ -194,24 +197,18 @@ func (s *State) trashRows(today model.Day) []row {
 	return out
 }
 
-// trashHeaderRow 是 40px 的删除日头：22px 空心印章 + 主副两行。
+// trashHeaderRow 是 40px 的纯排版删除日头。
 func (s *State) trashHeaderRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
-	size := float32(22)
 	ui.Row(c).Width(g.contentW).Height(40).Background(pal.Paper).AlignItems(ui.Center).
 		Draw(func(p *ui.Painter, box ui.Rect) {
-			x := box.X + g.spineX
-			p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: box.H}, pal.BorderStrong, 0)
-			seal := ui.Rect{X: x - size/2, Y: box.Y + (box.H-size)/2, W: size, H: size}
-			p.Stroke(seal, pal.BorderStrong, 4, 1)
-			span := ui.Span{Text: dayNumber(r.day), Font: "New York", Size: size * 0.545, Color: pal.Muted}
-			if w, h := p.MeasureText(seal.W, span); w > 0 {
-				p.RichText(seal.X+(seal.W-w)/2, seal.Y+(seal.H-h)/2, seal.W, span)
-			}
+			p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y + box.H - 1, W: g.bodyW, H: 1}, pal.Border, 0)
 		}).
 		Children(func() {
 			ui.Box(c).Width(g.bodyX)
-			ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
-			ui.Text(c, t.daySub(r.day)).Padding(0, 0, 0, 8).FontSize(11).TextColor(pal.Muted)
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
+				ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+			})
 		})
 }
 
@@ -221,12 +218,19 @@ func (s *State) trashEmptyRow(c *ui.Context, t text, pal Palette, g geometry) {
 	if h < 220 {
 		h = 220
 	}
-	msg := t.emptyTrash
+	if s.trash != nil && s.trash.failed {
+		return
+	}
 	if s.trash != nil && !s.trash.loaded {
-		msg = t.loadingImage
+		ui.Column(c).Width(g.contentW).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(8).
+			Children(func() {
+				ui.Spinner(c).Size(14, 14).Label(t.loadingImage)
+				ui.Text(c, t.loadingImage).FontSize(13).TextColor(pal.Muted).Role(ui.RoleStatus)
+			})
+		return
 	}
 	ui.Column(c).Width(g.contentW).Height(h).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, msg).Width(g.bodyW).TextAlign(ui.Center).FontSize(14).LineHeight(1.6).
+		ui.Text(c, t.emptyTrash).Width(g.bodyW).TextAlign(ui.Center).FontSize(14).LineHeight(1.6).
 			TextColor(pal.Muted).Role(ui.RoleStatus)
 	})
 }
@@ -254,38 +258,50 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			p.Fill(box, pal.Paper, 0)
 			if selected || hovered {
-				p.Fill(box, pal.SurfaceHover, 4)
+				p.Fill(inset(box, 2), pal.SurfaceHover, 8)
 			}
-			x := box.X + g.spineX
-			p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: box.H}, pal.BorderStrong, 0)
-			tick := pal.BorderStrong
-			if selected || hovered {
-				tick = pal.Accent
+			if r.hasSpine {
+				x := box.X + g.spineX
+				y := box.Y + g.rowPadY + g.bodyLineH()/2
+				if r.spineTop {
+					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, pal.Border, 0)
+				}
+				if r.spineBottom {
+					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, pal.Border, 0)
+				}
+				dot := pal.BorderStrong
+				if selected || hovered {
+					dot = pal.Accent
+				}
+				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dot, 2.5)
 			}
-			y := box.Y + g.rowPadY + bodyLineH/2
-			p.Fill(ui.Rect{X: x - 5, Y: y - 0.5, W: 10, H: 1}, tick, 0)
 		}).
 		DrawOver(func(p *ui.Painter, box ui.Rect) {
 			if selected && c.FocusWithin(s.list.Handle) {
-				p.Stroke(inset(box, 2), pal.Focus, 4, 2)
+				p.Stroke(inset(box, 2), pal.Focus, 8, 2)
 			}
 		}).
 		Children(func() {
+			if g.timePadL > 0 {
+				ui.Box(c).Width(g.timePadL)
+			}
 			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
 				ui.Text(c, s.trashClock(ev)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
-					Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 			})
-			ui.Box(c).Width(g.bodyX - g.timeSlot)
+			ui.Box(c).Width(g.bodyX - g.timePadL - g.timeSlot)
 			ui.Column(c).Width(bodyW).Gap(6).Children(func() {
 				if body != "" {
-					ui.Text(c, body).FontSize(16).LineHeight(1.7).TextColor(pal.Muted)
+					ui.Text(c, body).FontSize(g.bodySize).LineHeight(g.bodyLH).TextColor(pal.Muted)
 				}
-				ui.Row(c).Wrap().GapX(12).GapY(4).Children(func() {
+				ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
 					if n := len(ev.Attachments); n > 0 {
 						ui.Text(c, t.attachments(n)).FontSize(11).TextColor(pal.Muted)
 					}
 					for _, tag := range ev.Tags {
-						ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
+						ui.Box(c).Padding(1, 6).Radius(radiusPill).Background(pal.Surface).Children(func() {
+							ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
+						})
 					}
 					if cleanable {
 						ui.Text(c, t.cleanable).FontSize(11).TextColor(pal.Muted)
@@ -297,14 +313,16 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 					return
 				}
 				ui.Column(c).AlignItems(ui.End).Gap(6).Children(func() {
-					restore := ui.ButtonBase(c).Padding(0, 2).Label(t.restore)
+					restore := ui.ButtonBase(c).Height(controlHit).Padding(0, 6).Radius(radiusSmall).Label(t.restore)
+					restore = paperHover(restore, pal, true)
 					restore.Children(func() {
-						ui.Text(c, t.restore).FontSize(11).FontWeight(600).TextColor(pal.Ink)
+						ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
 					})
 					if restore.Clicked() {
 						s.restoreFromTrash(c, ev)
 					}
-					purge := ui.ButtonBase(c).Padding(0, 2).Label(t.deletePermanently)
+					purge := ui.ButtonBase(c).Height(controlHit).Padding(0, 6).Radius(radiusSmall).Label(t.deletePermanently)
+					purge = paperHover(purge, pal, true)
 					purge.Children(func() {
 						ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
 					})
@@ -450,33 +468,28 @@ func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w fl
 	}
 	ui.Row(c).Width(w).Height(44).Background(pal.Paper).AlignItems(ui.Center).
 		Padding(0, 12, 0, left).DragWindow().Children(func() {
-		back := ui.ButtonBase(c).Width(26).Height(26).Radius(4).Label(t.backToTimeline)
-		back.Children(func() {
-			ui.Text(c, "‹").FontSize(18).TextColor(pal.Muted)
-		})
+		back := iconButtonSized(c, pal, iconChevronL, t.backToTimeline, t.backToTimeline, controlIcon, 16)
 		if back.Clicked() {
 			s.exitTrash(c)
 		}
-		ui.Text(c, t.recycleBin).Padding(0, 0, 0, 8).FontSize(17).FontWeight(600).TextColor(pal.Ink)
+		ui.Text(c, t.recycleBin).Padding(0, 0, 0, 8).FontSize(sizeTitle).FontWeight(600).TextColor(pal.Ink)
 		ui.Box(c).Grow(1)
 
 		n := s.cleanableCount(s.nowAt(c))
 		if n > 0 && !g.narrow {
-			ui.Text(c, t.cleanableCount(n)).FontSize(11).TextColor(pal.Muted).Padding(0, 8, 0, 8)
+			ui.Text(c, t.cleanableCount(n)).FontSize(sizeMeta).TextColor(pal.Muted).Padding(0, 8, 0, 8)
 		}
 		if n > 0 {
-			b := ui.ButtonBase(c).Padding(0, 6).Label(t.cleanUp)
+			b := ui.ButtonBase(c).Height(controlHit).Padding(0, 8).Radius(radiusSmall).Label(t.cleanUp)
+			b = paperHover(b, pal, true)
 			b.Children(func() {
-				ui.Text(c, t.cleanUp).FontSize(12).TextColor(pal.Ink)
+				ui.Text(c, t.cleanUp).FontSize(sizeSmall).TextColor(pal.Ink)
 			})
 			if b.Clicked() {
 				s.cleanUpTrash(c)
 			}
 		}
-		more := ui.ButtonBase(c).Width(26).Height(26).Radius(4).Label(t.moreMenu)
-		more.Children(func() {
-			ui.Text(c, "···").FontSize(14).TextColor(pal.Muted)
-		})
+		more := iconButton(c, pal, iconMore, t.moreMenu, t.moreMenu)
 		more.Menu(func(m *ui.Menu) {
 			if m.Item(t.backToTimeline).Chosen() {
 				s.exitTrash(c)

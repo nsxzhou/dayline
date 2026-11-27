@@ -121,5 +121,12 @@
   "exportCanceling": "正在取消…",
   "settingsAction": "设置…",
   "dismiss": "关闭",
-  "libraryCopyGeneric": "无法复制库。当前库未改变。"
+  "libraryCopyGeneric": "无法复制库。当前库未改变。",
+  "railLabel": "Dayline 边缘书签",
+  "railPreview": "Dayline 悬停预览",
+  "railPreviewOpen": "点击展开",
+  "pinPanel": "钉住面板",
+  "openInMain": "在主窗口打开",
+  "closePanel": "收起面板",
+  "addAttachmentEdit": "添加附件（编辑）"
 }

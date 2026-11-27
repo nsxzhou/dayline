@@ -35,6 +35,7 @@ type searchState struct {
 
 	gen     int
 	loading bool
+	failed  bool
 	settled bool
 }
 
@@ -192,10 +193,12 @@ func (s *State) issueSearch(c *ui.Context, query, tag string, after *app.Timelin
 		s.loadingShown = false
 		s.search.settled = true
 		if err != nil {
+			s.search.failed = true
 			s.showError(s.text().searchFailed, func() { s.errBar = nil; s.issueSearch(c, s.search.appliedQuery, s.search.appliedTag, nil) })
 			c.Invalidate()
 			return
 		}
+		s.search.failed = false
 		if after == nil {
 			s.search.entries = page.Entries
 			s.search.total = page.Total
@@ -282,7 +285,7 @@ func (s *State) searchRows() []row {
 	out := make([]row, 0, len(s.search.entries)+5)
 	out = append(out, row{kind: rowComposer})
 	if len(s.search.entries) == 0 {
-		if s.search.settled {
+		if s.search.settled && !s.search.failed {
 			out = append(out, row{kind: rowNoResults})
 		}
 		if s.loadingShown {
@@ -404,30 +407,18 @@ func highlightSpan(text, query string, pal Palette) ([]ui.Span, bool) {
 	return spans, true
 }
 
-// searchHeaderRow 是搜索结果里 40px 的日期头：22px 印章 + 今天/月日。
+// searchHeaderRow 是搜索结果里 38px 的纯排版日期头。
 func (s *State) searchHeaderRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
-	isToday := r.day == today
-	size := float32(22)
-	ui.Row(c).Width(g.contentW).Height(40).Background(pal.Paper).AlignItems(ui.Center).
+	ui.Row(c).Width(g.contentW).Height(38).Background(pal.Paper).AlignItems(ui.Center).
 		Draw(func(p *ui.Painter, box ui.Rect) {
-			x := box.X + g.spineX
-			p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: box.H}, pal.BorderStrong, 0)
-			seal := ui.Rect{X: x - size/2, Y: box.Y + (box.H-size)/2, W: size, H: size}
-			numColor := pal.Muted
-			if isToday {
-				p.Fill(seal, pal.Seal, 4)
-				numColor = pal.Paper
-			} else {
-				p.Stroke(seal, pal.BorderStrong, 4, 1)
-			}
-			span := ui.Span{Text: dayNumber(r.day), Font: "New York", Size: size * 0.545, Color: numColor}
-			if w, h := p.MeasureText(seal.W, span); w > 0 {
-				p.RichText(seal.X+(seal.W-w)/2, seal.Y+(seal.H-h)/2, seal.W, span)
-			}
+			p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y + box.H - 1, W: g.bodyW, H: 1}, pal.Border, 0)
 		}).
 		Children(func() {
 			ui.Box(c).Width(g.bodyX)
-			ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
+				ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+			})
 		})
 }
 
@@ -449,9 +440,10 @@ func (s *State) noResultsRow(c *ui.Context, t text, pal Palette, g geometry) {
 	ui.Column(c).Width(g.contentW).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Children(func() {
 		ui.Text(c, msg).Width(g.bodyW).TextAlign(ui.Center).FontSize(14).LineHeight(1.6).TextColor(pal.Muted).Role(ui.RoleStatus)
 		if s.filterTag != nil {
-			b := ui.ButtonBase(c).Padding(4, 8).Radius(4).Label(t.clearFilters)
+			b := ui.ButtonBase(c).Height(controlHit).Padding(4, 10).Radius(radiusControl).Label(t.clearFilters)
+			b = paperHover(b, pal, true)
 			b.Children(func() {
-				ui.Text(c, t.clearFilters).FontSize(12).TextColor(pal.Ink)
+				ui.Text(c, t.clearFilters).FontSize(sizeSmall).TextColor(pal.Ink)
 			})
 			if b.Clicked() {
 				s.clearSearch(c)

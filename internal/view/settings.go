@@ -82,35 +82,37 @@ func (s *SettingsState) View(c *ui.Context) {
 	if w <= 0 {
 		w = 520
 	}
-	const inner = float32(452)
-	if w < 500 {
-		// 固定窗口是 520 宽；这里只兜底测试与缩放。
+	inner := w - 48
+	if inner < 400 {
+		inner = 400
 	}
 
 	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
-		ui.Scroll(c).Fill().Padding(28, 24, 24, 24).Children(func() {
-			s.section(c, t, pal, t.general, func() {
+		ui.Scroll(c).Fill().Padding(24).Children(func() {
+			s.section(c, t, pal, inner, t.general, func() {
 				s.languageRow(c, t, pal, inner)
 				s.timeRow(c, t, pal, inner)
 			})
-			s.section(c, t, pal, t.librarySection, func() {
+			s.section(c, t, pal, inner, t.librarySection, func() {
 				s.libraryRows(c, t, pal, inner)
 			})
-			s.section(c, t, pal, t.exportSection, func() {
+			s.section(c, t, pal, inner, t.exportSection, func() {
 				s.exportRows(c, t, pal, inner)
 			})
-			s.section(c, t, pal, t.about, func() {
-				ui.Text(c, t.version(s.Version)).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+			s.section(c, t, pal, inner, t.about, func() {
+				ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
+					ui.Text(c, t.version(s.Version)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+				})
 			})
 		})
 	})
 }
 
-func (s *SettingsState) section(c *ui.Context, t text, pal Palette, title string, body func()) {
-	ui.Column(c).Width(452).Padding(0, 0, 22, 0).Children(func() {
-		ui.Box(c).Width(452).Height(1).Background(pal.Border)
+func (s *SettingsState) section(c *ui.Context, t text, pal Palette, width float32, title string, body func()) {
+	ui.Column(c).Width(width).Padding(0, 0, 22, 0).Children(func() {
+		ui.Box(c).Width(width).Height(1).Background(pal.Border)
 		ui.Text(c, title).Padding(12, 0, 10, 0).
-			FontSize(11).TextColor(pal.Muted).Role(ui.RoleHeading)
+			FontSize(sizeMeta).TextColor(pal.Muted).Role(ui.RoleHeading)
 		body()
 	})
 }
@@ -118,9 +120,7 @@ func (s *SettingsState) section(c *ui.Context, t text, pal Palette, title string
 func (s *SettingsState) languageRow(c *ui.Context, t text, pal Palette, width float32) {
 	ui.Row(c).Width(width).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, t.language).Width(140).FontSize(13).TextColor(pal.Ink)
-		seg := ui.Segmented(c, &s.langIdx, t.systemLanguage, t.simplifiedChinese, t.english).
-			Width(300).Label(t.language)
-		if seg.Changed() {
+		if paperSegmented(c, pal, &s.langIdx, t.systemLanguage, t.simplifiedChinese, t.english) {
 			tag := []string{"", "zh-Hans", "en"}[s.langIdx]
 			s.Locale = tag
 			if err := s.Actions.SetLocale(tag); err != nil {
@@ -133,8 +133,7 @@ func (s *SettingsState) languageRow(c *ui.Context, t text, pal Palette, width fl
 func (s *SettingsState) timeRow(c *ui.Context, t text, pal Palette, width float32) {
 	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(10, 0, 0, 0).Children(func() {
 		ui.Text(c, t.timeFormat).Width(140).FontSize(13).TextColor(pal.Ink)
-		seg := ui.Segmented(c, &s.timeIdx, t.hour24, t.hour12).Width(300).Label(t.timeFormat)
-		if seg.Changed() {
+		if paperSegmented(c, pal, &s.timeIdx, t.hour24, t.hour12) {
 			f := TimeFormat24
 			if s.timeIdx == 1 {
 				f = TimeFormat12
@@ -153,10 +152,10 @@ func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width fl
 	ui.Row(c).Width(width).AlignItems(ui.Start).Children(func() {
 		ui.Text(c, t.libraryLocation).Width(140).FontSize(13).TextColor(pal.Ink)
 		ui.Column(c).Width(width - 140).Gap(6).Children(func() {
-			ui.Text(c, s.Library).Width(width - 140).Font("SF Mono").FontSize(11).
+			ui.Text(c, s.Library).Width(width - 140).Font(fontMono).FontSize(sizeMeta).
 				LineHeight(1.4).TextColor(pal.Muted)
 			ui.Row(c).Gap(12).Children(func() {
-				s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.Library) })
+				s.plainLink(c, t.showInFinder, pal, func() { revealPath(c, s.Library) })
 				if s.busy == "" {
 					s.linkButton(c, t.change, pal, func() {
 						s.Actions.PickFolder(t.chooseLibraryFolder, "", func(path string, err error) {
@@ -174,14 +173,14 @@ func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width fl
 		s.progressRow(c, t, pal, width)
 	}
 	if s.err != "" {
-		ui.Text(c, s.err).Width(width).Padding(8, 0, 0, 0).FontSize(11).
+		ui.Text(c, s.err).Width(width).Padding(8, 0, 0, 0).FontSize(sizeMeta).
 			LineHeight(1.4).TextColor(pal.Danger)
 	}
 	if s.oldRoot != "" {
 		ui.Column(c).Width(width).Padding(10, 0, 0, 0).Gap(4).Children(func() {
-			ui.Text(c, t.oldLibraryRemains(s.oldRoot)).Width(width).Font("SF Mono").
-				FontSize(11).LineHeight(1.4).TextColor(pal.Muted)
-			s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.oldRoot) })
+			ui.Text(c, t.oldLibraryRemains(s.oldRoot)).Width(width).Font(fontMono).
+				FontSize(sizeMeta).LineHeight(1.4).TextColor(pal.Muted)
+			s.plainLink(c, t.showInFinder, pal, func() { revealPath(c, s.oldRoot) })
 		})
 	}
 }
@@ -191,10 +190,15 @@ func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width flo
 		ui.Text(c, t.lastExport).Width(140).FontSize(13).TextColor(pal.Ink)
 		last := t.never
 		if !s.LastExport.IsZero() {
-			last = i18n.FormatDate(string(Lang(c.Locale())), s.LastExport,
-				i18n.DateOptions{Skeleton: "yMMMdjm"})
+			lang := string(Lang(c.Locale()))
+			f := TimeFormat24
+			if s.Clock != nil && s.Clock.Format != "" {
+				f = s.Clock.Format
+			}
+			last = i18n.FormatDate(lang, s.LastExport, i18n.DateOptions{Skeleton: "yMMMd"}) +
+				" " + formatClock(s.LastExport, f, lang)
 		}
-		ui.Text(c, last).Grow(1).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+		ui.Text(c, last).Grow(1).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 		if s.busy == "" {
 			s.linkButton(c, t.exportAction, pal, func() {
 				s.Actions.PickFolder(t.chooseExportFolder, t.exportNote, func(path string, err error) {
@@ -211,14 +215,14 @@ func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width flo
 	}
 	if s.notice != "" {
 		ui.Row(c).Width(width).AlignItems(ui.Center).Gap(12).Padding(8, 0, 0, 0).Children(func() {
-			ui.Text(c, s.notice).Grow(1).FontSize(11).LineHeight(1.4).TextColor(pal.Muted)
+			ui.Text(c, s.notice).Grow(1).FontSize(sizeMeta).LineHeight(1.4).TextColor(pal.Muted)
 			if s.exportDir != "" {
 				s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.exportDir) })
 			}
 		})
 	}
 	if s.exportErr != "" {
-		ui.Text(c, s.exportErr).Width(width).Padding(8, 0, 0, 0).FontSize(11).
+		ui.Text(c, s.exportErr).Width(width).Padding(8, 0, 0, 0).FontSize(sizeMeta).
 			LineHeight(1.4).TextColor(pal.Danger)
 	}
 }
@@ -226,9 +230,9 @@ func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width flo
 // progressRow 是复制/导出的进度与取消。
 func (s *SettingsState) progressRow(c *ui.Context, t text, pal Palette, width float32) {
 	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(8, 0, 0, 0).Gap(8).Children(func() {
-		ui.Text(c, s.busy).FontSize(11).TextColor(pal.Muted)
+		ui.Text(c, s.busy).FontSize(sizeMeta).TextColor(pal.Muted)
 		if s.progress != "" {
-			ui.Text(c, s.progress).Font("SF Mono").FontSize(11).TextColor(pal.Muted)
+			ui.Text(c, s.progress).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 		}
 		if s.cancel != nil {
 			s.linkButton(c, t.cancel, pal, func() {
@@ -239,12 +243,34 @@ func (s *SettingsState) progressRow(c *ui.Context, t text, pal Palette, width fl
 	})
 }
 
-// linkButton 是设置页里没有边框的文字按钮。
-func (s *SettingsState) linkButton(c *ui.Context, label string, pal Palette, fn func()) {
-	b := ui.ButtonBase(c).Height(24).Padding(0, 10).Radius(4).
-		Border(1, pal.BorderStrong).Label(label)
+// plainLink 是设置页里的文字链接：没有边框，hover 时下划线。
+func (s *SettingsState) plainLink(c *ui.Context, label string, pal Palette, fn func()) ui.Element {
+	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 2).Label(label)
+	hover := b.Hovered()
 	b.Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(pal.Ink)
+		color := pal.Muted
+		if hover {
+			color = pal.Ink
+		}
+		txt := ui.Text(c, label).FontSize(sizeSmall).TextColor(color)
+		if hover {
+			txt.Underline()
+		}
+	})
+	if b.Clicked() {
+		fn()
+	}
+	return b
+}
+
+// linkButton 是设置页里的柔和圆角按钮。
+func (s *SettingsState) linkButton(c *ui.Context, label string, pal Palette, fn func()) {
+	b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).
+		Background(pal.Surface).Border(1, pal.Border).Label(label)
+	b = paperHover(b, pal, true)
+	b = paperFocus(b, pal)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)
 	})
 	if b.Clicked() {
 		fn()
