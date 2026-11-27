@@ -97,15 +97,18 @@ type State struct {
 	Host         Host
 	NativeChrome bool // 真实 macOS Panel 已带系统圆角边框与阴影时，视图不再叠加第二层圆角描边
 	// 面板的钉住状态与外壳回调；由 cmd/dayline 的 edgeShell 接上。
-	Pinned         bool
-	OnRailHover    func(bool)
-	OnOpenPanel    func()
-	OnOpenMain     func()
-	OnPin          func()
-	OnClosePanel   func()
-	OnOpenEntry    func(day model.Day, id string)
-	OnPreviewHover func(bool)
-	OnCaptured     func(app.EntryView)
+	Pinned            bool
+	RailDragging      bool
+	RailSuppressClick bool
+	OnRailHover       func(bool)
+	OnRailPress       func(bool)
+	OnOpenPanel       func()
+	OnOpenMain        func()
+	OnPin             func()
+	OnClosePanel      func()
+	OnOpenEntry       func(day model.Day, id string)
+	OnPreviewHover    func(bool)
+	OnCaptured        func(app.EntryView)
 
 	// PendingScroll 是下一次渲染要定位并选中的条目 id。
 	PendingScroll string
@@ -115,8 +118,9 @@ type State struct {
 	// uiLang 是上一帧解析出的实际语言；回调没有 Context 时用它。
 	uiLang Lang
 
-	list     ui.ListState
-	composer composerState
+	list        ui.ListState
+	composer    composerState
+	railPressed bool
 	uiTheme  *ui.Theme
 	// md 记住每条正文的测量结果与折叠状态；只在本次会话内有效。
 	md map[string]*mdState

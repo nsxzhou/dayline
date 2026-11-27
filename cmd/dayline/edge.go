@@ -25,13 +25,22 @@ type edgeShell struct {
 	preview *mygo.Window
 	panel   *mygo.Window
 
+	railBounds       mygo.Rectangle
+	railDown         bool
+	railDragging     bool
+	dragStartCursorX int
+	dragStartCursorY int
+	dragStartRailX   int
+	dragStartRailY   int
+	dragTicker       *time.Ticker
+
 	pinned       bool
 	panelOpen    bool
 	suppressBlur bool
 	railOver     bool
-	previewOver bool
-	hoverTimer  *time.Timer
-	hideTimer   *time.Timer
+	previewOver  bool
+	hoverTimer   *time.Timer
+	hideTimer    *time.Timer
 
 	closing   bool
 	startedAt time.Time
@@ -62,6 +71,7 @@ func (e *edgeShell) build() {
 	e.state = view.NewEdgeState(&e.sess.state)
 	e.state.NativeChrome = true
 	e.state.OnRailHover = e.setRailOver
+	e.state.OnRailPress = e.setRailPressed
 	e.state.OnPreviewHover = e.setPreviewOver
 	e.state.OnOpenPanel = e.openPanel
 	e.state.OnClosePanel = e.closePanel
@@ -149,6 +159,7 @@ func (e *edgeShell) rebuild(sess *session) {
 }
 
 func (e *edgeShell) closeWindows() {
+	e.stopDrag()
 	e.closing = true
 	if e.rail != nil {
 		e.rail.Close()
@@ -169,27 +180,56 @@ func (e *edgeShell) workArea() mygo.Rectangle {
 	return d.WorkArea
 }
 
+const (
+	edgeMargin = 12
+	railW      = 36
+	railH      = 124
+	previewW   = 300
+	previewGap = 10
+	panelW     = 340
+	dragThresh = 4
+)
+
 func (e *edgeShell) place() {
 	if e.rail == nil {
 		return
 	}
 	wa := e.workArea()
-	const (
-		edgeMargin = 12
-		railW      = 36
-		railH      = 124
-		previewW   = 300
-		previewGap = 10
-		panelW     = 340
-	)
-	railX := wa.X + wa.Width - railW - edgeMargin
-	railY := wa.Y + (wa.Height-railH)/3
-	if railY < wa.Y+24 {
-		railY = wa.Y + 24
+	side := appCfg.EdgeSide
+	if side != "left" {
+		side = "right"
 	}
-	e.rail.SetBounds(mygo.Rectangle{
+	railX := wa.X + wa.Width - railW - edgeMargin
+	if side == "left" {
+		railX = wa.X + edgeMargin
+	}
+	minY := wa.Y + 24
+	maxY := wa.Y + wa.Height - railH - 24
+	if maxY < minY {
+		maxY = minY
+	}
+	var railY int
+	if appCfg.EdgeYRatio != nil {
+		r := *appCfg.EdgeYRatio
+		if r < 0 {
+			r = 0
+		} else if r > 1 {
+			r = 1
+		}
+		railY = minY + int(r*float64(maxY-minY)+0.5)
+	} else {
+		railY = wa.Y + (wa.Height-railH)/3
+		if railY < minY {
+			railY = minY
+		}
+		if railY > maxY {
+			railY = maxY
+		}
+	}
+	e.railBounds = mygo.Rectangle{
 		X: railX, Y: railY, Width: railW, Height: railH,
-	})
+	}
+	e.rail.SetBounds(e.railBounds)
 
 	previewH := e.state.PreviewHeight()
 	previewY := railY - (previewH-railH)/2
@@ -199,16 +239,24 @@ func (e *edgeShell) place() {
 	if previewY+previewH > wa.Y+wa.Height-16 {
 		previewY = wa.Y + wa.Height - 16 - previewH
 	}
+	previewX := railX - previewGap - previewW
+	if side == "left" {
+		previewX = railX + railW + previewGap
+	}
 	e.preview.SetBounds(mygo.Rectangle{
-		X: railX - previewGap - previewW, Y: previewY, Width: previewW, Height: previewH,
+		X: previewX, Y: previewY, Width: previewW, Height: previewH,
 	})
 
 	panelH := wa.Height - 32
 	if panelH < 440 {
 		panelH = 440
 	}
+	panelX := wa.X + wa.Width - panelW - edgeMargin
+	if side == "left" {
+		panelX = wa.X + edgeMargin
+	}
 	e.panel.SetBounds(mygo.Rectangle{
-		X: wa.X + wa.Width - panelW - edgeMargin, Y: wa.Y + 16, Width: panelW, Height: panelH,
+		X: panelX, Y: wa.Y + 16, Width: panelW, Height: panelH,
 	})
 }
 
@@ -281,7 +329,125 @@ func (e *edgeShell) endModal(refocus bool) {
 	}
 }
 
+func (e *edgeShell) setRailPressed(pressed bool) {
+	if pressed {
+		if e.railDown {
+			return
+		}
+		e.railDown = true
+		e.railDragging = false
+		pt := mygo.Screen.CursorScreenPoint()
+		e.dragStartCursorX = pt.X
+		e.dragStartCursorY = pt.Y
+		e.dragStartRailX = e.railBounds.X
+		e.dragStartRailY = e.railBounds.Y
+		e.stopDragTicker()
+		ticker := time.NewTicker(16 * time.Millisecond)
+		e.dragTicker = ticker
+		go func() {
+			for range ticker.C {
+				mygo.RunOnMain(e.stepDrag)
+			}
+		}()
+		return
+	}
+	if !e.railDown {
+		return
+	}
+	e.railDown = false
+	e.stopDragTicker()
+	if !e.railDragging {
+		return
+	}
+	e.railDragging = false
+	e.state.RailDragging = false
+	e.state.RailSuppressClick = true
+
+	wa := e.workArea()
+	centerX := e.railBounds.X + railW/2
+	if centerX-wa.X < (wa.X+wa.Width)-centerX {
+		appCfg.EdgeSide = "left"
+	} else {
+		appCfg.EdgeSide = "right"
+	}
+	minY := wa.Y + 24
+	maxY := wa.Y + wa.Height - railH - 24
+	y := e.railBounds.Y
+	if y < minY {
+		y = minY
+	}
+	if y > maxY {
+		y = maxY
+	}
+	ratio := 0.0
+	if maxY > minY {
+		ratio = float64(y-minY) / float64(maxY-minY)
+	}
+	appCfg.EdgeYRatio = &ratio
+	_ = saveConfig()
+	e.place()
+	if e.rail != nil {
+		e.rail.Update(func() {})
+	}
+}
+
+func (e *edgeShell) stepDrag() {
+	if !e.railDown || e.rail == nil {
+		return
+	}
+	pt := mygo.Screen.CursorScreenPoint()
+	dx := pt.X - e.dragStartCursorX
+	dy := pt.Y - e.dragStartCursorY
+	if !e.railDragging {
+		if dx <= dragThresh && dx >= -dragThresh && dy <= dragThresh && dy >= -dragThresh {
+			return
+		}
+		e.railDragging = true
+		e.state.RailDragging = true
+		if e.hoverTimer != nil {
+			e.hoverTimer.Stop()
+		}
+		e.hidePreviewNow()
+	}
+	wa := e.workArea()
+	nx := e.dragStartRailX + dx
+	ny := e.dragStartRailY + dy
+	if nx < wa.X {
+		nx = wa.X
+	}
+	if nx > wa.X+wa.Width-railW {
+		nx = wa.X + wa.Width - railW
+	}
+	if ny < wa.Y+16 {
+		ny = wa.Y + 16
+	}
+	if ny > wa.Y+wa.Height-railH-16 {
+		ny = wa.Y + wa.Height - railH - 16
+	}
+	e.railBounds = mygo.Rectangle{X: nx, Y: ny, Width: railW, Height: railH}
+	e.rail.SetBounds(e.railBounds)
+}
+
+func (e *edgeShell) stopDragTicker() {
+	if e.dragTicker != nil {
+		e.dragTicker.Stop()
+		e.dragTicker = nil
+	}
+}
+
+func (e *edgeShell) stopDrag() {
+	e.railDown = false
+	e.railDragging = false
+	e.stopDragTicker()
+	if e.state != nil {
+		e.state.RailDragging = false
+	}
+}
+
 func (e *edgeShell) setRailOver(over bool) {
+	if e.railDragging {
+		return
+	}
 	if e.railOver == over {
 		return
 	}
@@ -309,12 +475,12 @@ func (e *edgeShell) schedulePreview() {
 	if e.hoverTimer != nil {
 		e.hoverTimer.Stop()
 	}
-	if e.preview.IsVisible() {
+	if e.railDragging || e.railDown || e.preview.IsVisible() {
 		return
 	}
 	e.hoverTimer = time.AfterFunc(150*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
-			if !e.railOver && !e.previewOver {
+			if e.railDragging || e.railDown || (!e.railOver && !e.previewOver) {
 				return
 			}
 			if e.panelOpen {

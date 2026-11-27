@@ -25,6 +25,10 @@ type Config struct {
 	TimeFormat string `json:"timeFormat,omitempty"`
 	// LastExportUnix 是上次成功导出的 Unix 毫秒；0 表示从未导出。
 	LastExportUnix int64 `json:"lastExport,omitempty"`
+	// EdgeSide 是边缘胶囊停靠侧："right"（默认）或 "left"。
+	EdgeSide string `json:"edgeSide,omitempty"`
+	// EdgeYRatio 是边缘胶囊在工作区垂直可移动范围内的相对比例（0..1）；nil 表示默认 1/3 处。
+	EdgeYRatio *float64 `json:"edgeYRatio,omitempty"`
 }
 
 // Load 读取配置；文件不存在不是错误，返回零值。

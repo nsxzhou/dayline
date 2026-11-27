@@ -174,15 +174,25 @@ func (s *State) RailView(c *ui.Context) {
 		})
 	})
 
-	if hover {
+	if s.OnRailPress != nil && pressed != s.railPressed {
+		s.railPressed = pressed
+		s.OnRailPress(pressed)
+	}
+	if hover && !s.RailDragging {
 		if s.OnRailHover != nil {
 			s.OnRailHover(true)
 		}
 	} else if s.OnRailHover != nil {
 		s.OnRailHover(false)
 	}
-	if b.Clicked() && s.OnOpenPanel != nil {
-		s.OnOpenPanel()
+	if b.Clicked() {
+		if s.RailSuppressClick {
+			s.RailSuppressClick = false
+			return
+		}
+		if s.OnOpenPanel != nil {
+			s.OnOpenPanel()
+		}
 	}
 }
 
