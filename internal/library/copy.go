@@ -49,12 +49,13 @@ func InspectDir(dir string) (DirState, error) {
 	return DirEmpty, nil
 }
 
-// UnsafeLocation 判断路径是否位于 iCloud 或已知的云同步目录。
-//
-// 只做路径判断；非本地卷的 statfs 检查留给后续。
+// UnsafeLocation 判断路径是否位于 iCloud、已知云同步目录或非本地磁盘挂载点。
 func UnsafeLocation(dir string) bool {
 	p := filepath.ToSlash(dir)
-	return strings.Contains(p, "Mobile Documents") || strings.Contains(p, "CloudStorage")
+	if strings.Contains(p, "Mobile Documents") || strings.Contains(p, "CloudStorage") {
+		return true
+	}
+	return isRemoteMount(dir)
 }
 
 // CopyLibrary 把 src 根目录下的数据库与附件复制进 dst；dst 必须为空。
