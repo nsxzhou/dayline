@@ -226,3 +226,40 @@ func TestEdgePanelPaginationAndSync(t *testing.T) {
 		t.Errorf("RemoveEntry 未移除目标条目: %+v", s.Entries)
 	}
 }
+
+func TestReloadMainRespectsActiveModes(t *testing.T) {
+	initial := ev(t, "e1", at(t), "旧内容", nil, 0)
+	fresh := ev(t, "e2", at(t), "新内容", nil, 0)
+	page := app.TimelinePage{Entries: []app.EntryView{fresh, initial}}
+
+	s := &State{Entries: []app.EntryView{initial}}
+	if !s.ReloadMain(page) {
+		t.Fatalf("常规时间线态应允许自动刷新")
+	}
+	if len(s.Entries) != 2 || s.Entries[0].Entry.ID != "e2" {
+		t.Errorf("ReloadMain 未更新列表: %+v", s.Entries)
+	}
+
+	blocked := []struct {
+		name  string
+		setup func(*State)
+	}{
+		{"编辑中", func(st *State) { st.edit = &editState{id: "e1"} }},
+		{"搜索打开", func(st *State) { st.search.open = true }},
+		{"搜索词生效", func(st *State) { st.search.input = "关键词" }},
+		{"回收站", func(st *State) { st.trash = &trashState{} }},
+		{"历史日期跳转", func(st *State) { st.jumpedDay = "2026-11-20" }},
+	}
+	for _, tc := range blocked {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &State{Entries: []app.EntryView{initial}}
+			tc.setup(st)
+			if st.ReloadMain(page) {
+				t.Errorf("%s 状态下不应自动覆盖 Entries", tc.name)
+			}
+			if len(st.Entries) != 1 || st.Entries[0].Entry.ID != "e1" {
+				t.Errorf("%s 状态下 Entries 被意外修改: %+v", tc.name, st.Entries)
+			}
+		})
+	}
+}

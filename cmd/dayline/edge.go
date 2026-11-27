@@ -269,7 +269,7 @@ func (e *edgeShell) place() {
 }
 
 func (e *edgeShell) invalidateSurfaces() {
-	for _, w := range []*mygo.Window{e.rail, e.preview, e.panel} {
+	for _, w := range []*mygo.Window{e.rail, e.preview, e.panel, mainWindow} {
 		if w != nil {
 			w.Update(func() {})
 		}
@@ -559,12 +559,31 @@ func (e *edgeShell) reloadEdge() {
 	})
 }
 
+// reloadMain 在打开或切回主窗口时静默拉取最新一页；若主窗口正在编辑、搜索、看回收站或历史日期则跳过。
+func (e *edgeShell) reloadMain() {
+	if !e.sess.state.CanAutoReload() {
+		return
+	}
+	e.sess.app.FirstPageAsync(context.Background(), func(page app.TimelinePage, err error) {
+		if err != nil {
+			return
+		}
+		if e.sess.state.ReloadMain(page) && mainWindow != nil {
+			mainWindow.Update(func() {})
+		}
+	})
+}
+
 func (e *edgeShell) showMain() {
 	if mainWindow == nil {
 		mainWindow = newMainWindow(e.sess)
+		mainWindow.OnFocus(func() {
+			e.reloadMain()
+		})
 	}
 	mainWindow.Show()
 	mainWindow.Focus()
+	e.reloadMain()
 }
 
 func (e *edgeShell) showMainAt(day model.Day, id string) {

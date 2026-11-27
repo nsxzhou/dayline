@@ -489,5 +489,29 @@ func (s *State) Reload(page app.TimelinePage) {
 	s.selected = -1
 }
 
+// CanAutoReload 报告当前是否处于常规时间线态，适合静默刷新首屏而不打断用户操作。
+func (s *State) CanAutoReload() bool {
+	return s.edit == nil &&
+		s.trash == nil &&
+		!s.searchActive() &&
+		!s.search.open &&
+		s.jumpedDay == ""
+}
+
+// ReloadMain 在处于常规时间线态时用最新首屏替换主窗口条目列表。
+func (s *State) ReloadMain(page app.TimelinePage) bool {
+	if !s.CanAutoReload() {
+		return false
+	}
+	s.Entries = page.Entries
+	s.Next = page.Next
+	s.tagsLoaded = false
+	s.daysLoaded = false
+	if !s.keyboardNav {
+		s.selected = -1
+	}
+	return true
+}
+
 // FocusComposer 让下一次渲染聚焦速记行；面板打开时用。
 func (s *State) FocusComposer() { s.composer.focusNow = true; s.composer.ring = false }
