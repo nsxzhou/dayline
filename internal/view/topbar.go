@@ -31,9 +31,10 @@ func (s *State) topBarHeight(c *ui.Context) float32 {
 	return 44
 }
 
-// topBar 是自定义顶栏：左字标、居中常驻搜索胶囊 + 标签筛选、右固定日历与更多。
+// topBar 是自定义顶栏：左红绿灯留白、严格居中的纯搜索区、右对称三图标（标签筛选 / 日历 / 更多）。
 //
-// 窗口用 hiddenInset，红绿灯由系统画在左侧；内容行高度跟随 TitleBar().Height 以与红绿灯垂直居中对齐。
+// 窗口用 hiddenInset，红绿灯由系统画在左侧；内容行直接占满 TitleBar().Height 并垂直居中，
+// 与红绿灯中心线对齐。
 func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
 	if s.trash != nil {
 		s.trashTopBar(c, t, pal, g, w)
@@ -41,26 +42,39 @@ func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32
 	}
 	bar := c.TitleBar()
 	barH := s.topBarHeight(c)
-	left := bar.Left + 10
-	if left < 16 {
-		left = 16
+	leftPad := bar.Left + 12
+	if leftPad < 16 {
+		leftPad = 16
 	}
-	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).AlignItems(ui.Center).
-		Padding(0, 16, 0, left).DragWindow().Children(func() {
-		ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.78))
-		ui.Box(c).Grow(1)
-
-		filterAnchor := s.searchTop(c, t, pal, g, w, left)
-
-		ui.Box(c).Grow(1)
-		// 宽窗下补偿左侧红绿灯占宽，让搜索栏相对整窗真正居中、与下方单轴内容中线对齐。
-		if !g.narrow {
-			if bal := (left + 48) - (16 + 54); bal > 0 {
-				ui.Box(c).Width(bal)
-			}
+	const (
+		rightPad    = float32(16)
+		rightGap    = float32(2)
+		rightIconsW = float32(controlIcon*3) + rightGap*2
+		rightSlotW  = rightIconsW + rightPad
+	)
+	leftSlotW := leftPad
+	rightW := rightSlotW
+	if !g.narrow {
+		sideW := leftPad
+		if rightSlotW > sideW {
+			sideW = rightSlotW
 		}
-		var calAnchor ui.Element
-		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+		leftSlotW = sideW
+		rightW = sideW
+	}
+
+	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).DragWindow().
+		AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Width(leftSlotW).Shrink(0)
+
+		ui.Row(c).Grow(1).Height(barH).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			s.searchTop(c, t, pal, w, leftSlotW, rightW)
+		})
+
+		var filterAnchor, calAnchor ui.Element
+		ui.Row(c).Width(rightW).Height(barH).Shrink(0).Padding(0, rightPad, 0, 0).
+			Justify(ui.End).AlignItems(ui.Center).Gap(rightGap).Children(func() {
+			filterAnchor = s.filterButton(c, t, pal)
 			calAnchor = s.calendarButton(c, t, pal)
 			s.moreButton(c, t, pal)
 		})
@@ -76,21 +90,20 @@ func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32
 	})
 }
 
-// searchTop 是顶栏居中的常驻搜索区：可选标签筛选 chip、搜索框、筛选按钮。
-func (s *State) searchTop(c *ui.Context, t text, pal Palette, g geometry, w, left float32) ui.Element {
-	var filterEl ui.Element
-	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+// searchTop 是顶栏居中的纯搜索区：可选标签筛选 chip + 搜索框。
+func (s *State) searchTop(c *ui.Context, t text, pal Palette, w, leftW, rightW float32) {
+	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		chipW := float32(0)
 		if s.filterTag != nil {
 			chipW = s.filterChip(c, t, pal)
 		}
-		avail := w - left - 16 - 56 - 56 - 24
+		avail := w - leftW - rightW - 24
 		base := float32(280)
 		if avail < base {
 			base = avail
 		}
-		if base < 150 {
-			base = 150
+		if base < 140 {
+			base = 140
 		}
 		fieldW := base - chipW
 		if fieldW < 100 {
@@ -119,9 +132,7 @@ func (s *State) searchTop(c *ui.Context, t text, pal Palette, g geometry, w, lef
 			s.search.due = time.Time{}
 			s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
 		}
-		filterEl = s.filterButton(c, t, pal)
 	})
-	return filterEl
 }
 
 // filterChip 是「#标签 ×」；返回它占的宽度。

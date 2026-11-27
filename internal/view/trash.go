@@ -290,50 +290,50 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 	rowBg = rowEl.AnimateColor("trash-row-bg", targetRowBg, rowHoverAnim)
 	dotColor = rowEl.AnimateColor("trash-row-dot", targetDot, rowHoverAnim)
 	rowEl.Children(func() {
-			ui.Box(c).Width(g.bodyX)
-			ui.Column(c).Width(g.bodyW).Gap(5).Children(func() {
-				ui.Row(c).Width(g.bodyW).Height(20).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, s.trashClock(ev)).NoWrap().Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-					if cleanable {
-						ui.Text(c, t.cleanable).FontSize(11).TextColor(pal.Muted)
-					}
-					ui.Box(c).Grow(1)
-					if selected || hovered {
-						restore := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.restore)
-						restore = paperHover(restore, pal, true)
-						restore.Children(func() {
-							ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
-						})
-						if restore.Clicked() {
-							s.restoreFromTrash(c, ev)
-						}
-						purge := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.deletePermanently)
-						purge = paperHover(purge, pal, true)
-						purge.Children(func() {
-							ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
-						})
-						if purge.Clicked() {
-							s.purgeFromTrash(c, ev)
-						}
-					}
-				})
-				if body != "" {
-					ui.Text(c, body).FontSize(g.bodySize).LineHeight(g.bodyLH).TextColor(pal.Muted)
+		ui.Box(c).Width(g.bodyX)
+		ui.Column(c).Width(g.bodyW).Gap(5).Children(func() {
+			ui.Row(c).Width(g.bodyW).Height(20).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, s.trashClock(ev)).NoWrap().Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+				if cleanable {
+					ui.Text(c, t.cleanable).FontSize(11).TextColor(pal.Muted)
 				}
-				if len(ev.Attachments) > 0 || len(ev.Tags) > 0 {
-					ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
-						if n := len(ev.Attachments); n > 0 {
-							ui.Text(c, t.attachments(n)).FontSize(11).TextColor(pal.Muted)
-						}
-						for _, tag := range ev.Tags {
-							ui.Box(c).Padding(1, 6).Radius(radiusPill).Background(pal.Surface).Children(func() {
-								ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
-							})
-						}
+				ui.Box(c).Grow(1)
+				if selected || hovered {
+					restore := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.restore)
+					restore = paperHover(restore, pal, true)
+					restore.Children(func() {
+						ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
 					})
+					if restore.Clicked() {
+						s.restoreFromTrash(c, ev)
+					}
+					purge := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.deletePermanently)
+					purge = paperHover(purge, pal, true)
+					purge.Children(func() {
+						ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
+					})
+					if purge.Clicked() {
+						s.purgeFromTrash(c, ev)
+					}
 				}
 			})
+			if body != "" {
+				ui.Text(c, body).FontSize(g.bodySize).LineHeight(g.bodyLH).TextColor(pal.Muted)
+			}
+			if len(ev.Attachments) > 0 || len(ev.Tags) > 0 {
+				ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
+					if n := len(ev.Attachments); n > 0 {
+						ui.Text(c, t.attachments(n)).FontSize(11).TextColor(pal.Muted)
+					}
+					for _, tag := range ev.Tags {
+						ui.Box(c).Padding(1, 6).Radius(radiusPill).Background(pal.Surface).Children(func() {
+							ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
+						})
+					}
+				})
+			}
 		})
+	})
 
 	if rowEl.RowClicked() {
 		if s.trash != nil {
@@ -468,17 +468,17 @@ func (s *State) cleanUpTrash(c *ui.Context) {
 func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
 	bar := c.TitleBar()
 	barH := s.topBarHeight(c)
-	left := bar.Left + 10
+	left := bar.Left + 12
 	if left < 16 {
 		left = 16
 	}
-	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).AlignItems(ui.Center).
-		Padding(0, 12, 0, left).DragWindow().Children(func() {
+	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).DragWindow().
+		AlignItems(ui.Center).Padding(0, 16, 0, left).Children(func() {
 		back := iconButtonSized(c, pal, iconChevronL, t.backToTimeline, t.backToTimeline, controlIcon, 16)
 		if back.Clicked() {
 			s.exitTrash(c)
 		}
-		ui.Text(c, t.recycleBin).Padding(0, 0, 0, 8).FontSize(sizeTitle).FontWeight(600).TextColor(pal.Ink)
+		ui.Text(c, t.recycleBin).Padding(0, 0, 0, 6).FontSize(14).FontWeight(600).TextColor(pal.Ink)
 		ui.Box(c).Grow(1)
 
 		n := s.cleanableCount(s.nowAt(c))
