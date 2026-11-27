@@ -524,9 +524,14 @@ func (s *State) View(c *ui.Context) {
 
 	headers := make(map[model.Day]ui.Element)
 	var listEl ui.Element
+	topH := s.topBarHeight(c)
+	listH := h - topH
+	if listH < 0 {
+		listH = 0
+	}
 	ui.Column(c).Fill().Background(pal.Paper).Children(func() {
 		s.topBar(c, t, pal, g, w)
-		ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Width(w).Height(listH).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Fill().MaxWidth(g.contentW).Children(func() {
 				listEl = ui.List(c, &s.list, len(rows), func(i int) {
 					switch r := rows[i]; r.kind {
@@ -2147,7 +2152,7 @@ func (s *State) loadingRow(c *ui.Context, t text, pal Palette, g geometry) {
 
 // bottomSpacerRow 给列表末尾留出呼吸空间，避免最后一条记录的标签贴边裁切。
 func (s *State) bottomSpacerRow(c *ui.Context, pal Palette, g geometry) {
-	ui.Box(c).Width(g.contentW).Height(16).Draw(func(p *ui.Painter, box ui.Rect) {
+	ui.Box(c).Width(g.contentW).Height(24).Draw(func(p *ui.Painter, box ui.Rect) {
 		p.Fill(box, pal.Paper, 0)
 	})
 }

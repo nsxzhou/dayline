@@ -10,20 +10,28 @@ import (
 	"github.com/nsxzhou/dayline/internal/model"
 )
 
-// topBar 是 44px 的自定义顶栏：左字标、居中常驻搜索胶囊 + 标签筛选、右固定日历与更多。
+func (s *State) topBarHeight(c *ui.Context) float32 {
+	if bar := c.TitleBar(); bar.Height > 0 {
+		return bar.Height
+	}
+	return 44
+}
+
+// topBar 是自定义顶栏：左字标、居中常驻搜索胶囊 + 标签筛选、右固定日历与更多。
 //
-// 窗口用 hiddenInset，红绿灯由系统画在这一行左侧；右侧功能按钮始终常驻不消失。
+// 窗口用 hiddenInset，红绿灯由系统画在左侧；内容行高度跟随 TitleBar().Height 以与红绿灯垂直居中对齐。
 func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
 	if s.trash != nil {
 		s.trashTopBar(c, t, pal, g, w)
 		return
 	}
 	bar := c.TitleBar()
+	barH := s.topBarHeight(c)
 	left := bar.Left + 10
 	if left < 16 {
 		left = 16
 	}
-	ui.Row(c).Width(w).Height(44).Background(pal.Paper).AlignItems(ui.Center).
+	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).AlignItems(ui.Center).
 		Padding(0, 16, 0, left).DragWindow().Children(func() {
 		ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.78))
 		ui.Box(c).Grow(1)

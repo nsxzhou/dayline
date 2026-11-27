@@ -467,11 +467,12 @@ func (s *State) cleanUpTrash(c *ui.Context) {
 // trashTopBar 是回收站视图的顶栏：返回、标题、可清理计数、清理与更多。
 func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
 	bar := c.TitleBar()
+	barH := s.topBarHeight(c)
 	left := bar.Left + 10
 	if left < 16 {
 		left = 16
 	}
-	ui.Row(c).Width(w).Height(44).Background(pal.Paper).AlignItems(ui.Center).
+	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).AlignItems(ui.Center).
 		Padding(0, 12, 0, left).DragWindow().Children(func() {
 		back := iconButtonSized(c, pal, iconChevronL, t.backToTimeline, t.backToTimeline, controlIcon, 16)
 		if back.Clicked() {
