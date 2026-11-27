@@ -1,0 +1,104 @@
+[
+  {
+    "file": "01-single-axis.png",
+    "target": "/Users/zhouzirui/code/Dayline/.oil-ui/dayline-ui/explore/01-single-axis.html",
+    "name": "01 · 静谧单轴流（推荐）",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "02-card-stream.png",
+    "target": "/Users/zhouzirui/code/Dayline/.oil-ui/dayline-ui/explore/02-card-stream.html",
+    "name": "02 · 纯净卡片流",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "03-dual-lock.png",
+    "target": "/Users/zhouzirui/code/Dayline/.oil-ui/dayline-ui/explore/03-dual-lock.html",
+    "name": "03 · 双轴对齐手账",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "sheet.png",
+    "width": 2000,
+    "height": 480,
+    "columns": 3,
+    "items": [
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 24,
+        "y": 24,
+        "label": "01 · 静谧单轴流（推荐）",
+        "labelY": 432
+      },
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 680,
+        "y": 24,
+        "label": "02 · 纯净卡片流",
+        "labelY": 432
+      },
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 1336,
+        "y": 24,
+        "label": "03 · 双轴对齐手账",
+        "labelY": 432
+      }
+    ],
+    "issues": []
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "title": "Dayline 主窗口重构方向对比",
+  "nativeViewport": "760x820",
+  "candidates": [
+    {
+      "source": "01-single-axis.html",
+      "name": "01 · 静谧单轴流（推荐）",
+      "concept": "把全部内容锁定在单一 600px 纵轴，顶栏三键永驻、检索条同宽下沉、时间归位条目内、单击正文直达编辑。",
+      "typography": "PingFang SC / SF Pro Text 15px + SF Mono 11.5px",
+      "palette": ["#FFFFFF", "#F5F5F7", "#1D1D1F", "#007AFF"],
+      "traits": ["单轴零错位", "顶栏常驻 📅 🔍 ···", "去蓝框单击直改"],
+      "interactive": true
+    },
+    {
+      "source": "02-card-stream.html",
+      "name": "02 · 纯净卡片流",
+      "concept": "顶栏居中常驻搜索胶囊，下方以独立圆角卡片自然分组，彻底取消时间脊线与水平分隔线。",
+      "typography": "PingFang SC 15px + SF Mono 11px",
+      "palette": ["#FAFAFB", "#FFFFFF", "#F2F2F5", "#007AFF"],
+      "traits": ["三段式常驻搜索", "独立轻卡片", "卡片就地编辑"],
+      "interactive": true
+    },
+    {
+      "source": "03-dual-lock.html",
+      "name": "03 · 双轴对齐手账",
+      "concept": "保留左侧 56px 时间列与动态微脊线，但将检索条、悬停底与编辑框严格锁死在右侧 540px 内容柱内。",
+      "typography": "PingFang SC 15px + SF Mono 11px",
+      "palette": ["#FFFFFF", "#F5F5F7", "#1D1D1F", "#007AFF"],
+      "traits": ["外时间柱内卡片", "右柱严格对齐", "悬停不越界"],
+      "interactive": true
+    }
+  ]
+}

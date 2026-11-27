@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 · 静谧单轴流</title>
+<style>
+  :root {
+    --paper: #FFFFFF;
+    --surface: #F5F5F7;
+    --surface2: #F8F8FA;
+    --hover: #F2F2F4;
+    --ink: #1D1D1F;
+    --muted: #6E6E73;
+    --border: rgba(0,0,0,0.08);
+    --border-strong: rgba(0,0,0,0.15);
+    --accent: #007AFF;
+    --selection: rgba(0,122,255,0.12);
+    --focus: rgba(0,122,255,0.45);
+    --danger: #D70015;
+    --mono: "SF Mono", ui-monospace, Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+  }
+  [data-theme="dark"] {
+    --paper: #161618;
+    --surface: #202024;
+    --surface2: #1C1C1F;
+    --hover: #26262A;
+    --ink: #F5F5F7;
+    --muted: #98989D;
+    --border: rgba(255,255,255,0.09);
+    --border-strong: rgba(255,255,255,0.16);
+    --accent: #0A84FF;
+    --selection: rgba(10,132,255,0.20);
+    --focus: rgba(10,132,255,0.55);
+    --danger: #FF453A;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ECECEE; font-family: var(--sans); color: var(--ink); }
+  [data-theme="dark"] body { background: #0C0C0E; }
+  .stage {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .window {
+    width: 760px; height: 820px; background: var(--paper); border-radius: 14px;
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 22px 60px rgba(0,0,0,0.12);
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  .topbar {
+    height: 44px; flex: 0 0 44px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid transparent;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 14px; }
+  .lights { display: flex; gap: 8px; }
+  .light { width: 12px; height: 12px; border-radius: 50%; }
+  .light.r { background: #FF5F57; } .light.y { background: #FEBC2E; } .light.g { background: #28C840; }
+  .brand { font-size: 13px; font-weight: 600; color: var(--ink); opacity: 0.78; letter-spacing: -0.01em; }
+  .topbar-actions { display: flex; align-items: center; gap: 4px; position: relative; }
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 6px; border: none; background: transparent;
+    color: var(--muted); cursor: pointer; display: grid; place-items: center;
+    transition: background .12s, color .12s;
+  }
+  .icon-btn:hover { background: var(--hover); color: var(--ink); }
+  .icon-btn.active { color: var(--accent); background: var(--selection); }
+
+  .scroll {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+    padding: 8px 0 32px;
+  }
+  .col { width: 600px; max-width: calc(100% - 48px); }
+
+  /* 同宽下沉检索条：不取代顶栏，严格对齐内容列 600px */
+  .search-drawer {
+    width: 600px; max-width: calc(100% - 48px);
+    margin: 4px auto 10px; padding: 8px 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    display: none; align-items: center; gap: 8px;
+  }
+  .search-drawer.open { display: flex; }
+  .search-input-wrap { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .search-input {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-size: 13.5px; color: var(--ink); font-family: var(--sans);
+  }
+  .search-input::placeholder { color: var(--muted); opacity: 0.75; }
+  .pill-btn {
+    height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--paper); color: var(--muted); font-size: 11.5px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .pill-btn:hover { color: var(--ink); background: var(--hover); }
+  .pill-btn.active { color: var(--accent); border-color: var(--focus); background: var(--selection); }
+  .count-meta { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+
+  /* 回到今天横条 */
+  .jump-banner {
+    display: none; align-items: center; justify-content: space-between;
+    padding: 8px 12px; margin-bottom: 12px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; color: var(--muted);
+  }
+  .jump-banner.open { display: flex; }
+
+  /* 日期头：单轴左缘对齐 */
+  .day-header {
+    display: flex; align-items: baseline; gap: 10px; padding: 14px 0 10px;
+    cursor: pointer; border-radius: 6px;
+  }
+  .day-header.past { margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--border); }
+  .day-title { font-size: 20px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; }
+  .day-header.past .day-title { font-size: 15px; }
+  .day-sub { font-size: 12px; color: var(--muted); }
+  .day-header:hover .day-title { color: var(--accent); }
+
+  /* 速记卡：严格与 600px 同宽对齐 */
+  .composer {
+    border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+    padding: 12px 14px; margin-bottom: 12px; transition: border-color .15s, background .15s;
+  }
+  .composer.expanded { background: var(--surface2); border-color: var(--focus); }
+  .composer-top { display: flex; align-items: center; gap: 10px; }
+  .dot-now { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 6px; }
+  .composer-input {
+    flex: 1; border: none; outline: none; background: transparent; resize: none;
+    font-family: var(--sans); font-size: 15px; line-height: 1.55; color: var(--ink);
+    min-height: 24px;
+  }
+  .composer-input::placeholder { color: var(--muted); opacity: 0.7; }
+  .composer-inline-tools { display: flex; align-items: center; gap: 8px; }
+  .composer.expanded .composer-inline-tools { display: none; }
+  .kbd { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .composer-footer {
+    display: none; align-items: center; justify-content: space-between;
+    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .composer.expanded .composer-footer { display: flex; }
+  .btn-primary {
+    height: 28px; padding: 0 13px; border-radius: 6px; border: none;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .btn-ghost {
+    height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--paper); color: var(--muted); font-size: 12px; cursor: pointer;
+  }
+
+  /* 单轴条目：时间归位到条目顶部，无通栏大蓝框 */
+  .entry-group { position: relative; }
+  .entry {
+    position: relative; padding: 11px 12px 11px 22px; margin: 2px -12px;
+    border-radius: 10px; cursor: pointer; transition: background .12s;
+  }
+  .entry:hover { background: var(--hover); }
+  .entry.editing {
+    background: var(--surface2); border: 1px solid var(--focus);
+    padding: 12px 14px; margin: 6px 0; cursor: default;
+  }
+  /* 微脊线：同天 ≥2 条时才出现，完全内置在内容左缘内 */
+  .entry-group.multi .entry::before {
+    content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 1px; background: var(--border);
+  }
+  .entry-group.multi .entry:first-child::before { top: 20px; }
+  .entry-group.multi .entry:last-child::before { bottom: calc(100% - 20px); }
+  .entry::after {
+    content: ""; position: absolute; left: 9.5px; top: 17px; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--border-strong); transition: background .12s;
+  }
+  .entry:hover::after { background: var(--accent); }
+  .entry.editing::before, .entry.editing::after { display: none; }
+
+  .entry-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 4px; min-height: 20px;
+  }
+  .entry-time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .entry-actions {
+    opacity: 0; display: flex; align-items: center; gap: 4px; transition: opacity .12s;
+  }
+  .entry:hover .entry-actions { opacity: 1; }
+  .mini-act {
+    height: 22px; padding: 0 7px; border-radius: 5px; border: none;
+    background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer;
+  }
+  .mini-act:hover { background: var(--paper); color: var(--ink); }
+  .mini-act.danger:hover { color: var(--danger); }
+
+  .entry-body { font-size: 15px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .tag {
+    font-size: 11px; color: var(--muted); background: var(--surface);
+    padding: 2px 7px; border-radius: 5px; border: none; cursor: pointer;
+  }
+  .tag:hover { color: var(--ink); background: var(--border); }
+
+  /* 浮层：日历与标签 */
+  .popover {
+    position: absolute; top: 46px; right: 16px; width: 256px;
+    background: var(--paper); border: 1px solid var(--border-strong); border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.14); padding: 12px; z-index: 20; display: none;
+  }
+  .popover.open { display: block; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .cal-title { font-size: 13px; font-weight: 600; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .cal-wd { font-size: 10px; color: var(--muted); padding: 4px 0; }
+  .cal-day {
+    height: 30px; border-radius: 6px; border: none; background: transparent; color: var(--muted);
+    font-family: var(--mono); font-size: 11.5px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px; opacity: 0.35; cursor: default;
+  }
+  .cal-day.enabled { opacity: 1; color: var(--ink); cursor: pointer; }
+  .cal-day.enabled:hover { background: var(--hover); }
+  .cal-day.today { box-shadow: inset 0 0 0 1.5px var(--focus); font-weight: 600; }
+  .cal-day.selected { background: var(--selection); color: var(--accent); font-weight: 600; }
+  .cal-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--muted); }
+  .cal-day.today .cal-dot, .cal-day.selected .cal-dot { background: var(--accent); }
+  .cal-foot {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted);
+  }
+  .link-accent { background: none; border: none; color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="window" id="win">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
+        <span class="brand">Dayline</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btn-theme" title="切换浅/深色">◐</button>
+        <button class="icon-btn" id="btn-cal" title="跳转到日期 ⌘K">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3.5V6.5M16 3.5V6.5M3.5 9.5h17" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-search" title="搜索 ⌘F">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 21 21" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" title="更多：回收站 / 导出 / 设置">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>
+        </button>
+      </div>
+      <div class="popover" id="cal-pop">
+        <div class="cal-head">
+          <span class="cal-title">2026年11月</span>
+          <div><button class="mini-act" id="cal-prev">‹</button><button class="mini-act" disabled>›</button></div>
+        </div>
+        <div class="cal-grid" id="cal-grid"></div>
+        <div class="cal-foot"><span>共 4 天有记录</span><button class="link-accent" id="cal-today">今天</button></div>
+      </div>
+    </header>
+
+    <div class="search-drawer" id="search-drawer">
+      <div class="search-input-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 21 21" stroke-linecap="round"/></svg>
+        <input class="search-input" id="search-input" placeholder="搜索正文或标签…（顶栏按钮始终保留）">
+      </div>
+      <button class="pill-btn" id="tag-chip">#dayline</button>
+      <span class="count-meta" id="search-count"></span>
+      <button class="pill-btn" id="btn-close-search">关闭</button>
+    </div>
+
+    <main class="scroll">
+      <div class="col" id="feed">
+        <div class="jump-banner" id="jump-banner">
+          <span id="jump-text">正在浏览 11月19日 起的历史记录</span>
+          <button class="pill-btn" id="btn-back-today">回到今天</button>
+        </div>
+        <div id="timeline"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<script>
+const entries = [
+  { id: '1', day: '2026-11-27', label: '今天', sub: '十一月 · 周五', time: '08:29', body: '测试 — 单击任意条目正文即可原地编辑，不再出现通栏大蓝框。', tags: ['dayline'] },
+  { id: '2', day: '2026-11-27', label: '今天', sub: '十一月 · 周五', time: '07:15', body: '把顶栏、日期头、速记卡、检索条与记录列表锁定在同一个 600px 纵轴上，视觉立刻干净齐整。', tags: ['design'] },
+  { id: '3', day: '2026-11-26', label: '昨天', sub: '十一月 · 周四', time: '21:10', body: '同一天有多条记录时，只用一条轻 1px 微脊线内置串起节点；单条记录保持完全留白。', tags: ['dayline', 'life'] },
+  { id: '4', day: '2026-11-19', label: '11月19日', sub: '周四', time: '16:40', body: '历史回看示例：点击右上角日历或任意日期标题，可直达当天的历史切片。', tags: ['reading'] },
+];
+let state = { query: '', tag: '', editingId: null, jumpedDay: '' };
+const tl = document.getElementById('timeline');
+
+function render() {
+  const q = state.query.trim().toLowerCase();
+  const list = entries.filter(e => {
+    if (state.jumpedDay && e.day > state.jumpedDay) return false;
+    if (state.tag && !e.tags.includes(state.tag)) return false;
+    if (q && !e.body.toLowerCase().includes(q) && !e.tags.some(t => t.includes(q))) return false;
+    return true;
+  });
+  document.getElementById('search-count').textContent = (q || state.tag) ? `${list.length} 条` : '';
+  document.getElementById('jump-banner').classList.toggle('open', !!state.jumpedDay);
+  document.getElementById('jump-text').textContent = `正在浏览 ${state.jumpedDay === '2026-11-19' ? '11月19日' : state.jumpedDay} 起的历史记录`;
+
+  let html = '';
+  if (!state.jumpedDay && !q && !state.tag) {
+    html += `
+      <div class="day-header" onclick="toggleCal()"><span class="day-title">今天</span><span class="day-sub">十一月 · 周五</span></div>
+      <div class="composer" id="composer">
+        <div class="composer-top">
+          <span class="dot-now"></span>
+          <textarea class="composer-input" id="comp-in" rows="1" placeholder="记下此刻… (12:45)"></textarea>
+          <div class="composer-inline-tools"><span class="kbd">📎</span><span class="kbd">⌘↩</span></div>
+        </div>
+        <div class="composer-footer">
+          <span class="kbd">现在 12:45 · 可拖入图片或添加标签</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-ghost" onclick="collapseComp(event)">收起</button>
+            <button class="btn-primary" onclick="addEntry(event)">记录</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  const byDay = [];
+  list.forEach(e => {
+    let g = byDay.find(x => x.day === e.day);
+    if (!g) { g = { day: e.day, label: e.label, sub: e.sub, items: [] }; byDay.push(g); }
+    g.items.push(e);
+  });
+  byDay.forEach((g, gi) => {
+    if (!(gi === 0 && !state.jumpedDay && !q && !state.tag)) {
+      html += `<div class="day-header ${gi > 0 || state.jumpedDay ? 'past' : ''}" onclick="toggleCal()"><span class="day-title">${g.label}</span><span class="day-sub">${g.sub}</span></div>`;
+    }
+    html += `<div class="entry-group ${g.items.length >= 2 ? 'multi' : ''}">`;
+    g.items.forEach(e => {
+      if (state.editingId === e.id) {
+        html += `<div class="entry editing">
+          <textarea class="composer-input" id="edit-in" rows="3">${e.body}</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+            <button class="btn-ghost" onclick="cancelEdit()">取消</button>
+            <button class="btn-primary" onclick="saveEdit('${e.id}')">保存</button>
+          </div></div>`;
+      } else {
+        html += `<div class="entry" onclick="startEdit('${e.id}')">
+          <div class="entry-meta">
+            <span class="entry-time">${e.time}</span>
+            <div class="entry-actions" onclick="event.stopPropagation()">
+              <button class="mini-act" onclick="startEdit('${e.id}')">编辑</button>
+              <button class="mini-act danger" onclick="delEntry('${e.id}')">删除</button>
+            </div>
+          </div>
+          <div class="entry-body">${e.body}</div>
+          ${e.tags.length ? `<div class="tags" onclick="event.stopPropagation()">${e.tags.map(t => `<button class="tag" onclick="filterTag('${t}')">#${t}</button>`).join('')}</div>` : ''}
+        </div>`;
+      }
+    });
+    html += `</div>`;
+  });
+  tl.innerHTML = html;
+  const ci = document.getElementById('comp-in');
+  if (ci) ci.onfocus = () => { document.getElementById('composer').classList.add('expanded'); ci.rows = 3; };
+}
+function collapseComp(ev) { ev.stopPropagation(); document.getElementById('composer').classList.remove('expanded'); }
+function addEntry(ev) {
+  ev.stopPropagation();
+  const v = document.getElementById('comp-in').value.trim();
+  if (!v) return;
+  entries.unshift({ id: String(Date.now()), day: '2026-11-27', label: '今天', sub: '十一月 · 周五', time: '12:46', body: v, tags: [] });
+  render();
+}
+function startEdit(id) { state.editingId = id; render(); document.getElementById('edit-in')?.focus(); }
+function cancelEdit() { state.editingId = null; render(); }
+function saveEdit(id) {
+  const v = document.getElementById('edit-in').value.trim();
+  const item = entries.find(x => x.id === id);
+  if (item && v) item.body = v;
+  state.editingId = null; render();
+}
+function delEntry(id) { const idx = entries.findIndex(x => x.id === id); if (idx >= 0) entries.splice(idx, 1); render(); }
+function filterTag(t) {
+  state.tag = state.tag === t ? '' : t;
+  document.getElementById('search-drawer').classList.add('open');
+  document.getElementById('btn-search').classList.add('active');
+  document.getElementById('tag-chip').classList.toggle('active', state.tag === 'dayline');
+  render();
+}
+function toggleCal() {
+  const p = document.getElementById('cal-pop');
+  p.classList.toggle('open');
+  document.getElementById('btn-cal').classList.toggle('active', p.classList.contains('open'));
+}
+document.getElementById('btn-cal').onclick = toggleCal;
+document.getElementById('btn-search').onclick = () => {
+  const d = document.getElementById('search-drawer');
+  d.classList.toggle('open');
+  document.getElementById('btn-search').classList.toggle('active', d.classList.contains('open'));
+  if (d.classList.contains('open')) document.getElementById('search-input').focus();
+};
+document.getElementById('btn-close-search').onclick = () => {
+  state.query = ''; state.tag = '';
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-drawer').classList.remove('open');
+  document.getElementById('btn-search').classList.remove('active');
+  document.getElementById('tag-chip').classList.remove('active');
+  render();
+};
+document.getElementById('search-input').oninput = e => { state.query = e.target.value; render(); };
+document.getElementById('tag-chip').onclick = () => filterTag('dayline');
+document.getElementById('btn-back-today').onclick = () => { state.jumpedDay = ''; render(); };
+document.getElementById('cal-today').onclick = () => { state.jumpedDay = ''; toggleCal(); render(); };
+document.getElementById('btn-theme').onclick = () => {
+  const el = document.documentElement;
+  el.setAttribute('data-theme', el.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+};
+
+const grid = document.getElementById('cal-grid');
+['日','一','二','三','四','五','六'].forEach(w => grid.innerHTML += `<div class="cal-wd">${w}</div>`);
+const has = new Set([19, 25, 26, 27]);
+for (let d = 1; d <= 30; d++) {
+  const cls = [d === 27 ? 'today selected' : '', has.has(d) ? 'enabled' : ''].join(' ');
+  const btn = document.createElement('button');
+  btn.className = 'cal-day ' + cls;
+  btn.innerHTML = `<span>${d}</span>${has.has(d) ? '<span class="cal-dot"></span>' : '<span style="height:3px"></span>'}`;
+  if (has.has(d)) btn.onclick = () => { state.jumpedDay = d === 27 ? '' : `2026-11-${d}`; toggleCal(); render(); };
+  grid.appendChild(btn);
+}
+render();
+</script>
+</body>
+</html>
