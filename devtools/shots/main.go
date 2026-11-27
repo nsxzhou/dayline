@@ -62,6 +62,12 @@ func main() {
 		keys.Frame()
 		saveImage(keys.Image(), filepath.Join(*out, "main-keys-"+suffix+".png"))
 
+		cal := fixture(now, dark)
+		calT := ui.NewTester(cal.View, 760, 820)
+		calT.Key(ui.Cmd, ui.KeyK)
+		calT.Frame()
+		saveImage(calT.Image(), filepath.Join(*out, "calendar-"+suffix+".png"))
+
 		edge := view.NewEdgeState(base)
 		render(edge.PanelView, 340, 800, filepath.Join(*out, "panel-"+suffix+".png"))
 		render(edge.RailView, 36, 124, filepath.Join(*out, "rail-"+suffix+".png"))

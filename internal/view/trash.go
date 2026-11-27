@@ -201,13 +201,16 @@ func (s *State) trashRows(today model.Day) []row {
 func (s *State) trashHeaderRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
 	ui.Row(c).Width(g.contentW).Height(40).Background(pal.Paper).AlignItems(ui.Center).
 		Draw(func(p *ui.Painter, box ui.Rect) {
-			p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y + box.H - 1, W: g.bodyW, H: 1}, pal.Border, 0)
+			p.Fill(box, pal.Paper, 0)
+			p.Fill(ui.Rect{X: box.X + g.bandX(), Y: box.Y + box.H - 1, W: g.bandW(), H: 1}, pal.Border, 0)
 		}).
 		Children(func() {
-			ui.Box(c).Width(g.bodyX)
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Box(c).Width(g.bandX())
+			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
 				ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
-				ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+				ui.Box(c).Padding(0, 0, 1, 0).Children(func() {
+					ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+				})
 			})
 		})
 }
@@ -245,91 +248,90 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 	expanded := s.trash != nil && s.trash.expanded[id]
 	now := s.nowAt(c)
 	cleanable := cleanableEntry(ev, now)
-	bodyW := g.contentW - g.bodyX - 104
-	if bodyW < 120 {
-		bodyW = 120
-	}
 	body := ev.Entry.Body
 	if !expanded {
 		body = firstLines(body, 2)
 	}
 
+	var rowBg, dotColor ui.Color
 	rowEl := ui.Row(c).Width(g.contentW).Padding(g.rowPadY, 0, g.rowPadY, 0).AlignItems(ui.Start).
+		Cursor(ui.CursorPointer).
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			p.Fill(box, pal.Paper, 0)
-			if selected || hovered {
-				p.Fill(inset(box, 2), pal.SurfaceHover, 8)
+			if rowBg.A > 0 {
+				p.Fill(rowHighlightRect(box, g), rowBg, 10)
 			}
+			x := box.X + g.spineX
+			y := box.Y + g.rowPadY + 10
 			if r.hasSpine {
-				x := box.X + g.spineX
-				y := box.Y + g.rowPadY + g.bodyLineH()/2
 				if r.spineTop {
 					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, pal.Border, 0)
 				}
 				if r.spineBottom {
 					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, pal.Border, 0)
 				}
-				dot := pal.BorderStrong
-				if selected || hovered {
-					dot = pal.Accent
-				}
-				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dot, 2.5)
 			}
+			p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor, 2.5)
 		}).
 		DrawOver(func(p *ui.Painter, box ui.Rect) {
 			if selected && c.FocusWithin(s.list.Handle) {
-				p.Stroke(inset(box, 2), pal.Focus, 8, 2)
+				p.Stroke(rowHighlightRect(box, g), withAlpha(pal.Accent, 0.45), 10, 1.5)
 			}
-		}).
-		Children(func() {
-			if g.timePadL > 0 {
-				ui.Box(c).Width(g.timePadL)
-			}
-			ui.Column(c).Width(g.timeSlot).Padding(2, 0, 0, 0).Children(func() {
-				ui.Text(c, s.trashClock(ev)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
-					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-			})
-			ui.Box(c).Width(g.bodyX - g.timePadL - g.timeSlot)
-			ui.Column(c).Width(bodyW).Gap(6).Children(func() {
-				if body != "" {
-					ui.Text(c, body).FontSize(g.bodySize).LineHeight(g.bodyLH).TextColor(pal.Muted)
-				}
-				ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
-					if n := len(ev.Attachments); n > 0 {
-						ui.Text(c, t.attachments(n)).FontSize(11).TextColor(pal.Muted)
-					}
-					for _, tag := range ev.Tags {
-						ui.Box(c).Padding(1, 6).Radius(radiusPill).Background(pal.Surface).Children(func() {
-							ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
-						})
-					}
+		})
+	targetRowBg := ui.Transparent
+	targetDot := pal.BorderStrong
+	if selected {
+		targetRowBg = pal.Selection
+		targetDot = pal.Accent
+	} else if hovered {
+		targetRowBg = pal.RowHover
+		targetDot = pal.Accent
+	}
+	rowBg = rowEl.AnimateColor("trash-row-bg", targetRowBg, rowHoverAnim)
+	dotColor = rowEl.AnimateColor("trash-row-dot", targetDot, rowHoverAnim)
+	rowEl.Children(func() {
+			ui.Box(c).Width(g.bodyX)
+			ui.Column(c).Width(g.bodyW).Gap(5).Children(func() {
+				ui.Row(c).Width(g.bodyW).Height(20).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Text(c, s.trashClock(ev)).NoWrap().Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 					if cleanable {
 						ui.Text(c, t.cleanable).FontSize(11).TextColor(pal.Muted)
 					}
+					ui.Box(c).Grow(1)
+					if selected || hovered {
+						restore := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.restore)
+						restore = paperHover(restore, pal, true)
+						restore.Children(func() {
+							ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
+						})
+						if restore.Clicked() {
+							s.restoreFromTrash(c, ev)
+						}
+						purge := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.deletePermanently)
+						purge = paperHover(purge, pal, true)
+						purge.Children(func() {
+							ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
+						})
+						if purge.Clicked() {
+							s.purgeFromTrash(c, ev)
+						}
+					}
 				})
-			})
-			ui.Box(c).Width(104).AlignItems(ui.End).Children(func() {
-				if !selected && !hovered {
-					return
+				if body != "" {
+					ui.Text(c, body).FontSize(g.bodySize).LineHeight(g.bodyLH).TextColor(pal.Muted)
 				}
-				ui.Column(c).AlignItems(ui.End).Gap(6).Children(func() {
-					restore := ui.ButtonBase(c).Height(controlHit).Padding(0, 6).Radius(radiusSmall).Label(t.restore)
-					restore = paperHover(restore, pal, true)
-					restore.Children(func() {
-						ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
+				if len(ev.Attachments) > 0 || len(ev.Tags) > 0 {
+					ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
+						if n := len(ev.Attachments); n > 0 {
+							ui.Text(c, t.attachments(n)).FontSize(11).TextColor(pal.Muted)
+						}
+						for _, tag := range ev.Tags {
+							ui.Box(c).Padding(1, 6).Radius(radiusPill).Background(pal.Surface).Children(func() {
+								ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
+							})
+						}
 					})
-					if restore.Clicked() {
-						s.restoreFromTrash(c, ev)
-					}
-					purge := ui.ButtonBase(c).Height(controlHit).Padding(0, 6).Radius(radiusSmall).Label(t.deletePermanently)
-					purge = paperHover(purge, pal, true)
-					purge.Children(func() {
-						ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
-					})
-					if purge.Clicked() {
-						s.purgeFromTrash(c, ev)
-					}
-				})
+				}
 			})
 		})
 
@@ -349,7 +351,10 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 		}
 	})
 	if rowEl.Hovered() {
-		s.hoverRow = idx
+		if s.hoverRow != idx {
+			s.hoverRow = idx
+			c.Invalidate()
+		}
 		s.hoverSet = true
 	}
 }

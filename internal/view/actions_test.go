@@ -27,9 +27,17 @@ func actionState(t *testing.T, fake *fakeActions) *State {
 
 func selectFirst(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	if err := tt.Click("第一条记录"); err != nil {
-		t.Fatal(err)
+	tt.Key(0, ui.KeyDown)
+}
+
+func hoverFirst(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	r, ok := tt.Find("第一条记录")
+	if !ok {
+		t.Fatal("找不到第一条记录")
 	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
 }
 
 func editUpdated(t *testing.T, src app.EntryView, body string) app.EntryView {
@@ -52,7 +60,7 @@ func TestEntryMenuEditAndSave(t *testing.T) {
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
 
-	selectFirst(t, tt)
+	hoverFirst(t, tt)
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +165,7 @@ func TestEntryDuplicate(t *testing.T) {
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
 
-	selectFirst(t, tt)
+	hoverFirst(t, tt)
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +262,22 @@ func TestEditErrorStays(t *testing.T) {
 	}
 }
 
+func TestEntryClickOpensEditWithoutSelectionBox(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := actionState(t, fake)
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("第一条记录"); err != nil {
+		t.Fatal(err)
+	}
+	if s.edit == nil || s.edit.id != "e1" {
+		t.Fatalf("单击正文应直接进入编辑态: %+v", s.edit)
+	}
+	if s.selected != -1 || s.keyboardNav {
+		t.Errorf("鼠标单击不应留下选中蓝框: selected=%d keyboardNav=%v", s.selected, s.keyboardNav)
+	}
+}
+
 func TestEntryHoverShowsActions(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := actionState(t, fake)
@@ -282,9 +306,9 @@ func TestEntrySpaceTogglesLongBody(t *testing.T) {
 		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
-	tt.ClickAt(200, 250)
+	tt.Key(0, ui.KeyDown)
 	if s.selected != 2 {
-		t.Fatalf("点击后选中行 = %d", s.selected)
+		t.Fatalf("按 ↓ 后选中行 = %d", s.selected)
 	}
 	tt.Key(0, ui.KeySpace)
 	if st := s.md["e1"]; st == nil || !st.expanded {

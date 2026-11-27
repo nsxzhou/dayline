@@ -51,6 +51,12 @@ func TestSearchDebounceAndCount(t *testing.T) {
 	if !tt.HasText("2 条结果") {
 		t.Errorf("没有结果计数；现有文本 %q", tt.Texts())
 	}
+	if _, ok := tt.Find("跳转到日期"); !ok {
+		t.Errorf("搜索期间顶栏日历按钮不应消失")
+	}
+	if _, ok := tt.Find("更多"); !ok {
+		t.Errorf("搜索期间顶栏更多按钮不应消失")
+	}
 	if !tt.HasText("把评审意见整理成三条") || tt.HasText("周末去买咖啡") {
 		t.Errorf("结果行不对；现有文本 %q", tt.Texts())
 	}

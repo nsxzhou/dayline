@@ -41,9 +41,6 @@ type searchState struct {
 
 // searchActive 报告当前是否以搜索结果代替普通时间线。
 func (s *State) searchActive() bool {
-	if !s.search.open {
-		return false
-	}
 	return strings.TrimSpace(s.search.input) != "" || s.filterTag != nil
 }
 
@@ -84,12 +81,14 @@ func (s *State) clearSearch(c *ui.Context) {
 		s.search.restoreID = s.search.anchorID
 	}
 	s.search.anchorID = ""
+	s.list.Handle.Focus(c)
 	c.Invalidate()
 }
 
-// clearQuery 只清空关键词与筛选，但保留搜索行展开。
+// clearQuery 清空关键词与筛选。
 func (s *State) clearQuery(c *ui.Context) {
 	s.search.gen++
+	s.search.open = false
 	s.search.input = ""
 	s.search.appliedQuery = ""
 	s.search.appliedTag = ""
@@ -131,9 +130,6 @@ func (s *State) firstVisibleEntryID() string {
 
 // armSearch 在输入停顿 searchDelay 后发起查询；输入法组合期间不触发。
 func (s *State) armSearch(c *ui.Context) {
-	if !s.search.open {
-		return
-	}
 	q := strings.TrimSpace(s.search.input)
 	tag := s.searchTagKey()
 	if q == "" && tag == "" {
@@ -280,9 +276,9 @@ func (s *State) filteredTags() []model.TagUsage {
 	return out
 }
 
-// searchRows 是搜索结果的行：写作行、40px 日期头与条目。
+// searchRows 是搜索结果的行：写作行、结果计数行、38px 日期头与条目。
 func (s *State) searchRows() []row {
-	out := make([]row, 0, len(s.search.entries)+5)
+	out := make([]row, 0, len(s.search.entries)+6)
 	out = append(out, row{kind: rowComposer})
 	if len(s.search.entries) == 0 {
 		if s.search.settled && !s.search.failed {
@@ -291,7 +287,11 @@ func (s *State) searchRows() []row {
 		if s.loadingShown {
 			out = append(out, row{kind: rowLoading})
 		}
+		out = append(out, row{kind: rowBottomSpacer})
 		return out
+	}
+	if s.search.settled && !s.search.failed {
+		out = append(out, row{kind: rowSearchStatus})
 	}
 	last := model.Day("")
 	for _, ev := range s.search.entries {
@@ -304,7 +304,28 @@ func (s *State) searchRows() []row {
 	if s.loadingShown {
 		out = append(out, row{kind: rowLoading})
 	}
+	out = append(out, row{kind: rowBottomSpacer})
 	return out
+}
+
+// searchStatusRow 在搜索结果顶部显示命中条数与快捷清除入口。
+func (s *State) searchStatusRow(c *ui.Context, t text, pal Palette, g geometry) {
+	ui.Row(c).Width(g.contentW).Padding(4, 0, 4, 0).
+		Draw(func(p *ui.Painter, box ui.Rect) {
+			p.Fill(box, pal.Paper, 0)
+		}).
+		Children(func() {
+			ui.Box(c).Width(g.bandX())
+			ui.Row(c).Width(g.bandW()).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, t.searchResults(s.search.total)).FontSize(sizeMeta).
+					TextColor(pal.Muted).Role(ui.RoleStatus)
+				ui.Box(c).Grow(1)
+				b := textButton(c, pal, t.clearSearch, t.clearSearch)
+				if b.Clicked() {
+					s.clearSearch(c)
+				}
+			})
+		})
 }
 
 // updateEntry 把用例返回的记录同时写回时间线与搜索结果。
@@ -411,13 +432,16 @@ func highlightSpan(text, query string, pal Palette) ([]ui.Span, bool) {
 func (s *State) searchHeaderRow(c *ui.Context, r row, today model.Day, t text, pal Palette, g geometry) {
 	ui.Row(c).Width(g.contentW).Height(38).Background(pal.Paper).AlignItems(ui.Center).
 		Draw(func(p *ui.Painter, box ui.Rect) {
-			p.Fill(ui.Rect{X: box.X + g.bodyX, Y: box.Y + box.H - 1, W: g.bodyW, H: 1}, pal.Border, 0)
+			p.Fill(box, pal.Paper, 0)
+			p.Fill(ui.Rect{X: box.X + g.bandX(), Y: box.Y + box.H - 1, W: g.bandW(), H: 1}, pal.Border, 0)
 		}).
 		Children(func() {
-			ui.Box(c).Width(g.bodyX)
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Box(c).Width(g.bandX())
+			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
 				ui.Text(c, t.dayLabel(r.day, today)).FontSize(13).FontWeight(600).TextColor(pal.Ink)
-				ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+				ui.Box(c).Padding(0, 0, 1, 0).Children(func() {
+					ui.Text(c, t.daySub(r.day, today)).FontSize(11).TextColor(pal.Muted)
+				})
 			})
 		})
 }

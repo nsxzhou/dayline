@@ -64,6 +64,8 @@ type fakeActions struct {
 	tagUsages      []model.TagUsage
 	searchEntries  []app.EntryView
 	firstEntries   []app.EntryView
+	days           []model.Day
+	uptoCalls      []model.Day
 
 	// pick 是文件选择器“选中”的路径；nil 表示取消。
 	pick []string
@@ -87,6 +89,8 @@ type fakeActions struct {
 	onSearch     func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
 	onTagUsages  func(done func([]model.TagUsage, error))
 	onFirst      func(done func(app.TimelinePage, error))
+	onUpto       func(upto model.Day, done func(app.TimelinePage, error))
+	onDays       func(done func([]model.Day, error))
 	onTrash      func(done func([]app.EntryView, error))
 	onPurge      func(id, title, message, confirm, cancel string, done func(bool, error))
 	onPurgeOld   func(before time.Time, title, message, confirm, cancel string, done func(int, error))
@@ -195,6 +199,23 @@ func (f *fakeActions) FirstPage(done func(app.TimelinePage, error)) {
 		return
 	}
 	done(app.TimelinePage{Entries: f.firstEntries}, nil)
+}
+
+func (f *fakeActions) TimelineUpto(upto model.Day, done func(app.TimelinePage, error)) {
+	f.uptoCalls = append(f.uptoCalls, upto)
+	if f.onUpto != nil {
+		f.onUpto(upto, done)
+		return
+	}
+	done(app.TimelinePage{}, nil)
+}
+
+func (f *fakeActions) Days(done func([]model.Day, error)) {
+	if f.onDays != nil {
+		f.onDays(done)
+		return
+	}
+	done(f.days, nil)
 }
 
 func (f *fakeActions) Search(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error)) {

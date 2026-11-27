@@ -152,6 +152,14 @@ func (v viewActions) FirstPage(done func(app.TimelinePage, error)) {
 	v.app.FirstPageAsync(context.Background(), done)
 }
 
+func (v viewActions) TimelineUpto(upto model.Day, done func(app.TimelinePage, error)) {
+	v.app.TimelineFromAsync(context.Background(), upto, done)
+}
+
+func (v viewActions) Days(done func([]model.Day, error)) {
+	v.app.DaysAsync(context.Background(), done)
+}
+
 func (v viewActions) Search(query, tagKey string, after *app.TimelineCursor, done func(app.SearchPage, error)) {
 	v.app.SearchAsync(context.Background(), query, tagKey, after, done)
 }

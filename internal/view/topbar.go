@@ -10,9 +10,9 @@ import (
 	"github.com/nsxzhou/dayline/internal/model"
 )
 
-// topBar 是 44px 的自定义顶栏：轻盈原生的字标、搜索、标签筛选与更多。
+// topBar 是 44px 的自定义顶栏：左字标、居中常驻搜索胶囊 + 标签筛选、右固定日历与更多。
 //
-// 窗口用 hiddenInset，红绿灯由系统画在这一行左侧；内容整体从顶栏下方开始。
+// 窗口用 hiddenInset，红绿灯由系统画在这一行左侧；右侧功能按钮始终常驻不消失。
 func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
 	if s.trash != nil {
 		s.trashTopBar(c, t, pal, g, w)
@@ -24,61 +24,79 @@ func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32
 		left = 16
 	}
 	ui.Row(c).Width(w).Height(44).Background(pal.Paper).AlignItems(ui.Center).
-		Padding(0, 14, 0, left).DragWindow().Children(func() {
-		ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.72))
+		Padding(0, 16, 0, left).DragWindow().Children(func() {
+		ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.78))
 		ui.Box(c).Grow(1)
 
-		anchor := ui.Element{}
-		hasAnchor := false
-		if s.search.open {
-			s.searchTop(c, t, pal, g)
-			anchor, hasAnchor = s.filterButton(c, t, pal), true
-		} else {
-			s.searchButton(c, t, pal)
-			anchor, hasAnchor = s.moreButton(c, t, pal), true
+		filterAnchor := s.searchTop(c, t, pal, g, w, left)
+
+		ui.Box(c).Grow(1)
+		// 宽窗下补偿左侧红绿灯占宽，让搜索栏相对整窗真正居中、与下方单轴内容中线对齐。
+		if !g.narrow {
+			if bal := (left + 48) - (16 + 54); bal > 0 {
+				ui.Box(c).Width(bal)
+			}
 		}
-		if s.filterOpen && hasAnchor {
-			s.tagPopover(c, anchor, t, pal)
+		var calAnchor ui.Element
+		ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+			calAnchor = s.calendarButton(c, t, pal)
+			s.moreButton(c, t, pal)
+		})
+		if s.calendarOpen {
+			s.calendarPopover(c, calAnchor, t, pal)
+		}
+		if s.filterOpen {
+			s.tagPopover(c, filterAnchor, t, pal)
 		}
 	})
 }
 
-// searchTop 是展开态的搜索行：结果数、标签筛选 chip、搜索框、筛选按钮。
-func (s *State) searchTop(c *ui.Context, t text, pal Palette, g geometry) {
-	if s.searchActive() && s.search.settled && !g.narrow {
-		ui.Text(c, t.searchResults(s.search.total)).FontSize(sizeMeta).TextColor(pal.Muted).
-			Role(ui.RoleStatus).Padding(0, 6, 0, 6)
-	}
-	chipW := float32(0)
-	if s.filterTag != nil {
-		chipW = s.filterChip(c, t, pal)
-	}
-	base := float32(240)
-	if g.narrow {
-		base = 200
-	}
-	fieldW := base - chipW
-	if fieldW < 110 {
-		fieldW = 110
-	}
-	f := ui.SearchField(c, &s.search.input).Width(fieldW).Height(28).FontSize(sizeSmall).
-		Placeholder(t.searchPlaceholder).Label(t.searchLabel)
-	if s.search.focusNow {
-		f.Focus()
-		s.search.focusNow = false
-	}
-	if f.Changed() {
-		if strings.TrimSpace(s.search.input) == "" && s.filterTag == nil {
-			s.clearQuery(c)
-		} else {
-			s.search.due = c.Now().Add(searchDelay)
+// searchTop 是顶栏居中的常驻搜索区：可选标签筛选 chip、搜索框、筛选按钮。
+func (s *State) searchTop(c *ui.Context, t text, pal Palette, g geometry, w, left float32) ui.Element {
+	var filterEl ui.Element
+	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+		chipW := float32(0)
+		if s.filterTag != nil {
+			chipW = s.filterChip(c, t, pal)
 		}
-	}
-	s.search.composing = f.Composing()
-	if f.Submitted() && !f.Composing() {
-		s.search.due = time.Time{}
-		s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
-	}
+		avail := w - left - 16 - 56 - 56 - 24
+		base := float32(280)
+		if avail < base {
+			base = avail
+		}
+		if base < 150 {
+			base = 150
+		}
+		fieldW := base - chipW
+		if fieldW < 100 {
+			fieldW = 100
+		}
+		f := ui.SearchField(c, &s.search.input).Width(fieldW).Height(28).FontSize(sizeSmall).
+			Placeholder(t.searchPlaceholder).Label(t.searchLabel)
+		if s.search.focusNow {
+			f.Focus()
+			s.search.focusNow = false
+		}
+		if f.Changed() {
+			if strings.TrimSpace(s.search.input) == "" && s.filterTag == nil {
+				s.clearQuery(c)
+			} else {
+				if !s.search.open {
+					s.search.anchorID = s.firstVisibleEntryID()
+					s.search.open = true
+				}
+				s.search.due = c.Now().Add(searchDelay)
+			}
+		}
+		s.search.composing = f.Composing()
+		if f.Submitted() && !f.Composing() {
+			s.search.open = true
+			s.search.due = time.Time{}
+			s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
+		}
+		filterEl = s.filterButton(c, t, pal)
+	})
+	return filterEl
 }
 
 // filterChip 是「#标签 ×」；返回它占的宽度。
@@ -95,11 +113,9 @@ func (s *State) filterChip(c *ui.Context, t text, pal Palette) float32 {
 	if w > 104 {
 		w = 104
 	}
-	ui.Row(c).Width(w).Height(24).Shrink(0).Clip().Padding(0, 7).MarginEnd(8).Gap(4).Radius(radiusControl).
+	ui.Row(c).Width(w).Height(24).Shrink(0).Clip().Padding(0, 4, 0, 8).MarginEnd(8).Gap(3).Radius(radiusControl).
 		Background(pal.Surface).Border(1, pal.Border).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(w - 30).Height(24).Draw(func(p *ui.Painter, box ui.Rect) {
-			p.Text(box.X, box.Y+5, "#"+name, 11, pal.Ink)
-		})
+		ui.Text(c, "#"+name).Grow(1).NoWrap().FontSize(11).TextColor(pal.Ink)
 		x := iconButtonSized(c, pal, iconClose, t.clearTagFilter, t.clearTagFilter, 18, 10)
 		if x.Clicked() {
 			s.setFilter(c, nil)
@@ -108,15 +124,12 @@ func (s *State) filterChip(c *ui.Context, t text, pal Palette) float32 {
 	return w + 8
 }
 
-func (s *State) searchButton(c *ui.Context, t text, pal Palette) {
-	b := iconButton(c, pal, iconSearch, t.searchLabel, t.searchLabel)
-	if b.Clicked() {
-		s.openSearch(c)
-	}
-}
-
 func (s *State) filterButton(c *ui.Context, t text, pal Palette) ui.Element {
-	b := iconButton(c, pal, iconFilter, t.filterByTag, t.filterByTag)
+	tint := pal.Muted
+	if s.filterOpen || s.filterTag != nil {
+		tint = pal.Accent
+	}
+	b := iconButtonTint(c, pal, iconFilter, t.filterByTag, t.filterByTag, controlIcon, 15, tint)
 	if b.Clicked() {
 		s.openFilter(c)
 	}
@@ -174,12 +187,19 @@ func (s *State) tagTreeRow(c *ui.Context, t text, pal Palette, depth int, tag *m
 		selected = true
 	}
 	b := ui.ButtonBase(c).Width(220).Height(28).Padding(0, 8).Radius(radiusControl).
-		Label(label)
+		Label(label).Cursor(ui.CursorPointer)
+	targetBg := ui.Transparent
 	if selected {
-		b = b.Background(pal.Selection)
+		targetBg = pal.Selection
+	} else if b.Pressed() {
+		targetBg = pal.SurfacePressed
 	} else if b.Hovered() {
-		b = b.Background(pal.SurfaceHover)
+		targetBg = pal.SurfaceHover
 	}
+	if bg := b.AnimateColor("tag-tree-bg", targetBg, hoverAnim); bg.A > 0 {
+		b = b.Background(bg)
+	}
+	b = pressFeedback(b)
 	b.Children(func() {
 		ui.Row(c).Width(204).AlignItems(ui.Center).Children(func() {
 			if depth > 0 {

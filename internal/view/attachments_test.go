@@ -85,7 +85,7 @@ func TestComposerDropFilesExpands(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到现在刻度；现有文本 %q", tt.Texts())
 	}
-	if !tt.DropFiles(now.X+300, now.Y+now.H+20, "/tmp/dragged.pdf") {
+	if !tt.DropFiles(now.X, now.Y, "/tmp/dragged.pdf") {
 		t.Fatalf("写作行没有接住拖入的文件")
 	}
 	if len(s.composer.pending) != 1 || s.composer.pending[0].staged == nil {
@@ -195,11 +195,8 @@ func TestEditorAttachmentRemoveAndAdd(t *testing.T) {
 	if err := tt.Click("编辑附件"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("更多操作"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("编辑"); err != nil {
-		t.Fatal(err)
+	if s.edit == nil {
+		t.Fatalf("单击正文应直接进入编辑态")
 	}
 	if err := tt.Click("移除附件 cat.png"); err != nil {
 		t.Fatal(err)

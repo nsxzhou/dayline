@@ -133,8 +133,8 @@ func TestMarkdownCollapse(t *testing.T) {
 	if !tt.HasText("收起") {
 		t.Errorf("展开后没有收起按钮；现有文本 %q", tt.Texts())
 	}
-	// 展开后末尾远在视口外；选中这一行用 Space 收起。
-	tt.ClickAt(200, 300)
+	// 展开后末尾远在视口外；用键盘选中这一行后 Space 收起。
+	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeySpace)
 	if !tt.HasText("展开") {
 		t.Errorf("收起后没有展开按钮；现有文本 %q", tt.Texts())
