@@ -339,7 +339,8 @@ func TestComposerClickKeepsSelectionEmpty(t *testing.T) {
 	s := actionState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
 
-	tt.ClickAt(200, 44+84+44+28)
+	// 顶栏 44 + 日期头 60 + 轻输入卡中心 28。
+	tt.ClickAt(200, 44+60+28)
 	if !s.composer.expanded {
 		t.Fatalf("点击写作行没有展开")
 	}

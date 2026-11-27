@@ -1773,6 +1773,8 @@ func (s *State) input(c *ui.Context, t text, pal Palette, g geometry, width, siz
 		s.composer.ring = false
 		if !s.composer.expanded {
 			s.composer.expanded = true
+			// 收起与展开是两棵不同的输入控件，展开后重新要一次焦点。
+			s.composer.focusNow = true
 			c.Invalidate()
 		}
 	})
