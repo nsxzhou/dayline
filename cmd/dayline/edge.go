@@ -42,8 +42,9 @@ type edgeShell struct {
 	hoverTimer   *time.Timer
 	hideTimer    *time.Timer
 
-	closing   bool
-	startedAt time.Time
+	closing     bool
+	startedAt   time.Time
+	offDisplays func()
 }
 
 var edge *edgeShell
@@ -52,8 +53,17 @@ var edge *edgeShell
 func startEdge(sess *session) *edgeShell {
 	e := &edgeShell{sess: sess, startedAt: time.Now()}
 	e.build()
+	e.offDisplays = mygo.Screen.OnDisplaysChanged(func() {
+		mygo.RunOnMain(e.place)
+	})
 	mygo.App.OnWindowAllClosed(func() {})
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		quitting = true
+		if e.offDisplays != nil {
+			e.offDisplays()
+			e.offDisplays = nil
+		}
+	})
 	mygo.App.OnActivate(func(visible bool) {
 		// 启动时 app 自己会被激活一次；别把这当成「点 Dock」。
 		if time.Since(e.startedAt) < 1500*time.Millisecond {
@@ -182,10 +192,21 @@ func (e *edgeShell) closeWindows() {
 	e.closing = false
 }
 
-// workArea 返回指针所在屏幕的工作区；手册与多屏走查见 ADR-0009。
+// targetDisplay 返回边缘书签锚定的显示器；若上次停靠的外接屏已断开则回退主显示器。
+func (e *edgeShell) targetDisplay() mygo.Display {
+	if appCfg.EdgeDisplayID != 0 {
+		for _, d := range mygo.Screen.Displays() {
+			if d.ID == appCfg.EdgeDisplayID {
+				return d
+			}
+		}
+	}
+	return mygo.Screen.PrimaryDisplay()
+}
+
+// workArea 返回边缘书签锚定显示器的工作区，不再随鼠标跨屏漂移。
 func (e *edgeShell) workArea() mygo.Rectangle {
-	d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
-	return d.WorkArea
+	return e.targetDisplay().WorkArea
 }
 
 const (
@@ -371,8 +392,11 @@ func (e *edgeShell) setRailPressed(pressed bool) {
 	e.state.RailDragging = false
 	e.state.RailSuppressClick = true
 
-	wa := e.workArea()
-	centerX := e.railBounds.X + railW/2
+	centerPt := mygo.Point{X: e.railBounds.X + railW/2, Y: e.railBounds.Y + railH/2}
+	target := mygo.Screen.DisplayNearestPoint(centerPt)
+	appCfg.EdgeDisplayID = target.ID
+	wa := target.WorkArea
+	centerX := centerPt.X
 	if centerX-wa.X < (wa.X+wa.Width)-centerX {
 		appCfg.EdgeSide = "left"
 	} else {

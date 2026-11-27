@@ -19,7 +19,11 @@ func TestLoadMissingIsZero(t *testing.T) {
 
 func TestSaveAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
-	want := Config{Library: "/Users/me/Documents/Dayline", Language: "en", TimeFormat: "12", LastExportUnix: 1700000000000}
+	ratio := 0.42
+	want := Config{
+		Library: "/Users/me/Documents/Dayline", Language: "en", TimeFormat: "12",
+		LastExportUnix: 1700000000000, EdgeSide: "left", EdgeYRatio: &ratio, EdgeDisplayID: 2,
+	}
 	if err := want.Save(path); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +31,9 @@ func TestSaveAndLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != want {
+	if got.Library != want.Library || got.Language != want.Language || got.TimeFormat != want.TimeFormat ||
+		got.LastExportUnix != want.LastExportUnix || got.EdgeSide != want.EdgeSide ||
+		got.EdgeDisplayID != want.EdgeDisplayID || got.EdgeYRatio == nil || *got.EdgeYRatio != ratio {
 		t.Errorf("读回 %+v，想要 %+v", got, want)
 	}
 	b, err := os.ReadFile(path)

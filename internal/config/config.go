@@ -29,6 +29,8 @@ type Config struct {
 	EdgeSide string `json:"edgeSide,omitempty"`
 	// EdgeYRatio 是边缘胶囊在工作区垂直可移动范围内的相对比例（0..1）；nil 表示默认 1/3 处。
 	EdgeYRatio *float64 `json:"edgeYRatio,omitempty"`
+	// EdgeDisplayID 是边缘胶囊锚定的显示器 ID；0 表示使用主显示器。
+	EdgeDisplayID int64 `json:"edgeDisplayId,omitempty"`
 }
 
 // Load 读取配置；文件不存在不是错误，返回零值。
