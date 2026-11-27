@@ -191,6 +191,8 @@ type text struct {
 	tagDeleteFailed      string
 	unexportedDays       func(count int) string
 	exportPendingShort   func(count int) string
+	openAtLogin          string
+	openAtLoginFailed    string
 }
 
 func textFor(l Lang) text {
@@ -365,6 +367,8 @@ func textFor(l Lang) text {
 		tagDeleteFailed:      lc.TagDeleteFailed(),
 		unexportedDays:       lc.UnexportedDays,
 		exportPendingShort:   lc.ExportPendingShort,
+		openAtLogin:          lc.OpenAtLogin(),
+		openAtLoginFailed:    lc.OpenAtLoginFailed(),
 	}
 }
 

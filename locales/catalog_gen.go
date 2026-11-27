@@ -1589,3 +1589,93 @@ func ExportPendingShort(count int) string { return In(i18n.Locale()).ExportPendi
 func (msgs Messages) ExportPendingShort(count int) string {
 	return Catalog.Format(msgs.locale, "exportPendingShort", map[string]any{"count": count})
 }
+
+// OpenAtLogin says "登录时打开 Dayline"
+// in the language the app shows.
+func OpenAtLogin() string { return In(i18n.Locale()).OpenAtLogin() }
+
+// OpenAtLogin says "登录时打开 Dayline"
+// in the language of msgs.
+func (msgs Messages) OpenAtLogin() string {
+	return Catalog.Format(msgs.locale, "openAtLogin", nil)
+}
+
+// OpenAtLoginFailed says "无法更改开机自启设置。"
+// in the language the app shows.
+func OpenAtLoginFailed() string { return In(i18n.Locale()).OpenAtLoginFailed() }
+
+// OpenAtLoginFailed says "无法更改开机自启设置。"
+// in the language of msgs.
+func (msgs Messages) OpenAtLoginFailed() string {
+	return Catalog.Format(msgs.locale, "openAtLoginFailed", nil)
+}
+
+// AboutDayline says "关于 Dayline"
+// in the language the app shows.
+func AboutDayline() string { return In(i18n.Locale()).AboutDayline() }
+
+// AboutDayline says "关于 Dayline"
+// in the language of msgs.
+func (msgs Messages) AboutDayline() string {
+	return Catalog.Format(msgs.locale, "aboutDayline", nil)
+}
+
+// MenuFile says "文件"
+// in the language the app shows.
+func MenuFile() string { return In(i18n.Locale()).MenuFile() }
+
+// MenuFile says "文件"
+// in the language of msgs.
+func (msgs Messages) MenuFile() string {
+	return Catalog.Format(msgs.locale, "menuFile", nil)
+}
+
+// MenuEdit says "编辑"
+// in the language the app shows.
+func MenuEdit() string { return In(i18n.Locale()).MenuEdit() }
+
+// MenuEdit says "编辑"
+// in the language of msgs.
+func (msgs Messages) MenuEdit() string {
+	return Catalog.Format(msgs.locale, "menuEdit", nil)
+}
+
+// MenuView says "视图"
+// in the language the app shows.
+func MenuView() string { return In(i18n.Locale()).MenuView() }
+
+// MenuView says "视图"
+// in the language of msgs.
+func (msgs Messages) MenuView() string {
+	return Catalog.Format(msgs.locale, "menuView", nil)
+}
+
+// MenuWindow says "窗口"
+// in the language the app shows.
+func MenuWindow() string { return In(i18n.Locale()).MenuWindow() }
+
+// MenuWindow says "窗口"
+// in the language of msgs.
+func (msgs Messages) MenuWindow() string {
+	return Catalog.Format(msgs.locale, "menuWindow", nil)
+}
+
+// ExportLibraryMenu says "导出库…"
+// in the language the app shows.
+func ExportLibraryMenu() string { return In(i18n.Locale()).ExportLibraryMenu() }
+
+// ExportLibraryMenu says "导出库…"
+// in the language of msgs.
+func (msgs Messages) ExportLibraryMenu() string {
+	return Catalog.Format(msgs.locale, "exportLibraryMenu", nil)
+}
+
+// ToggleEdgePanel says "切换边缘面板"
+// in the language the app shows.
+func ToggleEdgePanel() string { return In(i18n.Locale()).ToggleEdgePanel() }
+
+// ToggleEdgePanel says "切换边缘面板"
+// in the language of msgs.
+func (msgs Messages) ToggleEdgePanel() string {
+	return Catalog.Format(msgs.locale, "toggleEdgePanel", nil)
+}

@@ -14,6 +14,8 @@ import (
 type fakeSettings struct {
 	localeCalls []string
 	formatCalls []TimeFormat
+	loginCalls  []bool
+	loginErr    error
 	pickPath    string
 	pickErr     error
 	exportErr   error
@@ -35,6 +37,11 @@ func (f *fakeSettings) SetLocale(tag string) error {
 func (f *fakeSettings) SetTimeFormat(t TimeFormat) error {
 	f.formatCalls = append(f.formatCalls, t)
 	return nil
+}
+
+func (f *fakeSettings) SetOpenAtLogin(open bool) error {
+	f.loginCalls = append(f.loginCalls, open)
+	return f.loginErr
 }
 
 func (f *fakeSettings) PickFolder(title, message string, done func(string, error)) {
@@ -228,5 +235,34 @@ func TestSettingsCopyCancel(t *testing.T) {
 	fake.changeDone(LibraryChange{}, context.Canceled)
 	if s.busy != "" || s.err != "" {
 		t.Errorf("取消后 busy=%q err=%q", s.busy, s.err)
+	}
+}
+
+func TestSettingsOpenAtLoginAndUnexportedHint(t *testing.T) {
+	fake := &fakeSettings{
+		pickPath:  "/tmp/exports",
+		exportRes: app.ExportResult{Days: 1, Entries: 2},
+	}
+	s := settingsStateFor(fake)
+	s.UnexportedDays = 3
+	tt := ui.NewTester(s.View, 520, 560)
+	tt.Frame()
+
+	if !tt.HasText("已有 3 天的新增或修改未导出") {
+		t.Fatalf("缺少未导出增量提示；现有文本 %q", tt.Texts())
+	}
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, "登录时打开 Dayline")
+	if !ok {
+		t.Fatalf("找不到开机自启开关；AccessAll=%+v", tt.AccessAll())
+	}
+	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	if len(fake.loginCalls) != 1 || !fake.loginCalls[0] || !s.OpenAtLogin {
+		t.Fatalf("开机自启回调 = %v, state=%v", fake.loginCalls, s.OpenAtLogin)
+	}
+	if err := tt.Click("导出…"); err != nil {
+		t.Fatal(err)
+	}
+	if s.UnexportedDays != 0 || tt.HasText("未导出") {
+		t.Errorf("导出成功后应清零未导出提示；UnexportedDays=%d texts=%q", s.UnexportedDays, tt.Texts())
 	}
 }

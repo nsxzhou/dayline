@@ -200,6 +200,55 @@ type State struct {
 	missingFiles map[string]bool
 	probedFiles  map[string]bool
 	preview      *previewState
+
+	pendingMenu MenuAction
+}
+
+// MenuAction 表示由原生菜单栏排队到下一帧执行的动作。
+type MenuAction uint8
+
+const (
+	MenuNone MenuAction = iota
+	MenuSearch
+	MenuCalendar
+	MenuFilter
+	MenuTrash
+	MenuExport
+)
+
+// QueueMenuAction 排队一个原生菜单触发的动作，等下一帧拿到 Context 后执行。
+func (s *State) QueueMenuAction(a MenuAction) {
+	s.pendingMenu = a
+}
+
+func (s *State) applyPendingMenu(c *ui.Context) {
+	a := s.pendingMenu
+	if a == MenuNone {
+		return
+	}
+	s.pendingMenu = MenuNone
+	switch a {
+	case MenuSearch:
+		if s.trash != nil {
+			s.exitTrash(c)
+		}
+		s.calendarOpen = false
+		s.openSearch(c)
+	case MenuCalendar:
+		if s.trash != nil {
+			s.exitTrash(c)
+		}
+		s.openCalendar(c, "")
+	case MenuFilter:
+		if s.trash != nil {
+			s.exitTrash(c)
+		}
+		s.openFilter(c)
+	case MenuTrash:
+		s.enterTrash(c)
+	case MenuExport:
+		s.chooseExport(c)
+	}
 }
 
 type mdState struct {
@@ -410,6 +459,7 @@ func (s *State) View(c *ui.Context) {
 	s.viewportH = h
 	s.initComposer()
 	s.initSelection()
+	s.applyPendingMenu(c)
 	s.addPendingToast(c)
 	s.handleTagBackspace(c)
 	s.armDraft(c)

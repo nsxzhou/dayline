@@ -17,6 +17,7 @@ import (
 type SettingsActions interface {
 	SetLocale(tag string) error
 	SetTimeFormat(f TimeFormat) error
+	SetOpenAtLogin(open bool) error
 	// PickFolder 打开文件夹选择器；message 说明这个文件夹用来做什么。
 	PickFolder(title, message string, done func(string, error))
 	// Export 开始导出；返回取消函数。
@@ -39,6 +40,7 @@ type SettingsState struct {
 	Library        string
 	LastExport     time.Time
 	UnexportedDays int
+	OpenAtLogin    bool
 	Version        string
 	Locale         string // 空表示跟随系统
 	Theme          ThemeMode
@@ -52,6 +54,7 @@ type SettingsState struct {
 	progress  string
 	cancel    func()
 	err       string
+	loginErr  string
 	exportErr string
 	notice    string
 	exportDir string
@@ -93,6 +96,7 @@ func (s *SettingsState) View(c *ui.Context) {
 			s.section(c, t, pal, inner, t.general, func() {
 				s.languageRow(c, t, pal, inner)
 				s.timeRow(c, t, pal, inner)
+				s.loginRow(c, t, pal, inner)
 			})
 			s.section(c, t, pal, inner, t.librarySection, func() {
 				s.libraryRows(c, t, pal, inner)
@@ -148,6 +152,23 @@ func (s *SettingsState) timeRow(c *ui.Context, t text, pal Palette, width float3
 			}
 		}
 	})
+}
+
+func (s *SettingsState) loginRow(c *ui.Context, t text, pal Palette, width float32) {
+	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(10, 0, 0, 0).Children(func() {
+		ui.Text(c, t.openAtLogin).Width(140).FontSize(13).TextColor(pal.Ink).AccessHidden(true)
+		if paperSwitch(c, pal, &s.OpenAtLogin, t.openAtLogin) && s.Actions != nil {
+			s.loginErr = ""
+			if err := s.Actions.SetOpenAtLogin(s.OpenAtLogin); err != nil {
+				s.OpenAtLogin = !s.OpenAtLogin
+				s.loginErr = t.openAtLoginFailed
+			}
+		}
+	})
+	if s.loginErr != "" {
+		ui.Text(c, s.loginErr).Width(width).Padding(6, 0, 0, 140).FontSize(sizeMeta).
+			LineHeight(1.4).TextColor(pal.Danger)
+	}
 }
 
 func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width float32) {

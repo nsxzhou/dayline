@@ -198,4 +198,7 @@ func TestOpenSessionComputesUnexportedDays(t *testing.T) {
 	if sess.state.UnexportedDays != 1 {
 		t.Errorf("UnexportedDays = %d，想要 1", sess.state.UnexportedDays)
 	}
+	if m := buildAppMenu(); m == nil || len(m.Items()) < 4 {
+		t.Errorf("应用菜单构造异常: %+v", m)
+	}
 }

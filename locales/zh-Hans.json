@@ -154,5 +154,14 @@
   "tagMergeFailed": "无法合并标签。请重试。",
   "tagDeleteFailed": "无法删除标签。请重试。",
   "unexportedDays": "{count, plural, other {已有 # 天的新增或修改未导出}}",
-  "exportPendingShort": "{count, plural, other {导出…（# 天待导出）}}"
+  "exportPendingShort": "{count, plural, other {导出…（# 天待导出）}}",
+  "openAtLogin": "登录时打开 Dayline",
+  "openAtLoginFailed": "无法更改开机自启设置。",
+  "aboutDayline": "关于 Dayline",
+  "menuFile": "文件",
+  "menuEdit": "编辑",
+  "menuView": "视图",
+  "menuWindow": "窗口",
+  "exportLibraryMenu": "导出库…",
+  "toggleEdgePanel": "切换边缘面板"
 }

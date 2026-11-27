@@ -146,3 +146,35 @@ func paperFocus(b ui.Element, pal Palette) ui.Element {
 	}
 	return b
 }
+
+// paperSwitch 是设置页里的 macOS 风格开关，带平滑颜色与拇指位置过渡。
+func paperSwitch(c *ui.Context, pal Palette, checked *bool, label string) bool {
+	on := *checked
+	b := ui.ButtonBase(c).Width(36).Height(20).Radius(10).
+		Role(ui.RoleSwitch).Checked(on).Label(label).Cursor(ui.CursorPointer)
+	trackTarget := pal.SurfacePressed
+	if on {
+		trackTarget = pal.Accent
+		if b.Hovered() {
+			trackTarget = pal.AccentHover
+		}
+	} else if b.Hovered() {
+		trackTarget = pal.BorderStrong
+	}
+	track := b.AnimateColor("sw-track", trackTarget, hoverAnim)
+	knobXTarget := float32(2)
+	if on {
+		knobXTarget = 18
+	}
+	knobX := b.AnimateTo("sw-knob", knobXTarget, hoverAnim)
+	b = b.Background(track).Border(1, pal.Border).
+		DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + knobX, Y: r.Y + 2, W: 16, H: 16}, pal.SealText, 8)
+		})
+	b = paperFocus(b, pal)
+	if b.Clicked() {
+		*checked = !on
+		return true
+	}
+	return false
+}

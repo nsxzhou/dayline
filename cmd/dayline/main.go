@@ -16,7 +16,8 @@ import (
 )
 
 var (
-	quitting bool
+	quitting      bool
+	replacingMain bool
 
 	mainWindow     *mygo.Window
 	settingsWindow *mygo.Window
@@ -81,6 +82,7 @@ func main() {
 		if appCfg.Language != "" {
 			mygo.App.SetLocale(appCfg.Language)
 		}
+		installMenu()
 		edge = startEdge(sess)
 		edge.startTray()
 	})
@@ -115,13 +117,18 @@ func newMainWindow(st *session) *mygo.Window {
 		TitleBarStyle: mygo.TitleBarHiddenInset,
 		Content:       ui.View(st.state.View),
 	})
-	// 关主窗口只是收起；退出走托盘或 ⌘Q。
+	// 关主窗口只是收起；退出或换库销毁旧窗时才放行真正关闭。
 	win.OnClose(func(ev *mygo.CloseEvent) {
-		if quitting {
+		if quitting || replacingMain {
 			return
 		}
 		ev.PreventDefault()
 		win.Hide()
+	})
+	win.OnFocus(func() {
+		if edge != nil {
+			edge.reloadMain()
+		}
 	})
 	return win
 }

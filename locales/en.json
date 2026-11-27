@@ -154,5 +154,14 @@
   "tagMergeFailed": "Couldn't merge tags. Try again.",
   "tagDeleteFailed": "Couldn't delete the tag. Try again.",
   "unexportedDays": "{count, plural, one {# day with new changes not exported} other {# days with new changes not exported}}",
-  "exportPendingShort": "{count, plural, one {Export… (# day pending)} other {Export… (# days pending)}}"
+  "exportPendingShort": "{count, plural, one {Export… (# day pending)} other {Export… (# days pending)}}",
+  "openAtLogin": "Open Dayline at login",
+  "openAtLoginFailed": "Couldn't update the login item setting.",
+  "aboutDayline": "About Dayline",
+  "menuFile": "File",
+  "menuEdit": "Edit",
+  "menuView": "View",
+  "menuWindow": "Window",
+  "exportLibraryMenu": "Export Library…",
+  "toggleEdgePanel": "Toggle Edge Panel"
 }

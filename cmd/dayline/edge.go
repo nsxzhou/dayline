@@ -607,9 +607,6 @@ func (e *edgeShell) reloadMain() {
 func (e *edgeShell) showMain() {
 	if mainWindow == nil {
 		mainWindow = newMainWindow(e.sess)
-		mainWindow.OnFocus(func() {
-			e.reloadMain()
-		})
 	}
 	mainWindow.Show()
 	mainWindow.Focus()

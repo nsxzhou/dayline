@@ -31,8 +31,12 @@ type settingsActions struct{}
 func (settingsActions) SetLocale(tag string) error {
 	mygo.App.SetLocale(tag)
 	appCfg.Language = tag
+	installMenu()
 	if settingsWindow != nil {
 		settingsWindow.SetTitle(locales.Settings())
+	}
+	if mainWindow != nil {
+		mainWindow.Update(func() {})
 	}
 	return saveConfig()
 }
@@ -44,6 +48,10 @@ func (settingsActions) SetTimeFormat(f view.TimeFormat) error {
 		mainWindow.Update(func() {})
 	}
 	return saveConfig()
+}
+
+func (settingsActions) SetOpenAtLogin(open bool) error {
+	return mygo.App.SetOpenAtLogin(open)
 }
 
 func (settingsActions) PickFolder(title, message string, done func(string, error)) {
@@ -141,6 +149,7 @@ func openSettingsWindow() {
 	settingsState = &view.SettingsState{
 		Clock: clockPrefs, Library: lib, LastExport: last,
 		UnexportedDays: unexported,
+		OpenAtLogin:    mygo.App.OpenAtLogin(),
 		Version:        mygo.App.Version(), Locale: appCfg.Language,
 		Actions: settingsActions{},
 	}
@@ -246,8 +255,13 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 		return
 	}
 	newSess.state.Clock = clockPrefs
+	wasVisible := oldWin != nil && oldWin.IsVisible()
 	sess = newSess
-	mainWindow = newMainWindow(newSess)
+	if wasVisible {
+		mainWindow = newMainWindow(newSess)
+	} else {
+		mainWindow = nil
+	}
 	if settingsState != nil {
 		settingsState.UnexportedDays = newSess.state.UnexportedDays
 	}
@@ -255,7 +269,9 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 		edge.rebuild(newSess)
 	}
 	if oldWin != nil {
+		replacingMain = true
 		oldWin.Close()
+		replacingMain = false
 	}
 	oldSess.app.Wait()
 	_ = oldSess.store.Close()
