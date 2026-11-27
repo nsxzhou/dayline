@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/store"
 )
 
 // TimelinePageSize 是时间线一页的条数。

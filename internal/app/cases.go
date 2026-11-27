@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/store"
 )
 
 // CaptureCmd 是一次速记。

@@ -405,7 +405,7 @@ git init
 git add -A && git commit -m "docs: baseline before M0"
 
 mygo init --template native /tmp/dayline-scaffold   # 读，不搬
-# 手工建立 go.mod（module github.com/zhouzirui/dayline, go 1.27.3）
+# 手工建立 go.mod（module github.com/nsxzhou/dayline, go 1.27.3）
 #   与 tool 依赖 github.com/egoist/mygo/cmd/mygo@v0.10.0
 go tool mygo dev                                 # S0.1 验收：窗口能起
 ```

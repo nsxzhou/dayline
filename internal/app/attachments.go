@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // Staged 是已经写进库目录、但还没有归属任何 Entry 的附件。

@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/view"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/view"
 )
 
 // edgeShell 管理右缘书签、悬停预览与 340px 面板三个 Panel 窗口。

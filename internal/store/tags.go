@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // Tags 返回库里全部标签，按 key 排序；标签补全用它。

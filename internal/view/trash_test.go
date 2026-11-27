@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/app"
 )
 
 func trashed(t *testing.T, id string, deletedAt time.Time, body string, tags []string, attachments int) app.EntryView {

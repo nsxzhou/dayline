@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/config"
-	"github.com/zhouzirui/dayline/internal/view"
+	"github.com/nsxzhou/dayline/internal/config"
+	"github.com/nsxzhou/dayline/internal/view"
 )
 
 var (

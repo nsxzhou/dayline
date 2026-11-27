@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // topBar 是 44px 的自定义顶栏：轻盈原生的字标、搜索、标签筛选与更多。

@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/id"
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/id"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/store"
 )
 
 // ErrEmpty 表示没有正文也没有附件，等于什么都没记。

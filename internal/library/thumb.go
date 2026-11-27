@@ -13,7 +13,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // 注册解码器
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // defaultThumbEdge 是缩略图的长边像素。

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 var shanghai = time.FixedZone("UTC+8", 8*3600)

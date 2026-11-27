@@ -15,8 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // ThemeMode 选择浅色、深色，或跟随系统。

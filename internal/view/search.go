@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // searchDelay 是搜索输入的防抖。设计说明 §6.1。

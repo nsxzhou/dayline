@@ -9,12 +9,12 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/config"
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/store"
-	"github.com/zhouzirui/dayline/internal/view"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/config"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/view"
 )
 
 // session 是启动完成后交给窗口的全部依赖。

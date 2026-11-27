@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 func seedSearch(t *testing.T, st *Store) {

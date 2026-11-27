@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/sqlite"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 func openTemp(t *testing.T) *Store {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 func TestPurgeEntryRemovesRowsOnly(t *testing.T) {

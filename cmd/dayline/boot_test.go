@@ -12,10 +12,10 @@ import (
 
 	"github.com/egoist/mygo/plugins/sqlite"
 
-	"github.com/zhouzirui/dayline/internal/config"
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/config"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/store"
 )
 
 func TestOpenSessionEmptyLibrary(t *testing.T) {

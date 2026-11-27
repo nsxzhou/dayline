@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 var at = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)

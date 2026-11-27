@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/zhouzirui/dayline/internal/id"
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/id"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // maxNameRunes 限制落盘文件名里原文件名的长度，避免超出文件系统上限。

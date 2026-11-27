@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/sqlite"
 
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 const entryCols = `id, created_at, day, tz_offset_min, body, updated_at, deleted_at`

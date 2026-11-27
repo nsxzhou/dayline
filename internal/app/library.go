@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/store"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/store"
 )
 
 var (

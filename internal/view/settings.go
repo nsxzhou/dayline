@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/app"
 )
 
 // SettingsActions 是设置窗口发起的操作；实现放在 cmd/dayline。

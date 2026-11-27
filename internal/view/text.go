@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 
-	"github.com/zhouzirui/dayline/internal/model"
-	"github.com/zhouzirui/dayline/locales"
+	"github.com/nsxzhou/dayline/internal/model"
+	"github.com/nsxzhou/dayline/locales"
 )
 
 // Lang 是界面语言。LangAuto 跟随系统；测试用 LangZh / LangEn 固定。

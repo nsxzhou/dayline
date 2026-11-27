@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/model"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 // trashRetention 是「可清理」的界限。超过 30 天的条目可以由用户确认后清理，

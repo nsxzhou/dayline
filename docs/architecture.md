@@ -12,7 +12,7 @@
 | 存储 | MyGo SQLite 插件（Zig 编译的 SQLite，无 cgo） |
 | 平台 | macOS 优先（最低版本沿用 MyGo 默认 `12.0`） |
 | 语言 | 中文（zh-Hans）+ 英文 |
-| Module | `github.com/zhouzirui/dayline` |
+| Module | `github.com/nsxzhou/dayline` |
 
 选择 native UI 而非 web 前端的完整论证见 [ADR-0001](./adr/0001-native-go-ui.md)。
 

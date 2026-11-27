@@ -8,10 +8,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/zhouzirui/dayline/internal/app"
-	"github.com/zhouzirui/dayline/internal/library"
-	"github.com/zhouzirui/dayline/internal/view"
-	"github.com/zhouzirui/dayline/locales"
+	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/library"
+	"github.com/nsxzhou/dayline/internal/view"
+	"github.com/nsxzhou/dayline/locales"
 )
 
 // OpenSettings 让主窗口打开（或聚焦）设置窗口。

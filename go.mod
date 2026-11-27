@@ -1,4 +1,4 @@
-module github.com/zhouzirui/dayline
+module github.com/nsxzhou/dayline
 
 go 1.27.3
 
