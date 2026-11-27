@@ -1,5 +1,9 @@
 # Dayline 设计稿（静态 + 联动）
 
+> **⚠️ 已作废：v1 / v2 历史设计稿（2026-11-27）。**
+> 项目 UI 已升级为 **v3 现代极简 / macOS 原生精致感**。本文与 `dayline-ui/` 下的全部 v1、v2 静态稿（`app.html`、`styles.css`、`v2.html`、`edge-v2.html`、`settings-v2.html`、`narrow-*-v2.html` 等）以及 `prototype/` 联动稿，**都不再对应当前界面，不能再作为实现依据或验收标准**，仅作历史对照保留。
+> 当前有效的 UI 声明见 [docs/ui-design.md](../../docs/ui-design.md) 开头「状态：v3」一节，以及 [ADR-0010](../../docs/adr/0010-modern-minimalist-macos-ui.md)；实际界面以 `internal/view/theme.go`、`internal/view/timeline.go`、`internal/view/edge.go` 与 `cmd/dayline/edge.go` 为准。
+
 这组文件是**设计稿**，不是实现代码。它把 [docs/ui-design.md](../../docs/ui-design.md) 的结论画成可评审的静态画面；2026-11-26 起，`prototype/` 里另有把这些静态稿合并起来的可联动页面。真正的界面仍由 MyGo 在 Go 里绘制。
 
 ## 文件

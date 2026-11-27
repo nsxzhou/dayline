@@ -1,3 +1,4 @@
+/* 已作废：v1/v2 历史设计稿。当前 UI 为 v3，见 docs/ui-design.md 与 docs/adr/0010-modern-minimalist-macos-ui.md。 */
 /* Dayline edge panel v2 — same 刻度纸 language as the main window. */
 
 html, body { height: 100%; }
