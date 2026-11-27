@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -39,6 +40,13 @@ func postToMain(f func()) {
 }
 
 func main() {
+	if dir, ok := parseImportFlag(os.Args[1:]); ok {
+		if err := runImportObsidian(dir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	// 第二个实例只把命令行转给第一个，自己不启动。
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
@@ -126,4 +134,43 @@ func configPath() (string, error) {
 		return "", fmt.Errorf("定位设置目录: %w", err)
 	}
 	return filepath.Join(dir, "config.json"), nil
+}
+
+func parseImportFlag(args []string) (string, bool) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--import-obsidian" {
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				return args[i+1], true
+			}
+			return "", true
+		}
+		if v, ok := strings.CutPrefix(a, "--import-obsidian="); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func runImportObsidian(dir string) error {
+	if strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("请提供 Obsidian Timeline 目录路径，例如 --import-obsidian \"/Users/zhouzirui/Documents/Obsidian Vault/Timeline\"")
+	}
+	ctx := context.Background()
+	cfgPath, err := configPath()
+	if err != nil {
+		return err
+	}
+	s, err := boot(ctx, cfgPath)
+	if err != nil {
+		return err
+	}
+	defer s.store.Close()
+
+	res, err := s.app.ImportObsidianTimeline(ctx, dir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("导入完成：扫描 %d 个文件，新增 %d 条，更新 %d 条，跳过未变化 %d 条\n", res.Files, res.Imported, res.Updated, res.Skipped)
+	return nil
 }
