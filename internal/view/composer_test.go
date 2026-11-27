@@ -395,6 +395,68 @@ func TestComposerExpandsOnClick(t *testing.T) {
 	}
 }
 
+func TestComposerCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
+	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.ClickAt(200, 44+60+28)
+	if !s.composer.expanded {
+		t.Fatal("点击写作行后没有展开")
+	}
+
+	// 内容带右侧的空白处：在卡片外，也在窗口内。
+	tt.ClickAt(700, 500)
+	if s.composer.expanded {
+		t.Errorf("空输入框点击卡片外部后没有自动收起")
+	}
+}
+
+func TestComposerKeepsContentOnOutsidePress(t *testing.T) {
+	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Type("写到一半")
+	tt.ClickAt(700, 500)
+
+	if !s.composer.expanded {
+		t.Errorf("有草稿时点击卡片外部不应收起")
+	}
+	if s.Draft != "写到一半" {
+		t.Errorf("草稿 = %q", s.Draft)
+	}
+}
+
+func TestComposerCollapsible(t *testing.T) {
+	s := &State{Lang: LangZh}
+	if !s.composerCollapsible() {
+		t.Errorf("空输入框应可收起")
+	}
+
+	s.Draft = "别丢"
+	if s.composerCollapsible() {
+		t.Errorf("有草稿时不该收起")
+	}
+	s.Draft = ""
+
+	s.ComposerTags = TagsFromNames([]string{"dayline"})
+	if s.composerCollapsible() {
+		t.Errorf("有标签时不该收起")
+	}
+	s.ComposerTags = nil
+
+	s.composer.pending = []attachmentDraft{{name: "photo.png"}}
+	if s.composerCollapsible() {
+		t.Errorf("有附件时不该收起")
+	}
+	s.composer.pending = nil
+
+	s.composer.composing = true
+	if s.composerCollapsible() {
+		t.Errorf("输入法组合期间不该收起")
+	}
+}
+
 func TestComposerShortcutFocuses(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)

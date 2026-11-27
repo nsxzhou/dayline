@@ -979,6 +979,16 @@ func (s *State) focusComposer(c *ui.Context) {
 	c.Invalidate()
 }
 
+// composerCollapsible 报告空速记行能否在点击卡片外部时自动收起。
+//
+// 有草稿、标签或附件时保持展开，免得用户以为内容没了；提交或输入法
+// 组合期间也不收，避免打断正在进行的事。
+func (s *State) composerCollapsible() bool {
+	return !s.composer.submitting && !s.composer.composing &&
+		strings.TrimSpace(s.Draft) == "" &&
+		len(s.ComposerTags) == 0 && len(s.composer.pending) == 0
+}
+
 // submit 提交当前草稿。成功时清空（除非用户在提交期间又写了字）。
 func (s *State) submit(c *ui.Context) {
 	body := s.Draft
@@ -1996,6 +2006,12 @@ func (s *State) composerExpanded(c *ui.Context, t text, pal Palette, g geometry)
 				s.errorLine(c, t, pal, g)
 			}
 		})
+		// 点卡片外部收起空输入框；有草稿、标签或附件时保持展开，免得东西突然不见。
+		if card.PressedOutside() && s.composerCollapsible() {
+			s.composer.expanded = false
+			s.composer.ring = false
+			c.Invalidate()
+		}
 	})
 }
 

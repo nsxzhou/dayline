@@ -126,6 +126,22 @@ func TestEdgePanelClickDoesNotSelectRows(t *testing.T) {
 	}
 }
 
+func TestEdgePanelCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
+	s, _ := edgeTestState(t)
+	tt := ui.NewTester(s.PanelView, 340, 800)
+
+	tt.Key(ui.Cmd, ui.KeyN)
+	if !s.composer.expanded {
+		t.Fatalf("⌘N 没有展开写作行")
+	}
+
+	// 面板顶栏在速记卡之外。
+	tt.ClickAt(24, 20)
+	if s.composer.expanded {
+		t.Errorf("面板里空输入框点击卡片外部后没有自动收起")
+	}
+}
+
 func TestEdgeCallbacks(t *testing.T) {
 	s, _ := edgeTestState(t)
 	var opens, pins, mains, closes int
