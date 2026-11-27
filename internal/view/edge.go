@@ -323,6 +323,7 @@ func (s *State) PanelView(c *ui.Context) {
 	s.initComposer()
 	s.initSelection()
 	s.armDraft(c)
+	s.armLoading(c)
 	s.bindPanelKeys(c)
 	if s.Live {
 		c.After(time.Minute)
@@ -332,6 +333,8 @@ func (s *State) PanelView(c *ui.Context) {
 	s.visible = rows
 	s.list.Selected = &s.selected
 	s.list.MoveAnimation = &ui.Animation{Duration: 180 * time.Millisecond}
+	s.list.NearEnd = 8
+	s.list.EndReached = func(int) { s.loadMore(c) }
 	s.list.Header = nil
 	s.list.Key = func(i int) any {
 		switch r := rows[i]; r.kind {
@@ -368,6 +371,10 @@ func (s *State) PanelView(c *ui.Context) {
 		s.composer.scrollTop = false
 	}
 
+	listH := h - 40
+	if listH < 0 {
+		listH = 0
+	}
 	var listEl ui.Element
 	root := ui.Column(c).Fill().Background(pal.Paper)
 	if !s.NativeChrome {
@@ -390,7 +397,7 @@ func (s *State) PanelView(c *ui.Context) {
 			default:
 				s.entryRow(c, r, today, t, pal, g, i)
 			}
-		}).Fill()
+		}).Width(w).Height(listH)
 	})
 	s.finishList(c, listEl, rows)
 	if !s.hoverSet && s.hoverRow != -1 {

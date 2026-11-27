@@ -109,6 +109,8 @@ type State struct {
 	OnOpenEntry       func(day model.Day, id string)
 	OnPreviewHover    func(bool)
 	OnCaptured        func(app.EntryView)
+	OnEntryUpdated    func(app.EntryView)
+	OnEntryDeleted    func(id string)
 
 	// PendingScroll 是下一次渲染要定位并选中的条目 id。
 	PendingScroll string
@@ -1097,6 +1099,9 @@ func (s *State) saveEdit(c *ui.Context) {
 		if s.edit == e {
 			s.edit = nil
 		}
+		if s.OnEntryUpdated != nil {
+			s.OnEntryUpdated(ev)
+		}
 		c.Invalidate()
 	})
 }
@@ -1135,6 +1140,9 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 		s.Entries = append([]app.EntryView{res.EntryView}, s.Entries...)
 		s.flash = &flashState{id: res.EntryView.Entry.ID, until: c.Now().Add(1200 * time.Millisecond)}
 		s.composer.scrollTop = true
+		if s.OnEntryUpdated != nil {
+			s.OnEntryUpdated(res.EntryView)
+		}
 		c.Invalidate()
 	})
 }
@@ -1153,6 +1161,9 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 		s.dropEntry(ev.Entry.ID)
 		s.tagsLoaded = false
 		s.daysLoaded = false
+		if s.OnEntryDeleted != nil {
+			s.OnEntryDeleted(ev.Entry.ID)
+		}
 		if s.edit != nil && s.edit.id == ev.Entry.ID {
 			s.edit = nil
 		}
@@ -1212,10 +1223,16 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 		s.daysLoaded = false
 		if s.searchActive() {
 			s.issueSearch(c, s.search.appliedQuery, s.search.appliedTag, nil)
+			if s.OnEntryUpdated != nil {
+				s.OnEntryUpdated(ev)
+			}
 			c.Invalidate()
 			return
 		}
 		s.Entries = insertEntry(s.Entries, ev)
+		if s.OnEntryUpdated != nil {
+			s.OnEntryUpdated(ev)
+		}
 		c.Invalidate()
 	})
 }
@@ -1240,8 +1257,11 @@ func (s *State) ConsumeDraft(body string) {
 // DraftTouched 返回最近一次修改草稿的时间。
 func (s *State) DraftTouched() time.Time { return s.draftTouched }
 
-// AcceptEntry 把另一个宿主刚创建的条目并进来；同一 id 只保留一份。
+// AcceptEntry 把另一个宿主刚创建或更新的条目并进来；同一 id 只保留一份。
 func (s *State) AcceptEntry(ev app.EntryView) {
+	if s.md != nil {
+		delete(s.md, ev.Entry.ID)
+	}
 	for i := range s.Entries {
 		if s.Entries[i].Entry.ID == ev.Entry.ID {
 			s.Entries[i] = ev
@@ -1251,6 +1271,15 @@ func (s *State) AcceptEntry(ev app.EntryView) {
 	}
 	s.Entries = insertEntry(s.Entries, ev)
 	s.mergeTags(ev.Tags)
+	s.tagsLoaded = false
+}
+
+// RemoveEntry 把另一个宿主已删除的条目从本宿主列表移除。
+func (s *State) RemoveEntry(id string) {
+	s.dropEntry(id)
+	if s.md != nil {
+		delete(s.md, id)
+	}
 	s.tagsLoaded = false
 }
 
@@ -1742,6 +1771,9 @@ func (s *State) toggleTask(c *ui.Context, id string, line int, checked bool) {
 		if st := s.md[id]; st != nil {
 			st.updated = ev.Entry.UpdatedAt
 			st.height = 0
+		}
+		if s.OnEntryUpdated != nil {
+			s.OnEntryUpdated(ev)
 		}
 		c.Invalidate()
 	})

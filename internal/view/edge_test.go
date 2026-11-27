@@ -171,3 +171,22 @@ func TestPreviewCompactAndOverflowHint(t *testing.T) {
 		t.Errorf("超过 2 条时应提示剩余条数；现有文本 %q", tt.Texts())
 	}
 }
+
+func TestEdgePanelPaginationAndSync(t *testing.T) {
+	s, _ := edgeTestState(t)
+	ui.NewTester(s.PanelView, 340, 800)
+	if s.list.EndReached == nil {
+		t.Fatalf("边缘面板应绑定 EndReached 以支持滚动分页")
+	}
+
+	updated := ev(t, "edge-1", at(t), "已同步修改", []string{"dayline"}, 0)
+	s.AcceptEntry(updated)
+	if s.Entries[0].Entry.Body != "已同步修改" {
+		t.Errorf("AcceptEntry 未更新正文: %q", s.Entries[0].Entry.Body)
+	}
+
+	s.RemoveEntry("edge-1")
+	if len(s.Entries) != 1 || s.Entries[0].Entry.ID != "edge-2" {
+		t.Errorf("RemoveEntry 未移除目标条目: %+v", s.Entries)
+	}
+}

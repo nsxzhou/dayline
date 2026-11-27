@@ -91,6 +91,14 @@ func (e *edgeShell) build() {
 		e.state.ConsumeDraft(ev.Entry.Body)
 		e.invalidateSurfaces()
 	}
+	e.sess.state.OnEntryUpdated = func(ev app.EntryView) {
+		e.state.AcceptEntry(ev)
+		e.invalidateSurfaces()
+	}
+	e.sess.state.OnEntryDeleted = func(id string) {
+		e.state.RemoveEntry(id)
+		e.invalidateSurfaces()
+	}
 
 	e.rail = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
