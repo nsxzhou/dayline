@@ -164,3 +164,38 @@ func TestStartupMessages(t *testing.T) {
 		t.Errorf("未知错误不该直出 Go error，得到 %q", got)
 	}
 }
+
+func TestOpenSessionComputesUnexportedDays(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "Dayline")
+	lib, err := library.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, lib.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t1 := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	e1, _ := model.NewEntry("e1", t1, "旧")
+	e2, _ := model.NewEntry("e2", t2, "新")
+	_ = st.CreateEntry(ctx, e1, nil, nil)
+	_ = st.CreateEntry(ctx, e2, nil, nil)
+	_ = st.Close()
+
+	sess, err := openSession(ctx, config.Config{
+		Library:        root,
+		LastExportUnix: t1.Add(time.Hour).UnixMilli(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.store.Close()
+	if sess.state.UnexportedDays != 1 {
+		t.Errorf("UnexportedDays = %d，想要 1", sess.state.UnexportedDays)
+	}
+}

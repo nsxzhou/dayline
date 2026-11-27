@@ -152,5 +152,7 @@
   "cleanedUnusedTags": "{count, plural, other {已清理 # 个未使用标签}}",
   "tagRenameFailed": "无法重命名标签。请检查名称是否有效。",
   "tagMergeFailed": "无法合并标签。请重试。",
-  "tagDeleteFailed": "无法删除标签。请重试。"
+  "tagDeleteFailed": "无法删除标签。请重试。",
+  "unexportedDays": "{count, plural, other {已有 # 天的新增或修改未导出}}",
+  "exportPendingShort": "{count, plural, other {导出…（# 天待导出）}}"
 }

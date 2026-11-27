@@ -63,6 +63,7 @@ type fakeActions struct {
 	exportCalls    []string
 	tagUsages      []model.TagUsage
 	allTagUsages   []app.TagOverview
+	unexportedDays int
 	searchEntries  []app.EntryView
 	firstEntries   []app.EntryView
 	days           []model.Day
@@ -320,6 +321,10 @@ func (f *fakeActions) CleanUnusedTags(done func(int, error)) {
 		return
 	}
 	done(0, nil)
+}
+
+func (f *fakeActions) UnexportedDays(done func(int, error)) {
+	done(f.unexportedDays, nil)
 }
 
 func (f *fakeActions) Stage(files []string, done func([]app.Staged, error)) {

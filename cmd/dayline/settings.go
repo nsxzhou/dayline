@@ -92,8 +92,22 @@ func exportLibrary(parent string, progress func(done, total int), done func(app.
 	}
 	sess.app.ExportAsyncWith(ctx, parent, report, func(res app.ExportResult, err error) {
 		if err == nil {
-			appCfg.LastExportUnix = time.Now().UnixMilli()
+			now := time.Now()
+			appCfg.LastExportUnix = now.UnixMilli()
 			_ = saveConfig()
+			if sess != nil {
+				sess.state.UnexportedDays = 0
+				if mainWindow != nil {
+					mainWindow.Update(func() {})
+				}
+			}
+			if settingsState != nil {
+				settingsState.LastExport = now
+				settingsState.UnexportedDays = 0
+				if settingsWindow != nil {
+					settingsWindow.Update(func() {})
+				}
+			}
 		}
 		done(res, err)
 	})
@@ -115,8 +129,10 @@ func openSettingsWindow() {
 		return
 	}
 	lib := ""
+	unexported := 0
 	if sess != nil {
 		lib = sess.app.Library().Root()
+		unexported = sess.state.UnexportedDays
 	}
 	last := time.Time{}
 	if appCfg.LastExportUnix > 0 {
@@ -124,7 +140,8 @@ func openSettingsWindow() {
 	}
 	settingsState = &view.SettingsState{
 		Clock: clockPrefs, Library: lib, LastExport: last,
-		Version: mygo.App.Version(), Locale: appCfg.Language,
+		UnexportedDays: unexported,
+		Version:        mygo.App.Version(), Locale: appCfg.Language,
 		Actions: settingsActions{},
 	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
@@ -231,6 +248,9 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 	newSess.state.Clock = clockPrefs
 	sess = newSess
 	mainWindow = newMainWindow(newSess)
+	if settingsState != nil {
+		settingsState.UnexportedDays = newSess.state.UnexportedDays
+	}
 	if edge != nil {
 		edge.rebuild(newSess)
 	}

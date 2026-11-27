@@ -93,20 +93,30 @@ func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 		st.Close()
 		return nil, err
 	}
+	var lastExp time.Time
+	if cfg.LastExportUnix > 0 {
+		lastExp = time.UnixMilli(cfg.LastExportUnix)
+	}
+	unexported, err := a.UnexportedDays(ctx, lastExp)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
 	return &session{
 		store: st,
 		app:   a,
 		state: view.State{
-			Entries:      page.Entries,
-			Next:         page.Next,
-			Draft:        draft.Body,
-			ComposerTags: view.TagsFromNames(draft.Tags),
-			Tags:         tags,
-			Now:          now,
-			Theme:        view.ThemeAuto,
-			Live:         true,
-			Clock:        clockPrefs,
-			Actions:      viewActions{a},
+			Entries:        page.Entries,
+			Next:           page.Next,
+			Draft:          draft.Body,
+			ComposerTags:   view.TagsFromNames(draft.Tags),
+			Tags:           tags,
+			Now:            now,
+			Theme:          view.ThemeAuto,
+			Live:           true,
+			Clock:          clockPrefs,
+			UnexportedDays: unexported,
+			Actions:        viewActions{a},
 		},
 	}, nil
 }
@@ -234,6 +244,14 @@ func (v viewActions) DeleteTag(id int64, title, message, confirmBtn, cancelBtn s
 
 func (v viewActions) CleanUnusedTags(done func(int, error)) {
 	v.app.CleanUnusedTagsAsync(context.Background(), done)
+}
+
+func (v viewActions) UnexportedDays(done func(int, error)) {
+	var last time.Time
+	if appCfg.LastExportUnix > 0 {
+		last = time.UnixMilli(appCfg.LastExportUnix)
+	}
+	v.app.UnexportedDaysAsync(context.Background(), last, done)
 }
 
 func (v viewActions) Trash(done func([]app.EntryView, error)) {

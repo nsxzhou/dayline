@@ -185,8 +185,8 @@ func asOptMillis(v any) (time.Time, bool, error) {
 	return t, err == nil, err
 }
 
-func (s *Store) singleInt(ctx context.Context, sql string) (int, error) {
-	rows, err := s.db.Query(ctx, sql)
+func (s *Store) singleInt(ctx context.Context, sql string, args ...any) (int, error) {
+	rows, err := s.db.Query(ctx, sql, args...)
 	if err != nil {
 		return 0, fmt.Errorf("store: %s: %w", sql, err)
 	}

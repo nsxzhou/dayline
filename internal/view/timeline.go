@@ -77,6 +77,7 @@ type Actions interface {
 	OpenSettings()
 	PickFolder(title, message string, done func(string, error))
 	Export(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
+	UnexportedDays(done func(int, error))
 
 	// 附件：先落盘（Stage），再解码缩略图，最后按路径交给系统打开。
 	Stage(files []string, done func([]app.Staged, error))
@@ -120,6 +121,10 @@ type State struct {
 	OnEntryUpdated    func(app.EntryView)
 	OnEntryDeleted    func(id string)
 	OnTagsChanged     func()
+	OnExported        func(time.Time)
+
+	// UnexportedDays 记录自上次导出后有新增或修改的未导出天数。
+	UnexportedDays int
 
 	// PendingScroll 是下一次渲染要定位并选中的条目 id。
 	PendingScroll string
@@ -1094,6 +1099,7 @@ func (s *State) submit(c *ui.Context) {
 		s.mergeTags(ev.Tags)
 		s.tagsLoaded = false
 		s.daysLoaded = false
+		s.refreshUnexportedDays(c)
 		if s.searchActive() {
 			s.clearSearch(c)
 			s.refreshFirst(c, ev.Entry.ID)
@@ -1179,6 +1185,7 @@ func (s *State) saveEdit(c *ui.Context) {
 		}
 		s.updateEntry(ev)
 		s.tagsLoaded = false
+		s.refreshUnexportedDays(c)
 		if s.md != nil {
 			delete(s.md, e.id)
 		}
@@ -1218,6 +1225,7 @@ func (s *State) copyEntry(c *ui.Context, ev app.EntryView) {
 		}
 		s.mergeTags(res.EntryView.Tags)
 		s.tagsLoaded = false
+		s.refreshUnexportedDays(c)
 		if s.searchActive() {
 			s.clearSearch(c)
 			s.refreshFirst(c, res.EntryView.Entry.ID)
@@ -1247,6 +1255,7 @@ func (s *State) deleteEntry(c *ui.Context, ev app.EntryView) {
 		s.dropEntry(ev.Entry.ID)
 		s.tagsLoaded = false
 		s.daysLoaded = false
+		s.refreshUnexportedDays(c)
 		if s.OnEntryDeleted != nil {
 			s.OnEntryDeleted(ev.Entry.ID)
 		}
@@ -1307,6 +1316,7 @@ func (s *State) restore(c *ui.Context, ev app.EntryView) {
 		s.mergeTags(ev.Tags)
 		s.tagsLoaded = false
 		s.daysLoaded = false
+		s.refreshUnexportedDays(c)
 		if s.searchActive() {
 			s.issueSearch(c, s.search.appliedQuery, s.search.appliedTag, nil)
 			if s.OnEntryUpdated != nil {
@@ -1905,6 +1915,7 @@ func (s *State) toggleTask(c *ui.Context, id string, line int, checked bool) {
 			st.updated = ev.Entry.UpdatedAt
 			st.height = 0
 		}
+		s.refreshUnexportedDays(c)
 		if s.OnEntryUpdated != nil {
 			s.OnEntryUpdated(ev)
 		}

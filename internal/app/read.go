@@ -166,6 +166,21 @@ func (a *App) DaysAsync(ctx context.Context, done func([]model.Day, error)) {
 	}, done)
 }
 
+// UnexportedDays 返回自上次导出后有新增或修改记录的天数；从未导出过时返回 0。
+func (a *App) UnexportedDays(ctx context.Context, lastExport time.Time) (int, error) {
+	if lastExport.IsZero() {
+		return 0, nil
+	}
+	return a.store.UnexportedDayCount(ctx, lastExport)
+}
+
+// UnexportedDaysAsync 在后台统计未导出天数。
+func (a *App) UnexportedDaysAsync(ctx context.Context, lastExport time.Time, done func(int, error)) {
+	async(a, ctx, func(ctx context.Context) (int, error) {
+		return a.UnexportedDays(ctx, lastExport)
+	}, done)
+}
+
 // views 给一批记录补上标签与附件。
 func (a *App) views(ctx context.Context, entries []model.Entry) ([]EntryView, error) {
 	ids := make([]string, len(entries))

@@ -641,7 +641,11 @@ func (s *State) moreMenu(c *ui.Context, t text) func(*ui.Menu) {
 		if m.Item(t.recycleBin).Chosen() {
 			s.enterTrash(c)
 		}
-		if m.Item(t.exportAction).Chosen() {
+		exportLabel := t.exportAction
+		if s.UnexportedDays > 0 {
+			exportLabel = t.exportPendingShort(s.UnexportedDays)
+		}
+		if m.Item(exportLabel).Chosen() {
 			s.chooseExport(c)
 		}
 		if m.Item(t.settingsAction).Chosen() {

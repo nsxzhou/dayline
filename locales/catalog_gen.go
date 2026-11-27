@@ -1569,3 +1569,23 @@ func TagDeleteFailed() string { return In(i18n.Locale()).TagDeleteFailed() }
 func (msgs Messages) TagDeleteFailed() string {
 	return Catalog.Format(msgs.locale, "tagDeleteFailed", nil)
 }
+
+// UnexportedDays says "{count, plural, other {已有 # 天的新增或修改未导出}}"
+// in the language the app shows.
+func UnexportedDays(count int) string { return In(i18n.Locale()).UnexportedDays(count) }
+
+// UnexportedDays says "{count, plural, other {已有 # 天的新增或修改未导出}}"
+// in the language of msgs.
+func (msgs Messages) UnexportedDays(count int) string {
+	return Catalog.Format(msgs.locale, "unexportedDays", map[string]any{"count": count})
+}
+
+// ExportPendingShort says "{count, plural, other {导出…（# 天待导出）}}"
+// in the language the app shows.
+func ExportPendingShort(count int) string { return In(i18n.Locale()).ExportPendingShort(count) }
+
+// ExportPendingShort says "{count, plural, other {导出…（# 天待导出）}}"
+// in the language of msgs.
+func (msgs Messages) ExportPendingShort(count int) string {
+	return Catalog.Format(msgs.locale, "exportPendingShort", map[string]any{"count": count})
+}

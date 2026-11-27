@@ -229,6 +229,17 @@ func (s *Store) Days(ctx context.Context) ([]model.Day, error) {
 	return out, nil
 }
 
+// UnexportedDayCount 返回在 since 之后新建或修改的存活记录所涉及的去重天数。
+func (s *Store) UnexportedDayCount(ctx context.Context, since time.Time) (int, error) {
+	if since.IsZero() {
+		return s.singleInt(ctx, `SELECT COUNT(DISTINCT day) FROM entries WHERE deleted_at IS NULL`)
+	}
+	ms := since.UTC().UnixMilli()
+	return s.singleInt(ctx,
+		`SELECT COUNT(DISTINCT day) FROM entries WHERE deleted_at IS NULL AND (created_at > ? OR updated_at > ?)`,
+		ms, ms)
+}
+
 // TimelineCursor 是键集分页的位置：最后一条记录的 (day, created_at, id)。
 //
 // id 是 UUIDv7，作为同一毫秒内的时间次序，保证翻页不重不漏。

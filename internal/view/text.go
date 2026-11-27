@@ -189,6 +189,8 @@ type text struct {
 	tagRenameFailed      string
 	tagMergeFailed       string
 	tagDeleteFailed      string
+	unexportedDays       func(count int) string
+	exportPendingShort   func(count int) string
 }
 
 func textFor(l Lang) text {
@@ -361,6 +363,8 @@ func textFor(l Lang) text {
 		tagRenameFailed:      lc.TagRenameFailed(),
 		tagMergeFailed:       lc.TagMergeFailed(),
 		tagDeleteFailed:      lc.TagDeleteFailed(),
+		unexportedDays:       lc.UnexportedDays,
+		exportPendingShort:   lc.ExportPendingShort,
 	}
 }
 

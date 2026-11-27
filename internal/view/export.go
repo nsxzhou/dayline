@@ -63,6 +63,10 @@ func (s *State) startExport(c *ui.Context, parent string) {
 			return
 		}
 		dir := res.Dir
+		s.UnexportedDays = 0
+		if s.OnExported != nil {
+			s.OnExported(time.Now())
+		}
 		s.pendingToast = &toastRequest{
 			id: "export-done", title: t.exportSuccess(res.Days, res.Entries),
 			action: t.showInFinder, timeout: 6 * time.Second,

@@ -35,13 +35,14 @@ type LibraryChange struct {
 
 // SettingsState 是设置窗口的状态。
 type SettingsState struct {
-	Clock      *ClockPrefs
-	Library    string
-	LastExport time.Time
-	Version    string
-	Locale     string // 空表示跟随系统
-	Theme      ThemeMode
-	Actions    SettingsActions
+	Clock          *ClockPrefs
+	Library        string
+	LastExport     time.Time
+	UnexportedDays int
+	Version        string
+	Locale         string // 空表示跟随系统
+	Theme          ThemeMode
+	Actions        SettingsActions
 
 	langIdx   int
 	timeIdx   int
@@ -215,6 +216,10 @@ func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width flo
 	if s.busyMode == "export" {
 		s.progressRow(c, t, pal, width)
 	}
+	if s.UnexportedDays > 0 && s.busy == "" {
+		ui.Text(c, t.unexportedDays(s.UnexportedDays)).Width(width).Padding(6, 0, 0, 140).
+			FontSize(sizeMeta).TextColor(pal.Muted)
+	}
 	if s.notice != "" {
 		ui.Row(c).Width(width).AlignItems(ui.Center).Gap(12).Padding(8, 0, 0, 0).Children(func() {
 			ui.Text(c, s.notice).Grow(1).FontSize(sizeMeta).LineHeight(1.4).TextColor(pal.Muted)
@@ -309,6 +314,7 @@ func (s *SettingsState) startExport(c *ui.Context, parent string) {
 			return
 		}
 		s.LastExport = time.Now()
+		s.UnexportedDays = 0
 		s.exportDir = res.Dir
 		s.notice = s.textFor(c).exportSuccess(res.Days, res.Entries)
 		c.Invalidate()

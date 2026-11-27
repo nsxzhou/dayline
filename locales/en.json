@@ -152,5 +152,7 @@
   "cleanedUnusedTags": "{count, plural, one {Cleaned up # unused tag} other {Cleaned up # unused tags}}",
   "tagRenameFailed": "Couldn't rename the tag. Check that the name is valid.",
   "tagMergeFailed": "Couldn't merge tags. Try again.",
-  "tagDeleteFailed": "Couldn't delete the tag. Try again."
+  "tagDeleteFailed": "Couldn't delete the tag. Try again.",
+  "unexportedDays": "{count, plural, one {# day with new changes not exported} other {# days with new changes not exported}}",
+  "exportPendingShort": "{count, plural, one {Export… (# day pending)} other {Export… (# days pending)}}"
 }

@@ -284,6 +284,17 @@ func (s *State) reloadTags(c *ui.Context) {
 	})
 }
 
+func (s *State) refreshUnexportedDays(c *ui.Context) {
+	if s.Actions == nil || s.Host != HostMain {
+		return
+	}
+	s.Actions.UnexportedDays(func(n int, err error) {
+		if err == nil {
+			s.UnexportedDays = n
+			c.Invalidate()
+		}
+	})
+}
 
 // filteredTagOverviews 返回符合筛选框输入的标签（拆为有存活记录与未使用两组）。
 func (s *State) filteredTagOverviews() (active, unused []app.TagOverview) {
