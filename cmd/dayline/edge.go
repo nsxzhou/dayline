@@ -116,11 +116,13 @@ func (e *edgeShell) build() {
 		e.invalidateSurfaces()
 	}
 
+	// 书签关掉系统阴影：macOS 会给透明窗口的内容描一圈浅色 hairline，
+	// 30×68 的小尺寸上它离底板约 2pt，读起来像另一层边框；圆角与细描边改由视图自绘。
 	e.rail = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
-		DisableMaximize: true, DisableFullScreen: true, DisableShadow: false,
-		CornerRadius: 18, Width: 36, Height: 124,
+		DisableMaximize: true, DisableFullScreen: true, DisableShadow: true,
+		CornerRadius: 12, Width: railW, Height: railH,
 		Content: ui.View(e.state.RailView),
 	})
 	e.rail.OnClose(func(ev *mygo.CloseEvent) {
@@ -216,13 +218,14 @@ func (e *edgeShell) workArea() mygo.Rectangle {
 }
 
 const (
-	edgeMargin = 12
-	railW      = 36
-	railH      = 124
-	previewW   = 300
-	previewGap = 10
-	panelW     = 340
-	dragThresh = 4
+	edgeMargin  = 12
+	railEdgeGap = 4
+	railW       = 30
+	railH       = 68
+	previewW    = 300
+	previewGap  = 10
+	panelW      = 340
+	dragThresh  = 4
 )
 
 func (e *edgeShell) place() {
@@ -234,9 +237,10 @@ func (e *edgeShell) place() {
 	if side != "left" {
 		side = "right"
 	}
-	railX := wa.X + wa.Width - railW - edgeMargin
+	e.state.RailSide = side
+	railX := wa.X + wa.Width - railW - railEdgeGap
 	if side == "left" {
-		railX = wa.X + edgeMargin
+		railX = wa.X + railEdgeGap
 	}
 	minY := wa.Y + 24
 	maxY := wa.Y + wa.Height - railH - 24

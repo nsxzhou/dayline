@@ -107,6 +107,7 @@ type State struct {
 	NativeChrome bool // 真实 macOS Panel 已带系统圆角边框与阴影时，视图不再叠加第二层圆角描边
 	// 面板的钉住状态与外壳回调；由 cmd/dayline 的 edgeShell 接上。
 	Pinned            bool
+	RailSide          string // "left" 或 "right"（默认 "right"），决定贴边书签耳的平边与圆角方向
 	RailDragging      bool
 	RailSuppressClick bool
 	OnRailHover       func(bool)

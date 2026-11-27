@@ -70,7 +70,7 @@ func main() {
 
 		edge := view.NewEdgeState(base)
 		render(edge.PanelView, 340, 800, filepath.Join(*out, "panel-"+suffix+".png"))
-		render(edge.RailView, 36, 124, filepath.Join(*out, "rail-"+suffix+".png"))
+		render(edge.RailView, 30, 68, filepath.Join(*out, "rail-"+suffix+".png"))
 		render(edge.PreviewView, 300, edge.PreviewHeight(), filepath.Join(*out, "preview-"+suffix+".png"))
 
 		clock := &view.ClockPrefs{Format: view.TimeFormat24}

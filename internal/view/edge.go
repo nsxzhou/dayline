@@ -81,26 +81,17 @@ func previewWrappedLines(line string, width float32) int {
 	return 1
 }
 
-func (s *State) monthLabel(now time.Time) string {
-	lang := s.uiLang
-	if lang == LangAuto {
-		lang = Lang(s.localeTag())
-	}
-	if lang == LangEn {
-		return now.Format("Jan")
-	}
-	return fmt.Sprintf("%d月", int(now.Month()))
-}
-
-// RailView 画右缘极简短胶囊（36×124）：今日日期（纯排版）、状态微点与轻盈 + 速记钮。
-// 窗口是 Panel + ShowInactive，不拿键盘。
+// RailView 画贴边极简书签（30×68）：常态低对比静谧收敛，仅保留 5px 系统 Accent 状态点与今日日期；
+// 悬停时位置保持稳定，仅做平滑的底色、文字与状态点提亮过渡。
+// 窗口是 Panel + ShowInactive，不拿键盘；窗口不开系统阴影，圆角与 1px 细描边由这里自绘，
+// 否则系统会给内容描一圈离开底板约 2pt 的浅色 hairline，小尺寸上像多叠了一层边框。
 func (s *State) RailView(c *ui.Context) {
 	w, h := c.Size()
 	if w <= 0 {
-		w = 36
+		w = 30
 	}
 	if h <= 0 {
-		h = 124
+		h = 68
 	}
 	pal, t := s.chrome(c)
 	now := s.nowAt(c)
@@ -109,62 +100,49 @@ func (s *State) RailView(c *ui.Context) {
 		c.After(time.Minute)
 	}
 
-	radius := w / 2
 	b := ui.ButtonBase(c).Width(w).Height(h).Label(t.railLabel).Cursor(ui.CursorPointer)
 	hover := b.Hovered()
 	pressed := b.Pressed()
-	targetBg := pal.Paper
-	targetBorder := pal.BorderStrong
-	targetBtnBg := pal.Surface
-	targetIcon := pal.Ink
+
+	restBg := pal.Surface
+	hoverBg := pal.Paper
+	if pal.Dark {
+		restBg = pal.Surface2
+		hoverBg = pal.Surface
+	}
+	targetBg := restBg
+	targetBorder := pal.Border
+	targetInk := withAlpha(pal.Ink, 0.72)
+	targetDot := withAlpha(pal.Accent, 0.78)
+	scaleTarget := float32(1)
 	if pressed {
 		targetBg = pal.SurfacePressed
 		targetBorder = withAlpha(pal.Accent, 0.50)
-		targetBtnBg = pal.AccentHover
-		targetIcon = pal.SealText
+		targetInk = pal.Ink
+		targetDot = pal.AccentHover
+		scaleTarget = 0.94
 	} else if hover {
-		targetBg = pal.Surface2
-		targetBorder = withAlpha(pal.Accent, 0.35)
-		targetBtnBg = pal.Accent
-		targetIcon = pal.SealText
+		targetBg = hoverBg
+		targetBorder = withAlpha(pal.Accent, 0.38)
+		targetInk = pal.Ink
+		targetDot = pal.Accent
 	}
+
 	bg := b.AnimateColor("rail-bg", targetBg, hoverAnim)
 	border := b.AnimateColor("rail-border", targetBorder, hoverAnim)
-	btnBg := b.AnimateColor("rail-plus-bg", targetBtnBg, hoverAnim)
-	iconColor := b.AnimateColor("rail-plus-fg", targetIcon, hoverAnim)
-	plusScaleTarget := float32(1)
-	if pressed {
-		plusScaleTarget = 0.92
-	}
-	plusScale := b.AnimateTo("rail-plus-scale", plusScaleTarget, hoverAnim)
+	ink := b.AnimateColor("rail-ink", targetInk, hoverAnim)
+	dot := b.AnimateColor("rail-dot", targetDot, hoverAnim)
+	contentScale := b.AnimateTo("rail-scale", scaleTarget, hoverAnim)
+
 	b = b.Background(bg)
-	if !s.NativeChrome {
-		// 离屏测试无 macOS 窗口框，由视图自绘圆角与细描边；实机 Panel 由系统连续圆角与阴影承接，避免双重边框重叠。
-		b = b.Radius(radius).Border(1, border)
-	}
+	b = b.Radius(12).Border(1, border)
 
 	b.Children(func() {
-		ui.Column(c).Width(w).Height(h).Padding(12, 0, 6, 0).
-			AlignItems(ui.Center).Children(func() {
-			// 顶部：今日日期纯排版 + 轻量月份
-			ui.Column(c).AlignItems(ui.Center).Gap(1).Children(func() {
-				ui.Text(c, dayNumber(today)).FontSize(15).FontWeight(600).TextColor(pal.Ink)
-				ui.Text(c, s.monthLabel(now)).FontSize(9).TextColor(pal.Muted)
-			})
-
-			ui.Box(c).Grow(1)
-
-			// 中段：极克制的 6px「现在」状态微点
-			ui.Box(c).Width(6).Height(6).Radius(3).Background(pal.Accent)
-
-			ui.Box(c).Grow(1)
-
-			// 底部：24px 轻盈圆形 + 速记钮
-			ui.Box(c).Width(24).Height(24).Radius(12).Background(btnBg).
-				Scale(plusScale, plusScale).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Icon(c, iconPlus).Size(12, 12).TextColor(iconColor)
-			})
+		ui.Column(c).Width(w).Height(h).
+			AlignItems(ui.Center).Justify(ui.Center).Gap(6).
+			Scale(contentScale, contentScale).Children(func() {
+			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(dot)
+			ui.Text(c, dayNumber(today)).FontSize(15).FontWeight(600).TextColor(ink)
 		})
 	})
 

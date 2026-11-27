@@ -30,7 +30,7 @@ func TestEdgeHostsRender(t *testing.T) {
 	var opened int
 	s.OnOpenPanel = func() { opened++ }
 
-	ui.NewTester(s.RailView, 36, 124)
+	ui.NewTester(s.RailView, 30, 68)
 	ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
 	ui.NewTester(s.PanelView, 340, 800)
 
@@ -85,7 +85,10 @@ func TestEdgeStateStartsClean(t *testing.T) {
 func TestEdgeNativeChromeRenders(t *testing.T) {
 	s, _ := edgeTestState(t)
 	s.NativeChrome = true
-	ui.NewTester(s.RailView, 36, 124)
+	s.RailSide = "right"
+	ui.NewTester(s.RailView, 30, 68)
+	s.RailSide = "left"
+	ui.NewTester(s.RailView, 30, 68)
 	ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
 	ui.NewTester(s.PanelView, 340, 800)
 }
@@ -160,7 +163,7 @@ func TestEdgeCallbacks(t *testing.T) {
 	if err := panel.Click("收起面板"); err != nil {
 		t.Fatal(err)
 	}
-	rail := ui.NewTester(s.RailView, 36, 124)
+	rail := ui.NewTester(s.RailView, 30, 68)
 	if err := rail.Click("Dayline 边缘书签"); err != nil {
 		t.Fatal(err)
 	}
