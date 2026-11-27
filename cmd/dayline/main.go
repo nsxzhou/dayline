@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
@@ -14,6 +15,8 @@ import (
 )
 
 var (
+	quitting bool
+
 	mainWindow     *mygo.Window
 	settingsWindow *mygo.Window
 	settingsState  *view.SettingsState
@@ -51,11 +54,10 @@ func main() {
 		sess, bootErr = boot(ctx, cfgPath)
 	}
 
-	// 第二次启动时把已有窗口叫到前台；M3 会改成显示边缘面板。
+	// 第二次启动切换边缘面板；主窗口仍在 Dock 与托盘里按需打开。
 	mygo.App.OnSecondInstance(func([]string, string) {
-		if mainWindow != nil {
-			mainWindow.Show()
-			mainWindow.Focus()
+		if edge != nil {
+			edge.togglePanel()
 		}
 	})
 
@@ -68,15 +70,20 @@ func main() {
 		if appCfg.Language != "" {
 			mygo.App.SetLocale(appCfg.Language)
 		}
-		mainWindow = newMainWindow(sess)
+		edge = startEdge(sess)
+		edge.startTray()
 	})
 
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 	if sess != nil {
-		// 退出前把最后一刻的草稿也落盘，并等后台写入结束再关库。
-		sess.app.SaveDraftAsync(context.Background(), sess.state.Draft, sess.state.DraftTags(), nil)
+		// 退出前把最后一刻的草稿也落盘；两个宿主取较新的那一份。
+		body, tags := sess.state.Draft, sess.state.DraftTags()
+		if edge != nil && edge.state.DraftTouched().After(sess.state.DraftTouched()) {
+			body, tags = edge.state.Draft, edge.state.DraftTags()
+		}
+		sess.app.SaveDraftAsync(context.Background(), body, tags, nil)
 		sess.app.Wait()
 		if err := sess.store.Close(); err != nil {
 			log.Printf("dayline: 关闭库: %v", err)
@@ -86,7 +93,7 @@ func main() {
 
 // newMainWindow 用会话状态建主窗口。换库时也走这里。
 func newMainWindow(st *session) *mygo.Window {
-	return mygo.NewWindow(mygo.WindowOptions{
+	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Dayline",
 		Width:     760,
 		Height:    820,
@@ -97,10 +104,23 @@ func newMainWindow(st *session) *mygo.Window {
 		TitleBarStyle: mygo.TitleBarHiddenInset,
 		Content:       ui.View(st.state.View),
 	})
+	// 关主窗口只是收起；退出走托盘或 ⌘Q。
+	win.OnClose(func(ev *mygo.CloseEvent) {
+		if quitting {
+			return
+		}
+		ev.PreventDefault()
+		win.Hide()
+	})
+	return win
 }
 
 // configPath 返回用户数据目录下的设置文件。
 func configPath() (string, error) {
+	// 开发与截图时用一套临时库，不碰真实数据。
+	if p := os.Getenv("DAYLINE_CONFIG"); p != "" {
+		return p, nil
+	}
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return "", fmt.Errorf("定位设置目录: %w", err)

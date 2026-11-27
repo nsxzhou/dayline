@@ -411,3 +411,35 @@ go tool mygo dev                                 # S0.1 验收：窗口能起
 ```
 
 之后进入 S0.2，30 分钟计时开始。
+
+## 7. M3 · 边缘面板首版（2026-11-27）
+
+能力验证、窗口模型与取舍见 [ADR-0009](./adr/0009-edge-panel-second-host.md)。一次性的 `cmd/edge-spike` 验证后已删除。
+
+**实现**
+
+- `cmd/dayline/edge.go`：rail / preview / panel 三个 `Panel`；rail 36px 贴右缘、preview 300px、panel 340px；位置由 `Screen.DisplayNearestPoint` + `WorkArea` + `SetBounds` 计算。
+- rail 与 preview 用 `ShowInactive`，不拿键盘；panel 用 `Show`，拿键盘但不激活前台 app；panel 的 `OnBlur` 在未钉住时收起，`Esc` 与关闭按钮同样收起。
+- 启动只创建 rail/preview/panel 与托盘，不建主窗口；主窗口按需创建，关闭只是隐藏；`App.OnActivate`（点 Dock）与托盘可再次打开；二次启动切换面板；`⌥D` 切换；退出时两个宿主的草稿都落盘。
+- `internal/view/edge.go`：`NewEdgeState` 派生只读宿主；`RailView` / `PreviewView` / `PanelView`；面板复用 `headerRow`、`entryRow`、`nowTick`、`composerBlock`、`metaRow` 与 Markdown；只读行不挂编辑/删除菜单，点行回调主窗口定位。
+- 面板打开时重取一页并重读草稿；两个宿主共享 `Actions`，提交后通过 `OnCaptured` 互相并入。
+
+**第一轮视觉精修（与 M3 一起）**
+
+- 设计 token（字体/字号/间距/圆角/控件高度）、调色板补 `SealText`/`SealFrame`/`Warning`/`Success`/`Scrim`、深色印章修正。
+- 图标集与 `iconButton`/`paperHover`/`paperFocus`；回收站日期头改 Column；搜索失败不再叠空态；编辑器错误可重试；文件行与预览标题截断；设置改 24px 栅格与纸面分段；列表移动 180ms；紧凑吸顶条。
+- `devtools/seed`（示例库）与 `devtools/shots`（无窗口渲染截图）作为可重复的视觉验收工具。
+
+**验证**
+
+- `go test ./...`：189 个测试通过；新增边缘渲染、面板速记、回调、状态隔离与草稿消费 5 个视图测试。
+- `go vet ./...`、`go tool mygo vet .`、`go tool mygo i18n check .` 通过。
+- 真机：在 Chrome 前台时 rail 可见且不抢键盘；340px 面板覆盖在其他 app 上，前台仍是 Chrome；二次启动切换面板；`⌥D` 注册成功；托盘图标出现。
+- 独立视觉评审：两轮；主窗口、窄窗、面板、书签、预览 8.5/10，设置 8/10，无 high。复评确认整块日期头在首屏、速记行与控制右缘对齐、吸顶条脊线、更早日期副行只留星期。
+
+**仍待**
+
+- 两轮独立视觉评审完成：主窗口、窄窗、面板、书签、预览 8.5/10，设置 8/10，无 high。`⌥D` 的真实按键复核。
+- 全屏 app 与多显示器真机走查。
+- 面板与主窗口的实时联动（当前只在面板打开时重取）。
+- 六处动效里剩余五处；引文宋体与空心勾选框受 MyGo Markdown 主题限制。

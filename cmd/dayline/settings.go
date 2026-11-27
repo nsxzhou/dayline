@@ -231,6 +231,9 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 	newSess.state.Clock = clockPrefs
 	sess = newSess
 	mainWindow = newMainWindow(newSess)
+	if edge != nil {
+		edge.rebuild(newSess)
+	}
 	if oldWin != nil {
 		oldWin.Close()
 	}

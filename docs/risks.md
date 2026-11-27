@@ -91,6 +91,8 @@
 
 **缓解**：M3 前做能力验证（常驻非 key + `SetInputRegion` 点击穿透 + `WorkArea` 贴边 + 全屏 app + 多显示器）。不通过就退到自动隐藏（点击/快捷键唤起）或实验性 Swift 原生模块；不把“常驻书签”作为 M3 的唯一入口。
 
+**已核实（2026-11-27，见 [ADR-0009](./adr/0009-edge-panel-second-host.md)）**：`Panel + ShowInactive` 的 36px 书签在 Chrome 前台时可见，不抢键盘；300px 预览同样不拿焦点；340px 面板用 `Show()` 拿键盘，但前台仍是 Chrome。⌥D 注册成功，托盘可用。**不需要 Swift 模块，也不需要自动隐藏退路。** 仍待真实按键复核 ⌥D，并在有多屏/全屏条件的机器上走查覆盖行为。
+
 ---
 
 ## 已发生的框架破坏性变更
@@ -113,7 +115,7 @@
 - [x] SQLite 插件在 `go run` / `go test` 下直接可用，无需 Zig 或 cgo（2026-11-26）
 - [x] 无开发者证书时 ad-hoc 签名能正常开发与运行（2026-11-26）
 - [x] HEIC 等 macOS 常见图片格式：Go 标准库解码不了。决定**降级为文件卡片**，不引入解码器；不可解码的 `image/*` 落盘为 `kind = file`，仍可用系统 app 打开（S6，2026-11-26）。
-- [ ] `WindowOptions.Panel` 与 native `Content` 的组合行为（M3 前确认）
-- [ ] 常驻非 key 边缘书签：`Panel` / `Flyout` 的键盘、贴边与全屏行为（M3 前确认）
-- [ ] `SetInputRegion` 点击穿透与 `Screen.WorkArea` 多显示器定位（M3 前确认）
+- [x] `WindowOptions.Panel` 与 native `Content` 的组合行为（2026-11-27；见 [ADR-0009](./adr/0009-edge-panel-second-host.md)）
+- [x] 常驻非 key 边缘书签：`Panel + ShowInactive` 的书签/预览不抢键盘，面板 `Show` 拿键盘但不激活前台 app（2026-11-27）
+- [x] `Screen.WorkArea` 贴边定位已用；`SetInputRegion` 对只读 rail/preview 不需要。全屏与多显示器仍待有条件的真机走查（2026-11-27）
 - [ ] native 窗口内 `ui.WebView` 是否可用（仅为 M4 的音频备选方案，不提前做）
