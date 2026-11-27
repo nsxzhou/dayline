@@ -147,6 +147,25 @@ func (a *App) FirstPageAsync(ctx context.Context, done func(TimelinePage, error)
 	}, done)
 }
 
+// TimelineFromAsync 在后台从指定日期开始取一页时间线。
+func (a *App) TimelineFromAsync(ctx context.Context, upto model.Day, done func(TimelinePage, error)) {
+	async(a, ctx, func(ctx context.Context) (TimelinePage, error) {
+		return a.Timeline(ctx, upto, nil, TimelinePageSize)
+	}, done)
+}
+
+// Days 返回所有有存活记录的日历日（正序）。
+func (a *App) Days(ctx context.Context) ([]model.Day, error) {
+	return a.store.Days(ctx)
+}
+
+// DaysAsync 在后台读取所有有存活记录的日历日。
+func (a *App) DaysAsync(ctx context.Context, done func([]model.Day, error)) {
+	async(a, ctx, func(ctx context.Context) ([]model.Day, error) {
+		return a.store.Days(ctx)
+	}, done)
+}
+
 // views 给一批记录补上标签与附件。
 func (a *App) views(ctx context.Context, entries []model.Entry) ([]EntryView, error) {
 	ids := make([]string, len(entries))

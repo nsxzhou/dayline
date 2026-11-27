@@ -128,5 +128,12 @@
   "pinPanel": "钉住面板",
   "openInMain": "在主窗口打开",
   "closePanel": "收起面板",
-  "addAttachmentEdit": "添加附件（编辑）"
+  "addAttachmentEdit": "添加附件（编辑）",
+  "jumpToDate": "跳转到日期",
+  "prevMonth": "上个月",
+  "nextMonth": "下个月",
+  "backToToday": "回到今天",
+  "historyFromDay": "正在浏览 {day} 起的历史记录",
+  "historyDaysCount": "{count, plural, =0 {暂无历史记录} other {共 # 天有记录}}",
+  "hasEntries": "有记录"
 }

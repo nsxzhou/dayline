@@ -128,5 +128,12 @@
   "pinPanel": "Pin panel",
   "openInMain": "Open in main window",
   "closePanel": "Close panel",
-  "addAttachmentEdit": "Add attachment (edit)"
+  "addAttachmentEdit": "Add attachment (edit)",
+  "jumpToDate": "Jump to date",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "backToToday": "Back to Today",
+  "historyFromDay": "Viewing history from {day}",
+  "historyDaysCount": "{count, plural, =0 {No history yet} one {# day with entries} other {# days with entries}}",
+  "hasEntries": "Has entries"
 }

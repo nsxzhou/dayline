@@ -1327,3 +1327,73 @@ func AddAttachmentEdit() string { return In(i18n.Locale()).AddAttachmentEdit() }
 func (msgs Messages) AddAttachmentEdit() string {
 	return Catalog.Format(msgs.locale, "addAttachmentEdit", nil)
 }
+
+// JumpToDate says "跳转到日期"
+// in the language the app shows.
+func JumpToDate() string { return In(i18n.Locale()).JumpToDate() }
+
+// JumpToDate says "跳转到日期"
+// in the language of msgs.
+func (msgs Messages) JumpToDate() string {
+	return Catalog.Format(msgs.locale, "jumpToDate", nil)
+}
+
+// PrevMonth says "上个月"
+// in the language the app shows.
+func PrevMonth() string { return In(i18n.Locale()).PrevMonth() }
+
+// PrevMonth says "上个月"
+// in the language of msgs.
+func (msgs Messages) PrevMonth() string {
+	return Catalog.Format(msgs.locale, "prevMonth", nil)
+}
+
+// NextMonth says "下个月"
+// in the language the app shows.
+func NextMonth() string { return In(i18n.Locale()).NextMonth() }
+
+// NextMonth says "下个月"
+// in the language of msgs.
+func (msgs Messages) NextMonth() string {
+	return Catalog.Format(msgs.locale, "nextMonth", nil)
+}
+
+// BackToToday says "回到今天"
+// in the language the app shows.
+func BackToToday() string { return In(i18n.Locale()).BackToToday() }
+
+// BackToToday says "回到今天"
+// in the language of msgs.
+func (msgs Messages) BackToToday() string {
+	return Catalog.Format(msgs.locale, "backToToday", nil)
+}
+
+// HistoryFromDay says "正在浏览 {day} 起的历史记录"
+// in the language the app shows.
+func HistoryFromDay(day string) string { return In(i18n.Locale()).HistoryFromDay(day) }
+
+// HistoryFromDay says "正在浏览 {day} 起的历史记录"
+// in the language of msgs.
+func (msgs Messages) HistoryFromDay(day string) string {
+	return Catalog.Format(msgs.locale, "historyFromDay", map[string]any{"day": day})
+}
+
+// HistoryDaysCount says "{count, plural, =0 {暂无历史记录} other {共 # 天有记录}}"
+// in the language the app shows.
+func HistoryDaysCount(count int) string { return In(i18n.Locale()).HistoryDaysCount(count) }
+
+// HistoryDaysCount says "{count, plural, =0 {暂无历史记录} other {共 # 天有记录}}"
+// in the language of msgs.
+func (msgs Messages) HistoryDaysCount(count int) string {
+	return Catalog.Format(msgs.locale, "historyDaysCount", map[string]any{"count": count})
+}
+
+// HasEntries says "有记录"
+// in the language the app shows.
+func HasEntries() string { return In(i18n.Locale()).HasEntries() }
+
+// HasEntries says "有记录"
+// in the language of msgs.
+func (msgs Messages) HasEntries() string {
+	return Catalog.Format(msgs.locale, "hasEntries", nil)
+}

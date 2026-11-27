@@ -163,6 +163,14 @@ type text struct {
 	noTags                string
 	openResult            func(clock string) string
 	searchFailed          string
+
+	jumpToDate       string
+	prevMonth        string
+	nextMonth        string
+	backToToday      string
+	historyFromDay   func(day string) string
+	historyDaysCount func(n int) string
+	hasEntries       string
 }
 
 func textFor(l Lang) text {
@@ -309,6 +317,14 @@ func textFor(l Lang) text {
 		noTags:                lc.NoTags(),
 		openResult:            lc.OpenResult,
 		searchFailed:          lc.SearchFailed(),
+
+		jumpToDate:       lc.JumpToDate(),
+		prevMonth:        lc.PrevMonth(),
+		nextMonth:        lc.NextMonth(),
+		backToToday:      lc.BackToToday(),
+		historyFromDay:   lc.HistoryFromDay,
+		historyDaysCount: lc.HistoryDaysCount,
+		hasEntries:       lc.HasEntries(),
 	}
 }
 
