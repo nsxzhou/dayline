@@ -685,7 +685,9 @@ func (s *State) finishList(c *ui.Context, listEl ui.Element, rows []row) {
 		}
 		return
 	}
-	if s.Host == HostMain && s.trash == nil && !s.keyboardNav && s.selected >= 0 {
+	// 鼠标点选不保留选中：主窗口用悬停与键盘导航，面板行只读。
+	// 漏掉面板时，点日期头、速记卡这类不可选行会被下面归一成第一条记录。
+	if s.trash == nil && !s.keyboardNav && s.selected >= 0 {
 		s.list.Choose(-1)
 	}
 	if s.selected >= 0 && (s.selected >= len(rows) || !selectableRow(rows[s.selected])) {

@@ -106,6 +106,26 @@ func TestEdgePanelCollapsedAttachExpandsComposer(t *testing.T) {
 	}
 }
 
+func TestEdgePanelClickDoesNotSelectRows(t *testing.T) {
+	// 点不可选行（日期头、速记卡留白）不该因为归一而选中第一条记录。
+	for _, pt := range []struct {
+		name string
+		x, y float32
+	}{
+		{"日期头", 60, 60},
+		{"速记卡", 170, 95},
+	} {
+		t.Run(pt.name, func(t *testing.T) {
+			s, _ := edgeTestState(t)
+			tt := ui.NewTester(s.PanelView, 340, 800)
+			tt.ClickAt(pt.x, pt.y)
+			if s.selected != -1 {
+				t.Errorf("点击%s后选中了第 %d 行", pt.name, s.selected)
+			}
+		})
+	}
+}
+
 func TestEdgeCallbacks(t *testing.T) {
 	s, _ := edgeTestState(t)
 	var opens, pins, mains, closes int
