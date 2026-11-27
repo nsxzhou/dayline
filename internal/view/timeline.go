@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -31,13 +32,15 @@ const (
 // draftDelay 是草稿静默写入前的停顿。设计说明 §4.3。
 const draftDelay = 500 * time.Millisecond
 
-// 正文的行高与折叠阈值。设计说明 §5.2：超过 12 个渲染行折到 6 行。
+// 正文的行高、折叠阈值与长正文预渲染截取上限。
 const (
 	bodyFontSize   = sizeBody
 	bodyLineHeight = lineBody
 	bodyLineH      = bodyFontSize * bodyLineHeight
 	overflowLines  = 12
 	collapsedLines = 6
+	longBodyRunes  = 5000
+	longPrefixMax  = 1200
 )
 
 // Actions 是视图发起用例的入口，由 cmd/dayline 接到 app。
@@ -486,7 +489,11 @@ func (s *State) View(c *ui.Context) {
 			if s.searchActive() {
 				return t.openResult(s.clock(r.entry.Entry))
 			}
-			return s.clock(r.entry.Entry) + " " + r.entry.Entry.Body
+			body := r.entry.Entry.Body
+			if utf8.RuneCountInString(body) > longBodyRunes {
+				body = truncateMarkdownPrefix(body, 20, longPrefixMax)
+			}
+			return s.clock(r.entry.Entry) + " " + body
 		}
 	}
 	if s.PendingScroll != "" {
@@ -1711,15 +1718,22 @@ func (s *State) saveButton(c *ui.Context, t text, pal Palette, e *editState) {
 
 // markdownBody 画一条记录的正文，并在超过 12 行时折到 6 行。
 //
-// 折叠按上一帧量到的完整高度判断：markdown 视图即使被 MaxHeight 裁掉，
-// 仍然报告完整高度。状态只留在本次会话。
+// 超过 longBodyRunes（5000 字）且未展开时先截取安全前缀再交给 markdown.View，
+// 避免每帧全量排版超长文；折叠按上一帧量到的完整高度判断，状态只留在本次会话。
 func (s *State) markdownBody(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry) {
 	st := s.mdStateFor(ev.Entry)
 	opts := s.markdownOptions(c, ev.Entry.ID, pal, g)
 
+	longTruncated := false
+	src := ev.Entry.Body
+	if !st.expanded && utf8.RuneCountInString(ev.Entry.Body) > longBodyRunes {
+		src = truncateMarkdownPrefix(ev.Entry.Body, 20, longPrefixMax)
+		longTruncated = true
+	}
+
 	// 用上一帧的结果决定这一帧怎么画；本帧量到的高度供下一帧用。
 	// 第一次见到这条正文时先按字节估一下，避免长文在首帧整段撑开。
-	overflow := st.overflow
+	overflow := st.overflow || longTruncated
 	if st.height == 0 && !overflow && looksLong(ev.Entry.Body, g.bodyW) {
 		overflow = true
 	}
@@ -1730,9 +1744,11 @@ func (s *State) markdownBody(c *ui.Context, ev app.EntryView, t text, pal Palett
 	ui.Column(c).Width(g.bodyW).Gap(4).Children(func() {
 		var md ui.Element
 		ui.Column(c).Width(g.bodyW).MaxHeight(maxH).Clip().Children(func() {
-			md = markdown.View(c, ev.Entry.Body, opts).Width(g.bodyW)
+			md = markdown.View(c, src, opts).Width(g.bodyW)
 		})
-		if h := md.Bounds().H; h > 0 {
+		if longTruncated {
+			st.overflow = true
+		} else if h := md.Bounds().H; h > 0 {
 			st.height = h
 			st.overflow = h > float32(overflowLines)*g.bodyLineH()
 		}
@@ -1740,6 +1756,30 @@ func (s *State) markdownBody(c *ui.Context, ev app.EntryView, t text, pal Palett
 			s.collapseButton(c, st, t, pal)
 		}
 	})
+}
+
+// truncateMarkdownPrefix 在长正文未展开时截取前 maxLines 行或 maxRunes 个字符的安全换行边界。
+func truncateMarkdownPrefix(body string, maxLines, maxRunes int) string {
+	lines := 0
+	runes := 0
+	lastNewline := -1
+	for idx, r := range body {
+		if r == '\n' {
+			lines++
+			lastNewline = idx
+			if lines >= maxLines {
+				return body[:idx]
+			}
+		}
+		runes++
+		if runes >= maxRunes {
+			if lastNewline > 0 {
+				return body[:lastNewline]
+			}
+			return body[:idx]
+		}
+	}
+	return body
 }
 
 // looksLong 估算正文是否超过 12 行：CJK 按 16px、ASCII 按 8px 计宽。

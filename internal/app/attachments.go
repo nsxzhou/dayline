@@ -110,27 +110,32 @@ type ThumbResult struct {
 	Failed  bool
 }
 
+// Thumb 生成或读取缓存缩略图字节；只做文件 IO 与缩放，可安全在后台调用。
+func (a *App) Thumb(att model.Attachment, maxEdge int) ThumbResult {
+	p, err := a.lib.Thumb(att, maxEdge)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ThumbResult{Missing: true}
+		}
+		return ThumbResult{Failed: true}
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ThumbResult{Missing: true}
+		}
+		return ThumbResult{Failed: true}
+	}
+	return ThumbResult{Data: data}
+}
+
 // ThumbAsync 在后台生成（或读取缓存）缩略图。
 //
 // 大图解码在后台完成，不阻塞列表；Missing 与 Failed 是两种不同的
 // 展示状态：前者文件不在了，后者文件在但解不开（例如损坏的 PNG）。
 func (a *App) ThumbAsync(ctx context.Context, att model.Attachment, maxEdge int, done func(ThumbResult)) {
-	async(a, ctx, func(ctx context.Context) (ThumbResult, error) {
-		p, err := a.lib.Thumb(att, maxEdge)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return ThumbResult{Missing: true}, nil
-			}
-			return ThumbResult{Failed: true}, nil
-		}
-		data, err := os.ReadFile(p)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return ThumbResult{Missing: true}, nil
-			}
-			return ThumbResult{Failed: true}, nil
-		}
-		return ThumbResult{Data: data}, nil
+	async(a, ctx, func(context.Context) (ThumbResult, error) {
+		return a.Thumb(att, maxEdge), nil
 	}, func(r ThumbResult, err error) {
 		if err != nil {
 			r = ThumbResult{Failed: true}

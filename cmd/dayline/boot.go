@@ -245,21 +245,24 @@ func (v viewActions) PickFiles(done func([]string)) {
 }
 
 func (v viewActions) Thumb(att model.Attachment, maxEdge int, done func(view.ImageResult)) {
-	v.app.ThumbAsync(context.Background(), att, maxEdge, func(r app.ThumbResult) {
+	go func() {
+		r := v.app.Thumb(att, maxEdge)
+		var out view.ImageResult
 		switch {
 		case r.Missing:
-			done(view.ImageResult{Missing: true})
+			out = view.ImageResult{Missing: true}
 		case r.Failed, len(r.Data) == 0:
-			done(view.ImageResult{Failed: true})
+			out = view.ImageResult{Failed: true}
 		default:
 			bm, err := ui.DecodeBitmapScaled(r.Data, maxEdge)
 			if err != nil {
-				done(view.ImageResult{Failed: true})
-				return
+				out = view.ImageResult{Failed: true}
+			} else {
+				out = view.ImageResult{Bitmap: bm}
 			}
-			done(view.ImageResult{Bitmap: bm})
 		}
-	})
+		postToMain(func() { done(out) })
+	}()
 }
 
 func (v viewActions) Exists(att model.Attachment, done func(bool)) {
