@@ -47,6 +47,9 @@ func main() {
 		return
 	}
 
+	// 开发时先结束上一次遗留的实例，否则下面只会把命令行转交给它然后退出。
+	quitStaleDevInstance()
+
 	// 第二个实例只把命令行转给第一个，自己不启动。
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
