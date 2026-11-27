@@ -692,6 +692,9 @@ func (s *State) finishList(c *ui.Context, listEl ui.Element, rows []row) {
 	if s.trash == nil && !s.keyboardNav && s.selected >= 0 {
 		s.list.Choose(-1)
 	}
+	if s.edit != nil {
+		return
+	}
 	if s.selected >= 0 && (s.selected >= len(rows) || !selectableRow(rows[s.selected])) {
 		s.list.Choose(firstEntryRow(rows))
 	}
@@ -1104,6 +1107,9 @@ func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
 	if s.edit != nil && s.edit.id == ev.Entry.ID {
 		return
 	}
+	s.composer.focusNow = false
+	s.composer.ring = false
+	s.search.focusNow = false
 	tags := make([]model.TagKey, 0, len(ev.Tags))
 	for _, tag := range ev.Tags {
 		tags = append(tags, model.TagKey{Key: tag.Key, Name: tag.Name})
@@ -1113,7 +1119,9 @@ func (s *State) startEdit(c *ui.Context, ev app.EntryView) {
 		id: ev.Entry.ID, body: ev.Entry.Body, tags: tags,
 		existing: ev.Attachments, removed: removed, focus: true,
 	}
-	s.chooseEntry(ev.Entry.ID)
+	if s.keyboardNav {
+		s.chooseEntry(ev.Entry.ID)
+	}
 	c.Invalidate()
 }
 

@@ -439,3 +439,64 @@ func TestTimelineLoadMoreFailure(t *testing.T) {
 		t.Errorf("没有加载错误提示；现有文本 %q", tt.Texts())
 	}
 }
+
+func TestEntryEditFromFocusedComposer(t *testing.T) {
+	src := ev(t, "e1", at(t), "第一条记录", nil, 0)
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onEdit = func(id, body string, tags []string, done func(app.EntryView, error)) {
+		done(editUpdated(t, src, body), nil)
+	}
+	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	tt.Key(ui.Cmd, ui.KeyN)
+	if !s.composer.focused {
+		t.Fatalf("⌘N 后速记框应处于聚焦状态")
+	}
+
+	if err := tt.Click("第一条记录"); err != nil {
+		t.Fatal(err)
+	}
+	if s.edit == nil || s.edit.id != "e1" {
+		t.Fatalf("点击记录应进入编辑态: %+v", s.edit)
+	}
+	if s.composer.focusNow || s.selected != -1 {
+		t.Errorf("进入编辑态应清理速记焦点请求与列表选中: focusNow=%v selected=%d", s.composer.focusNow, s.selected)
+	}
+
+	tt.Command("selectAll")
+	tt.Type("从速记切换过来")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if len(fake.edits) != 1 || fake.edits[0].body != "从速记切换过来" {
+		t.Errorf("编辑保存失败: %+v", fake.edits)
+	}
+}
+
+func TestEntryEditSequentialSwitches(t *testing.T) {
+	e1 := ev(t, "e1", at(t), "第一条记录", nil, 0)
+	e2 := ev(t, "e2", at(t).Add(-time.Hour), "第二条记录", nil, 0)
+	fake := &fakeActions{t: t, at: at(t)}
+	fake.onEdit = func(id, body string, tags []string, done func(app.EntryView, error)) {
+		done(editUpdated(t, e2, body), nil)
+	}
+	s := &State{Entries: []app.EntryView{e1, e2}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("第一条记录"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.edit != nil {
+		t.Fatalf("Esc 后应退出编辑")
+	}
+
+	if err := tt.Click("第二条记录"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Command("selectAll")
+	tt.Type("连续编辑第二条")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if len(fake.edits) != 1 || fake.edits[0].id != "e2" || fake.edits[0].body != "连续编辑第二条" {
+		t.Errorf("连续切换编辑失败: %+v", fake.edits)
+	}
+}
