@@ -1547,7 +1547,20 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 						}
 					})
 				}
-				if search && s.search.appliedQuery != "" {
+				var (
+					renderBody = ev.Entry.Body
+					inBodyHit  bool
+					hitVisible bool
+				)
+				if search && s.search.appliedQuery != "" && ev.Entry.Body != "" && s.Host == HostMain {
+					var hitAt int
+					renderBody, hitAt, inBodyHit = highlightMarkdownBody(ev.Entry.Body, s.search.appliedQuery)
+					if inBodyHit {
+						st := s.mdStateFor(ev.Entry)
+						hitVisible = st.expanded || (!looksLong(ev.Entry.Body, g.bodyW) && !st.overflow) || matchVisibleInCollapsed(ev.Entry.Body, hitAt, collapsedLines)
+					}
+				}
+				if search && s.search.appliedQuery != "" && (!inBodyHit || !hitVisible) {
 					if spans := s.snippetSpans(ev, pal); len(spans) > 0 {
 						ui.RichText(c, spans...).Width(g.bodyW).LineHeight(1.5)
 					}
@@ -1556,7 +1569,7 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 				case editing:
 					s.editor(c, ev, t, pal, g)
 				case ev.Entry.Body != "":
-					s.markdownBody(c, ev, t, pal, g)
+					s.markdownBody(c, ev, renderBody, t, pal, g)
 				}
 				if !editing && len(ev.Attachments) > 0 {
 					s.entryAttachments(c, ev, t, pal, g)
@@ -1720,12 +1733,12 @@ func (s *State) saveButton(c *ui.Context, t text, pal Palette, e *editState) {
 //
 // 超过 longBodyRunes（5000 字）且未展开时先截取安全前缀再交给 markdown.View，
 // 避免每帧全量排版超长文；折叠按上一帧量到的完整高度判断，状态只留在本次会话。
-func (s *State) markdownBody(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry) {
+func (s *State) markdownBody(c *ui.Context, ev app.EntryView, renderBody string, t text, pal Palette, g geometry) {
 	st := s.mdStateFor(ev.Entry)
 	opts := s.markdownOptions(c, ev.Entry.ID, pal, g)
 
 	longTruncated := false
-	src := ev.Entry.Body
+	src := renderBody
 	if !st.expanded && utf8.RuneCountInString(ev.Entry.Body) > longBodyRunes {
 		src = truncateMarkdownPrefix(ev.Entry.Body, 20, longPrefixMax)
 		longTruncated = true
@@ -1846,6 +1859,7 @@ func (s *State) markdownOptions(c *ui.Context, id string, pal Palette, g geometr
 	th.QuoteText = pal.Ink
 	th.QuoteBarWidth = 1
 	th.Rule = pal.Border
+	th.Mark = pal.Selection
 	th.Checkbox = pal.Checkbox
 	opts := &markdown.Options{
 		Theme: th,
@@ -2169,6 +2183,10 @@ func (s *State) errorLine(c *ui.Context, t text, pal Palette, g geometry) {
 
 // metaRow 是记录下方的一行微胶囊标签；点击标签按它筛选。
 func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
+	highlightQuery := ""
+	if s.Host == HostMain && s.searchActive() {
+		highlightQuery = s.search.appliedQuery
+	}
 	ui.Row(c).Wrap().GapX(6).GapY(4).Children(func() {
 		for i := range ev.Tags {
 			tag := ev.Tags[i]
@@ -2178,6 +2196,7 @@ func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
 				})
 				continue
 			}
+			hitTag := tagMatchesQuery(tag, highlightQuery)
 			b := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusPill).Shrink(0).
 				Cursor(ui.CursorPointer).Label(t.filterByTagName(tag.Name))
 			hover := b.Hovered()
@@ -2185,6 +2204,10 @@ func (s *State) metaRow(c *ui.Context, ev app.EntryView, t text, pal Palette) {
 			targetBg := pal.Surface
 			targetFg := pal.Muted
 			targetBd := ui.Color{}
+			if hitTag {
+				targetBg = pal.Selection
+				targetFg = pal.Ink
+			}
 			switch {
 			case pressed:
 				targetBg = pal.SurfacePressed

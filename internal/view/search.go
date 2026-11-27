@@ -1,10 +1,13 @@
 package view
 
 import (
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"github.com/nsxzhou/dayline/internal/app"
 	"github.com/nsxzhou/dayline/internal/model"
@@ -426,6 +429,157 @@ func highlightSpan(text, query string, pal Palette) ([]ui.Span, bool) {
 		spans = append(spans, ui.Span{Text: after, Size: 11, Color: pal.Muted})
 	}
 	return spans, true
+}
+
+type byteSpan struct {
+	start int
+	end   int
+}
+
+// highlightMarkdownBody 借助 markdown AST 只在普通 Text 行内片段里包裹 <mark>，
+// 绝不改写代码块、行内代码、原 HTML、自动链接或链接目标。
+func highlightMarkdownBody(body, query string) (string, int, bool) {
+	q := strings.TrimSpace(query)
+	if q == "" || body == "" {
+		return body, -1, false
+	}
+	qRunes := toLowerRunes(q)
+	if len(qRunes) == 0 {
+		return body, -1, false
+	}
+
+	doc := parser.Parse(body)
+	var hits []byteSpan
+	for i := 0; i < doc.Len(); i++ {
+		inlines := doc.Inlines(i)
+		for k := 0; k < len(inlines); {
+			in := inlines[k]
+			switch in.Kind {
+			case parser.Text:
+				if in.Start >= 0 && in.End <= len(body) && in.Start < in.End {
+					seg := body[in.Start:in.End]
+					if seg == in.Text {
+						for _, m := range findRuneMatches(seg, qRunes) {
+							hits = append(hits, byteSpan{start: in.Start + m[0], end: in.Start + m[1]})
+						}
+					}
+				}
+				k++
+			case parser.Code, parser.HTML, parser.Math, parser.Image:
+				if in.Next > k {
+					k = in.Next
+				} else {
+					k++
+				}
+			default:
+				if in.Kind == parser.Link && in.Auto {
+					if in.Next > k {
+						k = in.Next
+					} else {
+						k++
+					}
+					continue
+				}
+				k++
+			}
+		}
+	}
+	if len(hits) == 0 {
+		return body, -1, false
+	}
+
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].start != hits[j].start {
+			return hits[i].start < hits[j].start
+		}
+		return hits[i].end < hits[j].end
+	})
+
+	var b strings.Builder
+	b.Grow(len(body) + len(hits)*13)
+	cursor := 0
+	firstHit := -1
+	for _, h := range hits {
+		if h.start < cursor || h.start >= h.end || h.end > len(body) {
+			continue
+		}
+		if firstHit < 0 {
+			firstHit = h.start
+		}
+		b.WriteString(body[cursor:h.start])
+		b.WriteString("<mark>")
+		b.WriteString(escapeMarkText(body[h.start:h.end]))
+		b.WriteString("</mark>")
+		cursor = h.end
+	}
+	if firstHit < 0 {
+		return body, -1, false
+	}
+	b.WriteString(body[cursor:])
+	return b.String(), firstHit, true
+}
+
+func toLowerRunes(s string) []rune {
+	out := make([]rune, 0, len(s))
+	for _, r := range s {
+		out = append(out, unicode.ToLower(r))
+	}
+	return out
+}
+
+func findRuneMatches(seg string, q []rune) [][2]int {
+	type runePos struct {
+		r     rune
+		start int
+		end   int
+	}
+	pos := make([]runePos, 0, len(seg))
+	for i, r := range seg {
+		pos = append(pos, runePos{r: unicode.ToLower(r), start: i, end: i + len(string(r))})
+	}
+	if len(pos) < len(q) {
+		return nil
+	}
+	var out [][2]int
+	for i := 0; i <= len(pos)-len(q); {
+		matched := true
+		for j := 0; j < len(q); j++ {
+			if pos[i+j].r != q[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			out = append(out, [2]int{pos[i].start, pos[i+len(q)-1].end})
+			i += len(q)
+			continue
+		}
+		i++
+	}
+	return out
+}
+
+func escapeMarkText(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+func matchVisibleInCollapsed(body string, hitByte int, maxLines int) bool {
+	if hitByte < 0 || hitByte > len(body) {
+		return false
+	}
+	head := body[:hitByte]
+	if strings.Count(head, "\n") >= maxLines-1 {
+		return false
+	}
+	return len([]rune(head)) < 260
+}
+
+func tagMatchesQuery(tag model.Tag, query string) bool {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return false
+	}
+	return strings.Contains(strings.ToLower(tag.Name), q)
 }
 
 // searchHeaderRow 是搜索结果里 38px 的纯排版日期头。
