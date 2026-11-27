@@ -26,7 +26,7 @@ func (s *State) chrome(c *ui.Context) (Palette, text) {
 }
 
 func (s *State) todayEntries(today model.Day) []app.EntryView {
-	out := make([]app.EntryView, 0, 4)
+	var out []app.EntryView
 	for _, ev := range s.Entries {
 		if ev.Entry.Day != today {
 			if len(out) > 0 {
@@ -35,9 +35,6 @@ func (s *State) todayEntries(today model.Day) []app.EntryView {
 			continue
 		}
 		out = append(out, ev)
-		if len(out) == 4 {
-			break
-		}
 	}
 	return out
 }
@@ -47,27 +44,24 @@ func (s *State) PreviewHeight() int {
 	now := s.nowAt(nil)
 	entries := s.todayEntries(model.DayOf(now))
 	if len(entries) == 0 {
-		return 128
+		return 100
 	}
-	// 头部(14+17+19) + 底部呼吸与底栏(6+17+14+14)
-	h := float32(96)
+	// 上下内边距(24) + 头部与间距(28) + 底部轻提示与间距(22)
+	h := float32(74)
 	n := len(entries)
 	if n > 2 {
 		n = 2
 	}
 	for i := 0; i < n; i++ {
 		if i > 0 {
-			h += 13 // 条目间分隔线
+			h += 8
 		}
 		ev := entries[i]
 		lines := previewWrappedLines(previewLine(ev.Entry.Body), 220)
-		h += 6 + float32(lines)*19
+		h += 4 + float32(lines)*18
 		if len(ev.Tags) > 0 {
-			h += 21
+			h += 22
 		}
-	}
-	if h < 148 {
-		h = 148
 	}
 	return int(h + 0.5)
 }
@@ -228,37 +222,37 @@ func (s *State) PreviewView(c *ui.Context) {
 	if !s.NativeChrome {
 		b = b.Radius(radiusWindow).Border(1, pal.Border)
 	}
-	b.Padding(14, 16).AlignItems(ui.Start).Children(func() {
+	b.Padding(12, 16).AlignItems(ui.Start).Children(func() {
 		innerW := w - 32
-		ui.Column(c).Width(innerW).Height(h - 28).AlignItems(ui.Start).Children(func() {
-			// 纯排版头部：今天 + 右对齐月日
+		ui.Column(c).Width(innerW).Height(h - 24).AlignItems(ui.Start).Children(func() {
+			// 轻盈排版头部：今天 + 右对齐月日
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Width(6).Height(6).Radius(3).Background(pal.Accent).MarginEnd(8)
-				ui.Text(c, t.dayLabel(today, today)).FontSize(14).FontWeight(600).TextColor(pal.Ink)
+				ui.Text(c, t.dayLabel(today, today)).FontSize(13.5).FontWeight(600).TextColor(pal.Ink)
 				ui.Box(c).Grow(1)
 				ui.Text(c, t.daySub(today, today)).FontSize(11).TextColor(pal.Muted)
 			})
-			ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(9)
+			ui.Box(c).Height(8)
 
 			if len(entries) == 0 {
-				ui.Text(c, t.emptyToday).Width(innerW).FontSize(12.5).LineHeight(1.5).
-					TextColor(pal.Muted).MarginY(4)
+				ui.Text(c, t.emptyToday).Width(innerW).FontSize(12.5).LineHeight(1.45).
+					TextColor(pal.Muted).MarginY(2)
 			}
 			for i, ev := range entries {
 				if i >= 2 {
 					break
 				}
 				if i > 0 {
-					ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(6)
+					ui.Box(c).Height(8)
 				}
-				ui.Row(c).Width(innerW).AlignItems(ui.Start).Gap(10).MarginY(3).Children(func() {
+				ui.Row(c).Width(innerW).AlignItems(ui.Start).Gap(10).Padding(2, 0).Children(func() {
 					ui.Box(c).Width(38).Padding(2, 0, 0, 0).Children(func() {
 						ui.Text(c, s.clock(ev.Entry)).Width(38).Font(fontMono).FontSize(11).
 							TextColor(pal.Muted).NoWrap()
 					})
 					ui.Column(c).Width(innerW - 48).Gap(4).Children(func() {
 						ui.Text(c, previewLine(ev.Entry.Body)).FontSize(13).
-							LineHeight(1.45).TextColor(pal.Ink).MaxLines(2)
+							LineHeight(1.4).TextColor(pal.Ink).MaxLines(2)
 						if len(ev.Tags) > 0 {
 							ui.Row(c).Wrap().GapX(6).Children(func() {
 								for j, tag := range ev.Tags {
@@ -275,9 +269,16 @@ func (s *State) PreviewView(c *ui.Context) {
 				})
 			}
 			ui.Box(c).Grow(1)
-			ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(8)
-			ui.Row(c).Width(innerW).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, t.railPreviewOpen).FontSize(11).TextColor(footerColor)
+			footerLabel := t.railPreviewOpen
+			if rem := len(entries) - 2; rem > 0 {
+				if t.lang == LangEn {
+					footerLabel = fmt.Sprintf("+%d more · %s", rem, t.railPreviewOpen)
+				} else {
+					footerLabel = fmt.Sprintf("还有 %d 条 · %s", rem, t.railPreviewOpen)
+				}
+			}
+			ui.Row(c).Width(innerW).Padding(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, footerLabel).FontSize(11).TextColor(footerColor)
 				ui.Box(c).Grow(1)
 				ui.Icon(c, iconChevronR).Size(10, 10).TextColor(footerColor)
 			})

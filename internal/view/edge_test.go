@@ -153,3 +153,21 @@ func TestConsumeDraft(t *testing.T) {
 		t.Errorf("清空后时间戳 = %v", s.DraftTouched())
 	}
 }
+
+func TestPreviewCompactAndOverflowHint(t *testing.T) {
+	s, _ := edgeTestState(t)
+	s.Entries = []app.EntryView{ev(t, "only-1", at(t), "测试", nil, 0)}
+	if h := s.PreviewHeight(); h >= 120 {
+		t.Errorf("单条短记录预览高度应紧凑，got %d", h)
+	}
+
+	s.Entries = []app.EntryView{
+		ev(t, "e1", at(t), "第一条", nil, 0),
+		ev(t, "e2", at(t).Add(-time.Minute), "第二条", nil, 0),
+		ev(t, "e3", at(t).Add(-2*time.Minute), "第三条", nil, 0),
+	}
+	tt := ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
+	if !tt.HasText("还有 1 条 · 点击展开") {
+		t.Errorf("超过 2 条时应提示剩余条数；现有文本 %q", tt.Texts())
+	}
+}

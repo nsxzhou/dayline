@@ -140,8 +140,13 @@ func TestPreviewHeightCompact(t *testing.T) {
 			ev(t, "2", now.Add(-2*time.Minute), "短记录二", []string{"tag"}, 0),
 		},
 	}
-	if empty.PreviewHeight() >= one.PreviewHeight() || one.PreviewHeight() >= two.PreviewHeight() {
-		t.Errorf("PreviewHeight 未随内容递增: empty=%d one=%d two=%d",
-			empty.PreviewHeight(), one.PreviewHeight(), two.PreviewHeight())
+	if h := empty.PreviewHeight(); h > 110 {
+		t.Errorf("空态预览高度应紧凑，got %d", h)
+	}
+	if h := one.PreviewHeight(); h >= 120 {
+		t.Errorf("单条短记录预览高度应紧凑，got %d", h)
+	}
+	if one.PreviewHeight() >= two.PreviewHeight() {
+		t.Errorf("两条记录应高于一条: one=%d two=%d", one.PreviewHeight(), two.PreviewHeight())
 	}
 }
