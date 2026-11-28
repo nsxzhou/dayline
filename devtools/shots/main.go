@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"log"
 	"os"
@@ -68,10 +69,94 @@ func main() {
 		calT.Frame()
 		saveImage(calT.Image(), filepath.Join(*out, "calendar-"+suffix+".png"))
 
+		tagPop := fixture(now, dark)
+		tagPop.Actions = shotsActions{tags: []app.TagOverview{
+			{Tag: model.Tag{ID: 1, Key: "dayline", Name: "dayline"}, AliveEntries: 5},
+			{Tag: model.Tag{ID: 2, Key: "design", Name: "design"}, AliveEntries: 3},
+			{Tag: model.Tag{ID: 3, Key: "design/ui", Name: "design/ui"}, AliveEntries: 2},
+			{Tag: model.Tag{ID: 4, Key: "life", Name: "life"}, AliveEntries: 1},
+			{Tag: model.Tag{ID: 5, Key: "archive", Name: "archive"}, AliveEntries: 0, TrashedEntries: 1},
+			{Tag: model.Tag{ID: 6, Key: "draft-old", Name: "draft-old"}, AliveEntries: 0, TrashedEntries: 0},
+		}}
+		tagT := ui.NewTester(tagPop.View, 760, 820)
+		_ = tagT.Click("按标签筛选")
+		tagT.Frame()
+		saveImage(tagT.Image(), filepath.Join(*out, "tag-popover-"+suffix+".png"))
+
+		tagEmpty := &view.State{Now: now, Lang: view.LangZh, Theme: tagPop.Theme, Actions: shotsActions{}}
+		tagEmptyT := ui.NewTester(tagEmpty.View, 760, 820)
+		_ = tagEmptyT.Click("按标签筛选")
+		tagEmptyT.Frame()
+		saveImage(tagEmptyT.Image(), filepath.Join(*out, "tag-popover-empty-"+suffix+".png"))
+
+		morePop := fixture(now, dark)
+		moreT := ui.NewTester(morePop.View, 760, 820)
+		_ = moreT.Click("更多")
+		moreT.Frame()
+		saveImage(moreT.Image(), filepath.Join(*out, "more-menu-"+suffix+".png"))
+
 		edge := view.NewEdgeState(base)
-		render(edge.PanelView, 340, 800, filepath.Join(*out, "panel-"+suffix+".png"))
-		render(edge.RailView, 30, 68, filepath.Join(*out, "rail-"+suffix+".png"))
-		render(edge.PreviewView, 300, edge.PreviewHeight(), filepath.Join(*out, "preview-"+suffix+".png"))
+		render(edge.PanelView, view.EdgePanelW, 800, filepath.Join(*out, "panel-"+suffix+".png"))
+		render(edge.RailView, view.EdgeRailW, view.EdgeRailH, filepath.Join(*out, "rail-"+suffix+".png"))
+		prevT := ui.NewTester(edge.PreviewView, view.EdgePreviewW, edge.PreviewHeight())
+		prevT.Frame()
+		saveImage(prevT.Image(), filepath.Join(*out, "preview-"+suffix+".png"))
+
+		// 带图片与文件附件的悬停预览
+		attBase := fixture(now, dark)
+		attBase.Actions = shotsActions{}
+		attBase.Entries[0].Attachments = []model.Attachment{
+			{ID: "img-1", EntryID: attBase.Entries[0].Entry.ID, Kind: model.KindImage, OriginalName: "scenic.png", MIME: "image/png", SizeBytes: 245000},
+			{ID: "file-1", EntryID: attBase.Entries[0].Entry.ID, Kind: model.KindFile, OriginalName: "Q4-architecture-notes.pdf", MIME: "application/pdf", SizeBytes: 1_450_000},
+		}
+		attEdge := view.NewEdgeState(attBase)
+		attPrevT := ui.NewTester(attEdge.PreviewView, view.EdgePreviewW, attEdge.PreviewHeight())
+		attPrevT.Frame()
+		saveImage(attPrevT.Image(), filepath.Join(*out, "preview-attachments-"+suffix+".png"))
+
+		// 图片灯箱预览
+		lbState := fixture(now, dark)
+		lbState.Actions = shotsActions{}
+		lbState.Entries[0].Attachments = []model.Attachment{
+			{ID: "img-1", EntryID: lbState.Entries[0].Entry.ID, Kind: model.KindImage, OriginalName: "scenic.png", MIME: "image/png", SizeBytes: 245000},
+			{ID: "img-2", EntryID: lbState.Entries[0].Entry.ID, Kind: model.KindImage, OriginalName: "detail.png", MIME: "image/png", SizeBytes: 125000},
+		}
+		lbT := ui.NewTester(lbState.View, 760, 820)
+		lbT.Frame()
+		_ = lbT.Click("预览图片，scenic.png")
+		lbT.Frame()
+		saveImage(lbT.Image(), filepath.Join(*out, "lightbox-"+suffix+".png"))
+
+		// 导出进度弹窗
+		expState := fixture(now, dark)
+		expState.Actions = shotsActions{deferExport: true}
+		expT := ui.NewTester(expState.View, 760, 820)
+		_ = expT.Click("更多")
+		_ = expT.ChooseMenuItem("导出…")
+		expT.Frame()
+		saveImage(expT.Image(), filepath.Join(*out, "export-"+suffix+".png"))
+
+		// 底部错误条（窄窗）
+		errState := fixture(now, dark)
+		errState.Actions = shotsActions{failSearch: true}
+		errT := ui.NewTester(errState.View, 480, 600)
+		errT.Key(ui.Cmd, ui.KeyF)
+		errT.Type("fail")
+		errT.Advance(200 * time.Millisecond)
+		errT.Frame()
+		saveImage(errT.Image(), filepath.Join(*out, "error-bar-"+suffix+".png"))
+
+		// 回收站
+		delAt := now.Add(-40 * 24 * time.Hour)
+		trashEntry := attBase.Entries[0]
+		trashEntry.Entry.DeletedAt = &delAt
+		trashState := fixture(now, dark)
+		trashState.Actions = shotsActions{trash: []app.EntryView{trashEntry}}
+		trashT := ui.NewTester(trashState.View, 760, 820)
+		_ = trashT.Click("更多")
+		_ = trashT.ChooseMenuItem("回收站")
+		trashT.Frame()
+		saveImage(trashT.Image(), filepath.Join(*out, "trash-"+suffix+".png"))
 
 		clock := &view.ClockPrefs{Format: view.TimeFormat24}
 		theme := view.ThemeLight
@@ -83,7 +168,7 @@ func main() {
 			LastExport: now.Add(-24 * time.Hour), Version: "0.1.0", Locale: "zh-Hans",
 			Theme: theme,
 		}
-		render(settings.View, 520, 560, filepath.Join(*out, "settings-"+suffix+".png"))
+		render(settings.View, 520, 476, filepath.Join(*out, "settings-"+suffix+".png"))
 	}
 	fmt.Println("wrote", *out)
 }
@@ -136,3 +221,77 @@ func saveImage(img *image.RGBA, path string) {
 	}
 	fmt.Println(path)
 }
+
+type shotsActions struct {
+	tags        []app.TagOverview
+	trash       []app.EntryView
+	deferExport bool
+	failSearch  bool
+}
+
+func (shotsActions) Capture(string, []string, []app.Staged, func(app.EntryView, error)) {}
+func (shotsActions) SaveDraft(string, []string, func(error))                          {}
+func (shotsActions) ToggleTask(string, int, bool, func(app.EntryView, error))         {}
+func (shotsActions) Edit(string, string, []string, []app.Staged, []string, func(app.EntryView, error)) {
+}
+func (shotsActions) Copy(string, func(app.CopyResult, error))               {}
+func (shotsActions) Delete(string, func(error))                             {}
+func (shotsActions) Restore(string, func(error))                            {}
+func (shotsActions) More(app.TimelineCursor, func(app.TimelinePage, error)) {}
+func (shotsActions) FirstPage(func(app.TimelinePage, error))                {}
+func (shotsActions) TimelineUpto(model.Day, func(app.TimelinePage, error))  {}
+func (shotsActions) Days(func([]model.Day, error))                          {}
+func (a shotsActions) Search(_ string, _ string, _ *app.TimelineCursor, done func(app.SearchPage, error)) {
+	if a.failSearch {
+		done(app.SearchPage{}, fmt.Errorf("mock search failure"))
+		return
+	}
+	done(app.SearchPage{}, nil)
+}
+func (shotsActions) TagUsages(func([]model.TagUsage, error)) {}
+func (a shotsActions) AllTagUsages(done func([]app.TagOverview, error)) {
+	done(a.tags, nil)
+}
+func (shotsActions) RenameTag(int64, string, string, string, string, string, func(app.TagRenameResult, bool, error)) {
+}
+func (shotsActions) MergeTag(int64, int64, string, string, string, string, func(model.Tag, bool, error)) {
+}
+func (shotsActions) DeleteTag(int64, string, string, string, string, func(bool, error)) {}
+func (shotsActions) CleanUnusedTags(func(int, error))                                   {}
+func (a shotsActions) Trash(done func([]app.EntryView, error)) {
+	done(a.trash, nil)
+}
+func (shotsActions) Purge(string, string, string, string, string, func(bool, error)) {}
+func (shotsActions) PurgeOld(time.Time, string, string, string, string, func(int, error)) {
+}
+func (shotsActions) OpenSettings() {}
+func (shotsActions) PickFolder(_, _ string, done func(string, error)) {
+	done("/tmp/exports", nil)
+}
+func (a shotsActions) Export(_ string, progress func(int, int), done func(app.ExportResult, error)) func() {
+	if a.deferExport {
+		progress(3, 8)
+		return func() {}
+	}
+	done(app.ExportResult{}, nil)
+	return func() {}
+}
+func (shotsActions) UnexportedDays(func(int, error))           {}
+func (shotsActions) Stage([]string, func([]app.Staged, error)) {}
+func (shotsActions) PickFiles(func([]string))                  {}
+func (shotsActions) Thumb(_ model.Attachment, _ int, done func(view.ImageResult)) {
+	img := image.NewRGBA(image.Rect(0, 0, 320, 200))
+	for y := 0; y < 200; y++ {
+		for x := 0; x < 320; x++ {
+			img.Set(x, y, color.RGBA{
+				R: uint8(110 + x*90/320),
+				G: uint8(120 + y*80/200),
+				B: uint8(150 + (x+y)*40/520),
+				A: 255,
+			})
+		}
+	}
+	done(view.ImageResult{Bitmap: ui.NewBitmap(img)})
+}
+func (shotsActions) Exists(model.Attachment, func(bool))            {}
+func (shotsActions) AttachmentPath(model.Attachment) (string, error) { return "", nil }
