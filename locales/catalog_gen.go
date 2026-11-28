@@ -636,6 +636,16 @@ func (msgs Messages) NoTags() string {
 	return Catalog.Format(msgs.locale, "noTags", nil)
 }
 
+// NoTagsHint says "在速记或编辑记录时添加 #标签"
+// in the language the app shows.
+func NoTagsHint() string { return In(i18n.Locale()).NoTagsHint() }
+
+// NoTagsHint says "在速记或编辑记录时添加 #标签"
+// in the language of msgs.
+func (msgs Messages) NoTagsHint() string {
+	return Catalog.Format(msgs.locale, "noTagsHint", nil)
+}
+
 // OpenResult says "打开 {time} 的记录"
 // in the language the app shows.
 func OpenResult(time_ string) string { return In(i18n.Locale()).OpenResult(time_) }
@@ -1066,6 +1076,16 @@ func (msgs Messages) Version(version string) string {
 	return Catalog.Format(msgs.locale, "version", map[string]any{"version": version})
 }
 
+// VersionLabel says "版本"
+// in the language the app shows.
+func VersionLabel() string { return In(i18n.Locale()).VersionLabel() }
+
+// VersionLabel says "版本"
+// in the language of msgs.
+func (msgs Messages) VersionLabel() string {
+	return Catalog.Format(msgs.locale, "versionLabel", nil)
+}
+
 // OldLibraryRemains says "旧库保留在：{path}"
 // in the language the app shows.
 func OldLibraryRemains(path string) string { return In(i18n.Locale()).OldLibraryRemains(path) }
@@ -1286,6 +1306,26 @@ func RailPreviewOpen() string { return In(i18n.Locale()).RailPreviewOpen() }
 // in the language of msgs.
 func (msgs Messages) RailPreviewOpen() string {
 	return Catalog.Format(msgs.locale, "railPreviewOpen", nil)
+}
+
+// PreviewCountOpen says "{count, plural, other {共 # 条 · 点击展开}}"
+// in the language the app shows.
+func PreviewCountOpen(count int) string { return In(i18n.Locale()).PreviewCountOpen(count) }
+
+// PreviewCountOpen says "{count, plural, other {共 # 条 · 点击展开}}"
+// in the language of msgs.
+func (msgs Messages) PreviewCountOpen(count int) string {
+	return Catalog.Format(msgs.locale, "previewCountOpen", map[string]any{"count": count})
+}
+
+// PreviewEmptyOpen says "点击开始记录"
+// in the language the app shows.
+func PreviewEmptyOpen() string { return In(i18n.Locale()).PreviewEmptyOpen() }
+
+// PreviewEmptyOpen says "点击开始记录"
+// in the language of msgs.
+func (msgs Messages) PreviewEmptyOpen() string {
+	return Catalog.Format(msgs.locale, "previewEmptyOpen", nil)
 }
 
 // PinPanel says "钉住面板"

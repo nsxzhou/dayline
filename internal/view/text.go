@@ -36,9 +36,11 @@ type text struct {
 	expand       string
 	collapse     string
 
-	railLabel       string
-	railPreview     string
-	railPreviewOpen string
+	railLabel        string
+	railPreview      string
+	railPreviewOpen  string
+	previewCountOpen func(count int) string
+	previewEmptyOpen string
 	pinPanel        string
 	openInMain      string
 	closePanel      string
@@ -112,6 +114,7 @@ type text struct {
 	never               string
 	exportAction        string
 	version             func(version string) string
+	versionLabel        string
 	oldLibraryRemains   func(path string) string
 	copyingLibrary      string
 	libraryCopyFailed   func(reason string) string
@@ -161,6 +164,7 @@ type text struct {
 	clearTagFilter        string
 	filterTagsPlaceholder string
 	noTags                string
+	noTagsHint            string
 	openResult            func(clock string) string
 	searchFailed          string
 
@@ -212,9 +216,11 @@ func textFor(l Lang) text {
 		expand:       lc.Expand(),
 		collapse:     lc.Collapse(),
 
-		railLabel:       lc.RailLabel(),
-		railPreview:     lc.RailPreview(),
-		railPreviewOpen: lc.RailPreviewOpen(),
+		railLabel:        lc.RailLabel(),
+		railPreview:      lc.RailPreview(),
+		railPreviewOpen:  lc.RailPreviewOpen(),
+		previewCountOpen: lc.PreviewCountOpen,
+		previewEmptyOpen: lc.PreviewEmptyOpen(),
 		pinPanel:        lc.PinPanel(),
 		openInMain:      lc.OpenInMain(),
 		closePanel:      lc.ClosePanel(),
@@ -288,6 +294,7 @@ func textFor(l Lang) text {
 		never:               lc.Never(),
 		exportAction:        lc.ExportAction(),
 		version:             lc.Version,
+		versionLabel:        lc.VersionLabel(),
 		oldLibraryRemains:   lc.OldLibraryRemains,
 		copyingLibrary:      lc.CopyingLibrary(),
 		libraryCopyFailed:   lc.LibraryCopyFailed,
@@ -337,6 +344,7 @@ func textFor(l Lang) text {
 		clearTagFilter:        lc.ClearTagFilter(),
 		filterTagsPlaceholder: lc.FilterTagsPlaceholder(),
 		noTags:                lc.NoTags(),
+		noTagsHint:            lc.NoTagsHint(),
 		openResult:            lc.OpenResult,
 		searchFailed:          lc.SearchFailed(),
 

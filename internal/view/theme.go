@@ -32,6 +32,12 @@ const (
 	controlIcon   = 26 // 顶栏图标按钮
 	controlButton = 28 // 记录、分段、设置按钮
 	controlHit    = 24 // 可点区域的最小高度
+
+	EdgeRailW      = 30
+	EdgeRailH      = 68
+	EdgeRailRadius = 15
+	EdgePreviewW   = 340
+	EdgePanelW     = 340
 )
 
 // Palette 是 v3「现代极简 / macOS 原生」的颜色与主题。
@@ -76,10 +82,10 @@ func PaletteFor(dark bool) Palette {
 		return Palette{
 			Paper:          ui.Hex("#161618"),
 			Surface:        ui.Hex("#202024"),
-			Surface2:       ui.Hex("#1C1C1F"),
-			RowHover:       ui.Hex("#1E1E23"),
-			SurfaceHover:   ui.Hex("#2B2B31"),
-			SurfacePressed: ui.Hex("#35353D"),
+			Surface2:       ui.Hex("#26262B"),
+			RowHover:       ui.Hex("#1E1E22"),
+			SurfaceHover:   ui.Hex("#2E2E35"),
+			SurfacePressed: ui.Hex("#383841"),
 			Selection:      withAlpha(accent, 0.20),
 			Ink:            ui.Hex("#F5F5F7"),
 			Muted:          ui.Hex("#98989D"),
@@ -201,6 +207,7 @@ type geometry struct {
 	bodyLH    float32
 	narrow    bool
 	panel     bool
+	preview   bool
 }
 
 func (g geometry) bodyLineH() float32 { return g.bodySize * g.bodyLH }
@@ -247,6 +254,16 @@ func panelGeometry() geometry {
 		composerH: 44, titleSize: 16, subSize: 11,
 		bodySize: 13.5, bodyLH: 1.55, narrow: true, panel: true,
 	}
+}
+
+// previewGeometry 是 340px 悬停预览卡的几何：与边缘面板对齐，左侧 16px 安全边距 + 38px 时间槽。
+func previewGeometry() geometry {
+	g := panelGeometry()
+	g.headerH = 36
+	g.pastHdrH = 36
+	g.rowPadY = 8
+	g.preview = true
+	return g
 }
 
 // bandW 是速记输入卡与内容带的统一宽度。

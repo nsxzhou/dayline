@@ -17,8 +17,14 @@ var (
 // 配合流畅悬停与手型指针。返回是否换了选项。
 func paperSegmented(c *ui.Context, pal Palette, selected *int, labels ...string) bool {
 	changed := false
+	trackBg := pal.Surface
+	activeBg := pal.Paper
+	if pal.Dark {
+		trackBg = pal.Paper
+		activeBg = pal.Surface2
+	}
 	ui.Row(c).Grow(1).Height(controlButton + 2).Radius(radiusControl + 1).Padding(2).
-		Background(pal.Surface).Border(1, pal.Border).Gap(2).Children(func() {
+		Background(trackBg).Border(1, pal.Border).Gap(2).Children(func() {
 		for i, label := range labels {
 			i := i
 			b := ui.ButtonBase(c).Grow(1).Height(controlButton - 2).
@@ -31,9 +37,9 @@ func paperSegmented(c *ui.Context, pal Palette, selected *int, labels ...string)
 			case pressed:
 				targetBg = pal.SurfacePressed
 			case active:
-				targetBg = pal.Paper
+				targetBg = activeBg
 			case hovered:
-				targetBg = withAlpha(pal.Paper, 0.65)
+				targetBg = withAlpha(activeBg, 0.65)
 			}
 			bg := b.AnimateColor("seg-bg", targetBg, hoverAnim)
 			if bg.A > 0 {
@@ -177,4 +183,39 @@ func paperSwitch(c *ui.Context, pal Palette, checked *bool, label string) bool {
 		return true
 	}
 	return false
+}
+
+// popoverShadow 给浮层和错误条加上与浅/深色背景匹配的柔和投影。
+func popoverShadow(el ui.Element, pal Palette) ui.Element {
+	c := ui.RGBA(0, 0, 0, 0.14)
+	if pal.Dark {
+		c = ui.RGBA(0, 0, 0, 0.45)
+	}
+	return el.Shadow(0, 8, 24, 0, c)
+}
+
+// popoverPanel 为顶栏浮层提供统一的右对齐锚点、呼吸间隙、圆角与投影。
+func popoverPanel(el, anchor ui.Element, pal Palette) ui.Element {
+	el = el.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(6, 0, 0, 0).
+		Radius(radiusDialog).Background(pal.Paper).Border(1, pal.Border)
+	return popoverShadow(el, pal)
+}
+
+// modalPanel 为窗口内模态对话框（导出进度、图片灯箱）提供统一圆角、边框与投影。
+func modalPanel(el ui.Element, pal Palette) ui.Element {
+	c := ui.RGBA(0, 0, 0, 0.22)
+	if pal.Dark {
+		c = ui.RGBA(0, 0, 0, 0.56)
+	}
+	return el.Radius(radiusDialog).Background(pal.Paper).Border(1, pal.Border).Shadow(0, 16, 40, 0, c)
+}
+
+// inputShell 为单行输入框提供内边距、微灰底色与焦点描边，避免文字贴边。
+func inputShell(c *ui.Context, pal Palette, focused bool, w, h float32, body func()) {
+	bd := pal.Border
+	if focused {
+		bd = pal.Focus
+	}
+	ui.Row(c).Width(w).Height(h).Padding(0, 10).Gap(6).Radius(radiusControl).
+		Background(pal.Surface).Border(1, bd).AlignItems(ui.Center).Children(body)
 }
