@@ -65,7 +65,7 @@ _Avoid_: 垃圾桶, trash
 _Avoid_: 侧栏, sidebar, 停靠栏
 
 **Edge preview（悬停预览）**：
-悬停 **Edge rail** 时出现的只读预览，紧凑显示今天最近两条 **Entry**；不拿键盘，移开消失。
+悬停 **Edge rail** 时出现的只读预览，完整显示今天全部 **Entry**（超出可视高度时可内滚动）；不拿键盘，移开消失。
 _Avoid_: 弹出窗, tooltip
 
 **Edge panel（边缘面板）**：
