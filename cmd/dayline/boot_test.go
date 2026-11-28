@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/sqlite"
 
 	"github.com/nsxzhou/dayline/internal/config"
@@ -200,5 +201,22 @@ func TestOpenSessionComputesUnexportedDays(t *testing.T) {
 	}
 	if m := buildAppMenu(); m == nil || len(m.Items()) < 4 {
 		t.Errorf("应用菜单构造异常: %+v", m)
+	}
+}
+
+func TestClearMainWindowOnlyClearsMatchingInstance(t *testing.T) {
+	oldMain := mainWindow
+	t.Cleanup(func() { mainWindow = oldMain })
+
+	first := &mygo.Window{}
+	second := &mygo.Window{}
+	mainWindow = second
+	clearMainWindow(first)
+	if mainWindow != second {
+		t.Fatalf("关闭旧主窗口不应清空新主窗口引用")
+	}
+	clearMainWindow(second)
+	if mainWindow != nil {
+		t.Fatalf("关闭当前主窗口后应清空 mainWindow")
 	}
 }

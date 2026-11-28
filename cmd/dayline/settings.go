@@ -269,9 +269,7 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 		edge.rebuild(newSess)
 	}
 	if oldWin != nil {
-		replacingMain = true
 		oldWin.Close()
-		replacingMain = false
 	}
 	oldSess.app.Wait()
 	_ = oldSess.store.Close()

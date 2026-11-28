@@ -16,8 +16,7 @@ import (
 )
 
 var (
-	quitting      bool
-	replacingMain bool
+	quitting bool
 
 	mainWindow     *mygo.Window
 	settingsWindow *mygo.Window
@@ -66,7 +65,7 @@ func main() {
 		sess, bootErr = boot(ctx, cfgPath)
 	}
 
-	// 第二次启动切换边缘面板；主窗口仍在 Dock 与托盘里按需打开。
+	// 第二次启动切换边缘面板；关闭的主窗口保持静默，仅由托盘、边缘入口或菜单按需打开。
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if edge != nil {
 			edge.togglePanel()
@@ -117,13 +116,9 @@ func newMainWindow(st *session) *mygo.Window {
 		TitleBarStyle: mygo.TitleBarHiddenInset,
 		Content:       ui.View(st.state.View),
 	})
-	// 关主窗口只是收起；退出或换库销毁旧窗时才放行真正关闭。
-	win.OnClose(func(ev *mygo.CloseEvent) {
-		if quitting || replacingMain {
-			return
-		}
-		ev.PreventDefault()
-		win.Hide()
+	// 关闭主窗口时真正销毁并置空，避免残留隐藏窗口或随 ⌘Tab 重新弹出；再次打开时按需重建。
+	win.OnClosed(func() {
+		clearMainWindow(win)
 	})
 	win.OnFocus(func() {
 		if edge != nil {
@@ -131,6 +126,12 @@ func newMainWindow(st *session) *mygo.Window {
 		}
 	})
 	return win
+}
+
+func clearMainWindow(win *mygo.Window) {
+	if mainWindow == win {
+		mainWindow = nil
+	}
 }
 
 // configPath 返回用户数据目录下的设置文件。

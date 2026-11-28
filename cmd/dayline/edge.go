@@ -45,7 +45,6 @@ type edgeShell struct {
 	hideTimer    *time.Timer
 
 	closing     bool
-	startedAt   time.Time
 	offDisplays func()
 }
 
@@ -53,7 +52,7 @@ var edge *edgeShell
 
 // startEdge 建立边缘外壳，并在启动时只显示书签。
 func startEdge(sess *session) *edgeShell {
-	e := &edgeShell{sess: sess, startedAt: time.Now()}
+	e := &edgeShell{sess: sess}
 	e.build()
 	e.offDisplays = mygo.Screen.OnDisplaysChanged(func() {
 		mygo.RunOnMain(e.place)
@@ -64,15 +63,6 @@ func startEdge(sess *session) *edgeShell {
 		if e.offDisplays != nil {
 			e.offDisplays()
 			e.offDisplays = nil
-		}
-	})
-	mygo.App.OnActivate(func(visible bool) {
-		// 启动时 app 自己会被激活一次；别把这当成「点 Dock」。
-		if time.Since(e.startedAt) < 1500*time.Millisecond {
-			return
-		}
-		if mainWindow == nil || !mainWindow.IsVisible() {
-			e.showMain()
 		}
 	})
 	return e
