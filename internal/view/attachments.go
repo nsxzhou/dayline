@@ -278,7 +278,7 @@ func (s *State) editTray(c *ui.Context, t text, pal Palette, g geometry) {
 			name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
 		})
 	}
-	s.tray(c, t, pal, g.bodyW-20, items)
+	s.tray(c, t, pal, g.bodyW-24, items)
 }
 
 func (s *State) pickFiles(c *ui.Context, apply func([]string)) {
@@ -414,6 +414,10 @@ func (s *State) imageGrid(c *ui.Context, imgs []model.Attachment, t text, pal Pa
 		return
 	}
 	cellW := (g.bodyW - 8) / 2
+	cellH := float32(200)
+	if g.preview {
+		cellH = 108
+	}
 	shown := len(imgs)
 	if shown > 4 {
 		shown = 4
@@ -428,26 +432,31 @@ func (s *State) imageGrid(c *ui.Context, imgs []model.Attachment, t text, pal Pa
 				if st.failed {
 					msg = t.imageFailed
 				}
-				s.imagePlaceholder(c, msg, pal, cellW, 200)
+				s.imagePlaceholder(c, msg, pal, cellW, cellH)
 				continue
 			}
-			cell := ui.ButtonBase(c).Width(cellW).Height(200).Radius(4).
-				Border(1, pal.Border).Clip().Label(t.previewImage(att.OriginalName))
-			cell.Children(func() {
+			renderCell := func() {
 				if st.bitmap != nil {
-					ui.Image(c, st.bitmap).Width(cellW).Height(200).AspectRatio(cellW / 200).Fit(ui.Cover)
+					ui.Image(c, st.bitmap).Width(cellW).Height(cellH).AspectRatio(cellW / cellH).Fit(ui.Cover)
 				} else {
-					s.imagePlaceholder(c, t.loadingImage, pal, cellW, 200)
+					s.imagePlaceholder(c, t.loadingImage, pal, cellW, cellH)
 				}
 				if i == 3 && len(imgs) > 4 {
-					ui.Column(c).Absolute().Width(cellW).Height(200).
+					ui.Column(c).Absolute().Width(cellW).Height(cellH).
 						Background(pal.Scrim).
 						AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, fmt.Sprintf("+%d", len(imgs)-3)).FontSize(20).FontWeight(600).
 							TextColor(pal.SealText)
 					})
 				}
-			})
+			}
+			if g.preview {
+				ui.Box(c).Width(cellW).Height(cellH).Radius(radiusSmall).Border(1, pal.Border).Clip().Children(renderCell)
+				continue
+			}
+			cell := ui.ButtonBase(c).Width(cellW).Height(cellH).Radius(radiusSmall).
+				Border(1, pal.Border).Clip().Cursor(ui.CursorPointer).Label(t.previewImage(att.OriginalName))
+			cell.Children(renderCell)
 			if cell.Clicked() {
 				s.openPreview(c, imgs, i)
 			}
@@ -458,25 +467,39 @@ func (s *State) imageGrid(c *ui.Context, imgs []model.Attachment, t text, pal Pa
 func (s *State) singleImage(c *ui.Context, imgs []model.Attachment, t text, pal Palette, g geometry) {
 	att := imgs[0]
 	st := s.imageFor(c, att, inlineEdge)
+	placeholderH := float32(120)
+	loadingH := float32(160)
+	maxH := float32(320)
+	if g.preview {
+		placeholderH = 84
+		loadingH = 110
+		maxH = 160
+	}
 	switch {
 	case st.missing:
-		s.imagePlaceholder(c, t.fileMissing, pal, g.bodyW, 120)
+		s.imagePlaceholder(c, t.fileMissing, pal, g.bodyW, placeholderH)
 		return
 	case st.failed:
-		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, 120)
+		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, placeholderH)
 		return
 	case st.bitmap == nil:
-		s.imagePlaceholder(c, t.loadingImage, pal, g.bodyW, 160)
+		s.imagePlaceholder(c, t.loadingImage, pal, g.bodyW, loadingH)
 		return
 	}
 	nw, nh := ui.ImageSize(st.bitmap)
-	w, h := fitImage(nw, nh, g.bodyW, 320)
+	w, h := fitImage(nw, nh, g.bodyW, maxH)
 	if w <= 0 || h <= 0 {
-		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, 120)
+		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, placeholderH)
 		return
 	}
-	b := ui.ButtonBase(c).Width(w).Height(h).Radius(4).Border(1, pal.Border).
-		Clip().Label(t.previewImage(att.OriginalName))
+	if g.preview {
+		ui.Box(c).Width(w).Height(h).Radius(radiusSmall).Border(1, pal.Border).Clip().Children(func() {
+			ui.Image(c, st.bitmap).Width(w).Height(h).Fit(ui.Contain)
+		})
+		return
+	}
+	b := ui.ButtonBase(c).Width(w).Height(h).Radius(radiusSmall).Border(1, pal.Border).
+		Clip().Cursor(ui.CursorPointer).Label(t.previewImage(att.OriginalName))
 	b.Children(func() {
 		ui.Image(c, st.bitmap).Width(w).Height(h).Fit(ui.Contain)
 	})
@@ -509,9 +532,13 @@ func fitImage(w, h, maxW, maxH float32) (float32, float32) {
 
 func (s *State) fileRow(c *ui.Context, att model.Attachment, t text, pal Palette, g geometry) {
 	missing := s.probeMissing(c, att)
+	rowH := float32(40)
+	if g.preview {
+		rowH = 36
+	}
 	if missing {
-		ui.Row(c).Width(g.bodyW).Height(40).Padding(0, 8).Gap(8).
-			BorderWidth(1, 0, 1, 0).BorderColor(pal.Border).
+		ui.Row(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
+			Radius(radiusControl).Background(pal.Surface2).Border(1, pal.Border).
 			AlignItems(ui.Center).Children(func() {
 			fileGlyph(c, pal)
 			ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Muted).
@@ -520,9 +547,20 @@ func (s *State) fileRow(c *ui.Context, att model.Attachment, t text, pal Palette
 		})
 		return
 	}
-	b := ui.ButtonBase(c).Width(g.bodyW).Height(40).Padding(0, 8).Gap(8).
-		BorderWidth(1, 0, 1, 0).BorderColor(pal.Border).
-		AlignItems(ui.Center).Label(t.openFile(att.OriginalName))
+	if g.preview {
+		ui.Row(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
+			Radius(radiusControl).Background(pal.Surface).Border(1, pal.Border).
+			AlignItems(ui.Center).Children(func() {
+			fileGlyph(c, pal)
+			ui.Text(c, att.OriginalName).Grow(1).FontSize(12.5).TextColor(pal.Ink).
+				SingleLine().TruncateMiddle()
+			ui.Text(c, sizeLabel(att.SizeBytes)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+		})
+		return
+	}
+	b := ui.ButtonBase(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
+		Radius(radiusControl).AlignItems(ui.Center).Label(t.openFile(att.OriginalName))
+	b = filledButtonHover(b, pal, true)
 	b.Children(func() {
 		fileGlyph(c, pal)
 		ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Ink).
@@ -637,7 +675,7 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 	open := true
 	dlg := ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.ScrimStrong)
-		panel.Width(maxW).Padding(16).Radius(6).Background(pal.Paper).
+		modalPanel(panel, pal).Width(maxW).Padding(16).Gap(10).
 			Label(t.imagePreview).Children(func() {
 			att := p.atts[p.index]
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -671,33 +709,50 @@ func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
 					ui.Text(c, t.loadingImage).FontSize(sizeSmall).TextColor(pal.Muted)
 				}
 			})
-			ui.Row(c).Width(innerW).Justify(ui.Center).AlignItems(ui.Center).Gap(12).
-				Padding(10, 0, 0, 0).Children(func() {
-				prev := ui.ButtonBase(c).Padding(6, 10).Label(t.prevImage)
-				if p.index == 0 {
+			ui.Row(c).Width(innerW).Justify(ui.Center).AlignItems(ui.Center).Gap(12).Children(func() {
+				canPrev := p.index > 0
+				prev := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.prevImage)
+				prevFg := pal.Ink
+				if !canPrev {
 					prev = prev.Disabled(true)
+					prevFg = withAlpha(pal.Muted, 0.38)
+				} else {
+					prev = paperHover(prev, pal, true)
 				}
 				prev.Children(func() {
-					ui.Text(c, t.prevImage).FontSize(sizeSmall).TextColor(pal.Muted)
+					ui.Text(c, t.prevImage).FontSize(sizeSmall).FontWeight(500).TextColor(prevFg)
 				})
-				if prev.Clicked() && p.index > 0 {
+				if prev.Clicked() && canPrev {
 					p.index--
 					c.Invalidate()
 				}
-				next := ui.ButtonBase(c).Padding(6, 10).Label(t.nextImage)
-				if p.index == len(p.atts)-1 {
+				canNext := p.index < len(p.atts)-1
+				next := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.nextImage)
+				nextFg := pal.Ink
+				if !canNext {
 					next = next.Disabled(true)
+					nextFg = withAlpha(pal.Muted, 0.38)
+				} else {
+					next = paperHover(next, pal, true)
 				}
 				next.Children(func() {
-					ui.Text(c, t.nextImage).FontSize(sizeSmall).TextColor(pal.Muted)
+					ui.Text(c, t.nextImage).FontSize(sizeSmall).FontWeight(500).TextColor(nextFg)
 				})
-				if next.Clicked() && p.index < len(p.atts)-1 {
+				if next.Clicked() && canNext {
 					p.index++
 					c.Invalidate()
 				}
 			})
 		})
 	})
+	if dlg.OverlayShortcut(0, ui.KeyLeft) && p.index > 0 {
+		p.index--
+		c.Invalidate()
+	}
+	if dlg.OverlayShortcut(0, ui.KeyRight) && p.index < len(p.atts)-1 {
+		p.index++
+		c.Invalidate()
+	}
 	if dlg.Dismissed() || !open {
 		s.preview = nil
 	}

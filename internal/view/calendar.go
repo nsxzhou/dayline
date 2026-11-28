@@ -221,8 +221,7 @@ func (s *State) calendarPopover(c *ui.Context, anchor ui.Element, t text, pal Pa
 	)
 
 	ui.PopoverBase(c, anchor, &s.calendarOpen, func(panel ui.Element) {
-		panel.Width(popW).Padding(12).Radius(radiusCard).Background(pal.Paper).
-			Border(1, pal.Border).Children(func() {
+		popoverPanel(panel, anchor, pal).Width(popW).Padding(12).Children(func() {
 			// 月份标题 + 左右切月
 			title := i18n.FormatDate(string(t.lang), first, i18n.DateOptions{Skeleton: "yMMMM"})
 			ui.Row(c).Width(innerW).Height(28).AlignItems(ui.Center).Children(func() {

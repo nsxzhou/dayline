@@ -295,11 +295,13 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 			ui.Row(c).Width(g.bodyW).Height(20).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, s.trashClock(ev)).NoWrap().Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
 				if cleanable {
-					ui.Text(c, t.cleanable).FontSize(11).TextColor(pal.Muted)
+					ui.Box(c).Padding(1, 6).Radius(radiusSmall).Background(pal.Surface).Border(1, pal.Border).Children(func() {
+						ui.Text(c, t.cleanable).FontSize(sizeMicro).TextColor(pal.Muted)
+					})
 				}
 				ui.Box(c).Grow(1)
 				if selected || hovered {
-					restore := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.restore)
+					restore := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(radiusSmall).Label(t.restore)
 					restore = paperHover(restore, pal, true)
 					restore.Children(func() {
 						ui.Text(c, t.restore).FontSize(11).FontWeight(500).TextColor(pal.Ink)
@@ -307,7 +309,7 @@ func (s *State) trashEntryRow(c *ui.Context, r row, today model.Day, t text, pal
 					if restore.Clicked() {
 						s.restoreFromTrash(c, ev)
 					}
-					purge := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(radiusSmall).Label(t.deletePermanently)
+					purge := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(radiusSmall).Label(t.deletePermanently)
 					purge = paperHover(purge, pal, true)
 					purge.Children(func() {
 						ui.Text(c, t.deletePermanently).FontSize(11).TextColor(pal.Danger)
@@ -473,7 +475,11 @@ func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w fl
 		left = 16
 	}
 	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).DragWindow().
-		AlignItems(ui.Center).Padding(0, 16, 0, left).Children(func() {
+		AlignItems(ui.Center).Padding(0, 16, 0, left).
+		Draw(func(p *ui.Painter, box ui.Rect) {
+			p.Fill(ui.Rect{X: box.X, Y: box.Y + box.H - 1, W: box.W, H: 1}, pal.Border, 0)
+		}).
+		Children(func() {
 		back := iconButtonSized(c, pal, iconChevronL, t.backToTimeline, t.backToTimeline, controlIcon, 16)
 		if back.Clicked() {
 			s.exitTrash(c)
@@ -500,9 +506,14 @@ func (s *State) trashTopBar(c *ui.Context, t text, pal Palette, g geometry, w fl
 			if m.Item(t.backToTimeline).Chosen() {
 				s.exitTrash(c)
 			}
-			if m.Item(t.exportAction).Chosen() {
+			exportLabel := t.exportAction
+			if s.UnexportedDays > 0 {
+				exportLabel = t.exportPendingShort(s.UnexportedDays)
+			}
+			if m.Item(exportLabel).Chosen() {
 				s.chooseExport(c)
 			}
+			m.Separator()
 			if m.Item(t.settingsAction).Chosen() && s.Actions != nil {
 				s.Actions.OpenSettings()
 			}

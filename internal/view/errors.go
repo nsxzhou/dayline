@@ -24,13 +24,14 @@ func (s *State) errorBarLayer(c *ui.Context, t text, pal Palette, g geometry) {
 	}
 	ui.Overlay(c, func() {
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(20).Justify(ui.Center).Children(func() {
-			ui.Row(c).Width(width).Height(40).Padding(0, 10).Gap(10).
-				Background(pal.Surface2).Border(1, pal.Danger).Radius(4).
-				AlignItems(ui.Center).Children(func() {
+			bar := ui.Row(c).Width(width).MinHeight(40).Padding(8, 12).Gap(10).
+				Background(pal.Surface2).Border(1, pal.Danger).Radius(radiusCard).
+				AlignItems(ui.Center)
+			popoverShadow(bar, pal).Children(func() {
 				ui.Text(c, e.message).Grow(1).FontSize(sizeSmall).LineHeight(1.4).
 					TextColor(pal.Danger).Role(ui.RoleStatus)
 				if e.retry != nil {
-					b := ui.ButtonBase(c).Height(controlHit).Padding(0, 6).Radius(radiusSmall).Label(t.retry)
+					b := ui.ButtonBase(c).Height(controlHit).Padding(0, 8).Radius(radiusSmall).Label(t.retry)
 					b = paperHover(b, pal, true)
 					b.Children(func() {
 						ui.Text(c, t.retry).FontSize(sizeSmall).FontWeight(600).TextColor(pal.Ink)

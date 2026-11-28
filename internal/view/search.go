@@ -650,11 +650,15 @@ func (s *State) noResultsRow(c *ui.Context, t text, pal Palette, g geometry) {
 	}
 	ui.Column(c).Width(g.contentW).Height(h).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Children(func() {
 		ui.Text(c, msg).Width(g.bodyW).TextAlign(ui.Center).FontSize(14).LineHeight(1.6).TextColor(pal.Muted).Role(ui.RoleStatus)
-		if s.filterTag != nil {
-			b := ui.ButtonBase(c).Height(controlHit).Padding(4, 10).Radius(radiusControl).Label(t.clearFilters)
-			b = paperHover(b, pal, true)
+		if s.searchActive() {
+			label := t.clearFilters
+			if s.filterTag == nil {
+				label = t.clearSearch
+			}
+			b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(label)
+			b = filledButtonHover(b, pal, true)
 			b.Children(func() {
-				ui.Text(c, t.clearFilters).FontSize(sizeSmall).TextColor(pal.Ink)
+				ui.Text(c, label).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)
 			})
 			if b.Clicked() {
 				s.clearSearch(c)

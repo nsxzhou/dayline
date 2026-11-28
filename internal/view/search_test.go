@@ -73,6 +73,15 @@ func TestSearchNoResultsAndEscape(t *testing.T) {
 	if !tt.HasText("没有找到包含“不存在”的记录") {
 		t.Errorf("没有空结果提示；现有文本 %q", tt.Texts())
 	}
+	if err := tt.Click("清除搜索"); err != nil {
+		t.Fatalf("仅关键词搜索无结果时应提供清除搜索按钮: %v", err)
+	}
+	if s.search.open || s.searchActive() {
+		t.Errorf("点击清除搜索后搜索仍然打开")
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("不存在")
+	tt.Advance(200 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
 	if s.search.open || s.searchActive() {
 		t.Errorf("Esc 后搜索仍然打开")
@@ -119,31 +128,44 @@ func TestTagFilterIncludesChildren(t *testing.T) {
 	}
 }
 
-func TestMoreMenuOpensTagFilter(t *testing.T) {
+func TestMoreMenuHasNoDuplicateTagFilter(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
-	fake.tagUsages = []model.TagUsage{
-		{Tag: model.Tag{ID: 1, Key: "life", Name: "Life"}, Entries: 1},
-	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("按标签筛选"); err != nil {
+	menu := tt.Menu()
+	for _, item := range menu {
+		if item == "按标签筛选" {
+			t.Errorf("更多菜单不应重复出现按标签筛选: %v", menu)
+		}
+	}
+	for _, want := range []string{"回收站", "导出…", "设置…"} {
+		found := false
+		for _, item := range menu {
+			if item == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("更多菜单缺少 %q: %v", want, menu)
+		}
+	}
+}
+
+func TestTagPopoverEmptyHintAndFilterClear(t *testing.T) {
+	fake := &fakeActions{t: t, at: at(t)}
+	s := newSearchState(t, fake, searchEntries(t))
+	tt := ui.NewTester(s.View, 760, 820)
+
+	if err := tt.Click("按标签筛选"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.filterOpen {
-		t.Errorf("从更多菜单没有打开筛选")
-	}
-	if !tt.HasText("#Life") {
-		t.Errorf("标签树没有内容；现有文本 %q", tt.Texts())
-	}
-	if err := tt.Click("#Life"); err != nil {
-		t.Fatal(err)
-	}
-	if !s.search.open || s.filterTag == nil {
-		t.Errorf("选中标签后没有进入筛选视图: open=%v tag=%+v", s.search.open, s.filterTag)
+	if !tt.HasText("还没有带标签的记录") || !tt.HasText("在速记或编辑记录时添加 #标签") {
+		t.Errorf("无标签空态指引缺失；现有文本 %q", tt.Texts())
 	}
 }
 

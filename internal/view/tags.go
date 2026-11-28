@@ -135,7 +135,7 @@ func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKe
 		}
 	}
 	parts.Popup(func(panel ui.Element) {
-		panel.Padding(4).Background(pal.Paper).Border(1, pal.Border).Radius(4)
+		popoverShadow(panel.Margin(4, 0, 0, 0).Padding(4).Background(pal.Paper).Border(1, pal.Border).Radius(radiusControl), pal)
 		for _, tag := range matches {
 			item := parts.Item(tag.Name).Padding(6, 10).Radius(4).Cursor(ui.CursorPointer)
 			targetBg := ui.Transparent

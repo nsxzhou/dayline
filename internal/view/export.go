@@ -99,36 +99,38 @@ func (s *State) exportLayer(c *ui.Context, t text, pal Palette) {
 	open := true
 	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.Scrim)
-		panel.Width(360).Padding(20).Radius(6).Background(pal.Paper).
+		modalPanel(panel, pal).Width(360).Padding(20).Gap(12).
 			Label(t.exporting).Children(func() {
 			ui.Text(c, t.exporting).FontSize(15).FontWeight(600).TextColor(pal.Ink)
 			if st.canceled {
-				ui.Text(c, t.exportCanceling).Padding(6, 0, 0, 0).FontSize(sizeMeta).TextColor(pal.Muted)
+				ui.Text(c, t.exportCanceling).FontSize(sizeMeta).TextColor(pal.Muted)
 			}
 			ratio := float32(0)
 			if st.total > 0 {
 				ratio = float32(st.done) / float32(st.total)
 			}
-			ui.Box(c).Width(320).Height(4).Draw(func(p *ui.Painter, box ui.Rect) {
-				p.Fill(box, pal.Surface2, 2)
+			ui.Box(c).Width(320).Height(6).Draw(func(p *ui.Painter, box ui.Rect) {
+				p.Fill(box, pal.SurfaceHover, 3)
 				if ratio > 0 {
-					p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W * ratio, H: box.H}, pal.Ink, 2)
+					p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W * ratio, H: box.H}, pal.Accent, 3)
 				}
 			})
-			ui.Text(c, fmt.Sprintf("%d / %d", st.done, st.total)).
-				Padding(6, 0, 0, 0).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-			if !st.canceled {
-				ui.Row(c).Width(320).Justify(ui.End).Children(func() {
-					b := ui.ButtonBase(c).Height(controlButton).Padding(6, 10).Radius(radiusControl).Label(t.cancel)
-					b = paperHover(b, pal, true)
+			ui.Row(c).Width(320).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("%d / %d", st.done, st.total)).
+					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+				ui.Box(c).Grow(1)
+				if !st.canceled {
+					b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.cancel)
+					b = filledButtonHover(b, pal, true)
+					b = paperFocus(b, pal)
 					b.Children(func() {
-						ui.Text(c, t.cancel).FontSize(sizeSmall).TextColor(pal.Ink)
+						ui.Text(c, t.cancel).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)
 					})
 					if b.Clicked() {
 						s.cancelExport(c)
 					}
-				})
-			}
+				}
+			})
 		})
 	})
 	if !open && !st.canceled {

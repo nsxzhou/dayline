@@ -174,6 +174,14 @@ func TestImagePreviewNextAndClose(t *testing.T) {
 	if !tt.HasText("2 / 3") {
 		t.Errorf("计数器没变；现有文本 %q", tt.Texts())
 	}
+	tt.Key(0, ui.KeyRight)
+	if s.preview == nil || s.preview.index != 2 {
+		t.Errorf("方向键右键未翻页: %+v", s.preview)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if s.preview == nil || s.preview.index != 1 {
+		t.Errorf("方向键左键未翻页: %+v", s.preview)
+	}
 	if err := tt.Click("关闭预览"); err != nil {
 		t.Fatal(err)
 	}
