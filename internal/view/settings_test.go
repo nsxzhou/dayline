@@ -77,11 +77,11 @@ func settingsStateFor(fake *fakeSettings) *SettingsState {
 func TestSettingsShowsSections(t *testing.T) {
 	fake := &fakeSettings{}
 	s := settingsStateFor(fake)
-	tt := ui.NewTester(s.View, 520, 560)
+	tt := ui.NewTester(s.View, 520, 476)
 	tt.Frame()
 
 	for _, want := range []string{"通用", "库", "导出", "关于", "语言", "时间格式",
-		"/Users/me/Documents/Dayline", "从未导出", "版本 0.1.0"} {
+		"/Users/me/Documents/Dayline", "从未导出", "版本", "0.1.0"} {
 		if !tt.HasText(want) {
 			t.Errorf("设置里缺少 %q；现有文本 %q", want, tt.Texts())
 		}
@@ -193,10 +193,10 @@ func TestSettingsExportFailure(t *testing.T) {
 func TestSettingsEnglish(t *testing.T) {
 	fake := &fakeSettings{}
 	s := settingsStateFor(fake)
-	tt := ui.NewTester(s.View, 520, 560)
+	tt := ui.NewTester(s.View, 520, 476)
 	tt.SetLocale("en")
 	tt.Frame()
-	for _, want := range []string{"General", "Library", "Export", "About", "Language", "Time Format"} {
+	for _, want := range []string{"General", "Library", "Export", "About", "Language", "Time Format", "Version", "0.1.0"} {
 		if !tt.HasText(want) {
 			t.Errorf("英文设置缺少 %q；现有文本 %q", want, tt.Texts())
 		}

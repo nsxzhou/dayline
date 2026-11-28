@@ -154,8 +154,8 @@ func openSettingsWindow() {
 		Actions: settingsActions{},
 	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
-		Title: locales.Settings(), Width: 520, Height: 560,
-		MinWidth: 520, MaxWidth: 520, MinHeight: 560, MaxHeight: 560,
+		Title: locales.Settings(), Width: 520, Height: 476,
+		MinWidth: 520, MaxWidth: 520, MinHeight: 476, MaxHeight: 476,
 		DisableResize: true,
 		Content:       ui.View(settingsState.View),
 	})
