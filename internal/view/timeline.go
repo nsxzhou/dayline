@@ -103,8 +103,12 @@ type State struct {
 	Actions Actions
 
 	// Host 说明这棵视图画在主窗口还是边缘面板；面板只读 + 速记。
-	Host         Host
-	NativeChrome bool // 真实 macOS Panel 已带系统圆角边框与阴影时，视图不再叠加第二层圆角描边
+	Host             Host
+	NativeChrome     bool // 真实 macOS Panel 已带系统圆角边框与阴影时，视图不再叠加第二层圆角描边
+	MaxPreviewHeight float32
+	OnPreviewHeight  func(int)
+	previewProbeSeq  int
+	previewProbeSent int
 	// 面板的钉住状态与外壳回调；由 cmd/dayline 的 edgeShell 接上。
 	Pinned            bool
 	RailSide          string // "left" 或 "right"（默认 "right"），决定贴边书签耳的平边与圆角方向
@@ -173,10 +177,11 @@ type State struct {
 
 	// 搜索与标签筛选；绘制与查询调度在 search.go / topbar.go。
 	search       searchState
-	filterTag    *model.Tag
-	filterOpen   bool
-	filterQuery  string
-	tagUsages    []model.TagUsage
+	filterTag     *model.Tag
+	filterOpen    bool
+	filterQuery   string
+	filterFocused bool
+	tagUsages     []model.TagUsage
 	tagOverviews []app.TagOverview
 	tagsLoaded   bool
 	tagsLoading  bool
@@ -1542,17 +1547,15 @@ func (s *State) entryRow(c *ui.Context, r row, today model.Day, t text, pal Pale
 			}
 
 			if g.panel {
-				if r.hasSpine {
-					x := box.X + g.spineX
-					y := box.Y + g.rowPadY + g.bodyLineH()/2
-					if r.spineTop {
-						p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, pal.Border, 0)
-					}
-					if r.spineBottom {
-						p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, pal.Border, 0)
-					}
-					p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor, 2.5)
+				x := box.X + g.spineX
+				y := box.Y + g.rowPadY + g.bodyLineH()/2
+				if r.spineTop {
+					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, pal.Border, 0)
 				}
+				if r.spineBottom {
+					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, pal.Border, 0)
+				}
+				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor, 2.5)
 				return
 			}
 
@@ -1949,6 +1952,9 @@ func (s *State) markdownOptions(c *ui.Context, id string, pal Palette, g geometr
 		opts.OnTask = func(line int, checked bool) {
 			s.toggleTask(c, id, line, checked)
 		}
+	} else if g.preview {
+		// 悬停预览保持纯只读，点击整条交由父行跳转到主窗口。
+		opts.OnLink = func(string) {}
 	}
 	return opts
 }

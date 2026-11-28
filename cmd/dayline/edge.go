@@ -25,6 +25,8 @@ type edgeShell struct {
 	preview *mygo.Window
 	panel   *mygo.Window
 
+	previewH int
+
 	railBounds       mygo.Rectangle
 	railDown         bool
 	railDragging     bool
@@ -91,25 +93,40 @@ func (e *edgeShell) build() {
 		e.closePanel()
 		e.showMainAt(day, id)
 	}
+	e.state.OnPreviewHeight = func(h int) {
+		if h <= 0 || e.previewH == h {
+			return
+		}
+		e.previewH = h
+		e.place()
+		if e.preview != nil {
+			e.preview.Update(func() {})
+		}
+	}
 	e.state.OnCaptured = func(ev app.EntryView) {
+		e.previewH = 0
 		e.sess.state.AcceptEntry(ev)
 		e.sess.state.ConsumeDraft(ev.Entry.Body)
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnCaptured = func(ev app.EntryView) {
+		e.previewH = 0
 		e.state.AcceptEntry(ev)
 		e.state.ConsumeDraft(ev.Entry.Body)
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnEntryUpdated = func(ev app.EntryView) {
+		e.previewH = 0
 		e.state.AcceptEntry(ev)
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnEntryDeleted = func(id string) {
+		e.previewH = 0
 		e.state.RemoveEntry(id)
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnTagsChanged = func() {
+		e.previewH = 0
 		e.state.Tags = append([]model.Tag(nil), e.sess.state.Tags...)
 		e.state.ComposerTags = append([]model.TagKey(nil), e.sess.state.ComposerTags...)
 		e.reloadEdge()
@@ -122,7 +139,7 @@ func (e *edgeShell) build() {
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
 		DisableMaximize: true, DisableFullScreen: true, DisableShadow: true,
-		CornerRadius: 12, Width: railW, Height: railH,
+		CornerRadius: view.EdgeRailRadius, Width: railW, Height: railH,
 		Content: ui.View(e.state.RailView),
 	})
 	e.rail.OnClose(func(ev *mygo.CloseEvent) {
@@ -137,7 +154,7 @@ func (e *edgeShell) build() {
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
 		DisableMaximize: true, DisableFullScreen: true, DisableShadow: false,
-		CornerRadius: 14, Width: 300, Height: 178,
+		CornerRadius: 14, Width: previewW, Height: 178,
 		Content: ui.View(e.state.PreviewView),
 	})
 	e.preview.OnClose(func(ev *mygo.CloseEvent) {
@@ -220,11 +237,11 @@ func (e *edgeShell) workArea() mygo.Rectangle {
 const (
 	edgeMargin  = 12
 	railEdgeGap = 4
-	railW       = 30
-	railH       = 68
-	previewW    = 300
+	railW       = view.EdgeRailW
+	railH       = view.EdgeRailH
+	previewW    = view.EdgePreviewW
 	previewGap  = 10
-	panelW      = 340
+	panelW      = view.EdgePanelW
 	dragThresh  = 4
 )
 
@@ -270,7 +287,21 @@ func (e *edgeShell) place() {
 	}
 	e.rail.SetBounds(e.railBounds)
 
-	previewH := e.state.PreviewHeight()
+	maxPreviewH := int(float64(wa.Height) * 0.65)
+	if maxPreviewH > 560 {
+		maxPreviewH = 560
+	}
+	if maxPreviewH < 260 {
+		maxPreviewH = 260
+	}
+	e.state.MaxPreviewHeight = float32(maxPreviewH)
+	previewH := e.previewH
+	if previewH <= 0 {
+		previewH = e.state.PreviewHeight()
+	}
+	if previewH > maxPreviewH {
+		previewH = maxPreviewH
+	}
 	previewY := railY - (previewH-railH)/2
 	if previewY < wa.Y+16 {
 		previewY = wa.Y + 16
@@ -528,6 +559,7 @@ func (e *edgeShell) schedulePreview() {
 			if e.panelOpen {
 				return
 			}
+			e.previewH = 0
 			e.place()
 			e.preview.ShowInactive()
 			e.preview.Blur()

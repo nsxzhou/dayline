@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/app"
+	"github.com/nsxzhou/dayline/internal/model"
 )
 
 func edgeTestState(t *testing.T) (*State, *fakeActions) {
@@ -30,9 +31,9 @@ func TestEdgeHostsRender(t *testing.T) {
 	var opened int
 	s.OnOpenPanel = func() { opened++ }
 
-	ui.NewTester(s.RailView, 30, 68)
-	ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
-	ui.NewTester(s.PanelView, 340, 800)
+	ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
+	ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	ui.NewTester(s.PanelView, EdgePanelW, 800)
 
 	if s.Host != HostEdge {
 		t.Errorf("Host = %v", s.Host)
@@ -88,9 +89,9 @@ func TestEdgeNativeChromeRenders(t *testing.T) {
 	s.RailSide = "right"
 	ui.NewTester(s.RailView, 30, 68)
 	s.RailSide = "left"
-	ui.NewTester(s.RailView, 30, 68)
-	ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
-	ui.NewTester(s.PanelView, 340, 800)
+	ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
+	ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	ui.NewTester(s.PanelView, EdgePanelW, 800)
 }
 
 func TestEdgePanelCollapsedAttachExpandsComposer(t *testing.T) {
@@ -148,12 +149,14 @@ func TestEdgePanelCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
 func TestEdgeCallbacks(t *testing.T) {
 	s, _ := edgeTestState(t)
 	var opens, pins, mains, closes int
+	var openedID string
 	s.OnOpenPanel = func() { opens++ }
 	s.OnPin = func() { pins++ }
 	s.OnOpenMain = func() { mains++ }
 	s.OnClosePanel = func() { closes++ }
+	s.OnOpenEntry = func(_ model.Day, id string) { openedID = id }
 
-	panel := ui.NewTester(s.PanelView, 340, 800)
+	panel := ui.NewTester(s.PanelView, EdgePanelW, 800)
 	if err := panel.Click("钉住面板"); err != nil {
 		t.Fatal(err)
 	}
@@ -163,16 +166,24 @@ func TestEdgeCallbacks(t *testing.T) {
 	if err := panel.Click("收起面板"); err != nil {
 		t.Fatal(err)
 	}
-	rail := ui.NewTester(s.RailView, 30, 68)
+	rail := ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
 	if err := rail.Click("Dayline 边缘书签"); err != nil {
 		t.Fatal(err)
 	}
-	preview := ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
-	if err := preview.Click("Dayline 悬停预览"); err != nil {
+	preview := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	if err := preview.Click("共 2 条 · 点击展开"); err != nil {
 		t.Fatal(err)
 	}
-	if opens != 2 || pins != 1 || mains != 1 || closes != 1 {
-		t.Errorf("回调 opens=%d pins=%d mains=%d closes=%d", opens, pins, mains, closes)
+	if err := preview.Click("边缘的一句"); err != nil {
+		t.Fatal(err)
+	}
+	s.Entries = nil
+	emptyPreview := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	if err := emptyPreview.Click("Dayline 悬停预览"); err != nil {
+		t.Fatal(err)
+	}
+	if opens != 3 || pins != 1 || mains != 1 || closes != 1 || openedID != "edge-1" {
+		t.Errorf("回调 opens=%d pins=%d mains=%d closes=%d openedID=%q", opens, pins, mains, closes, openedID)
 	}
 }
 
@@ -193,21 +204,46 @@ func TestConsumeDraft(t *testing.T) {
 	}
 }
 
-func TestPreviewCompactAndOverflowHint(t *testing.T) {
+func TestPreviewShowsCompleteTodayEntriesAndActions(t *testing.T) {
 	s, _ := edgeTestState(t)
-	s.Entries = []app.EntryView{ev(t, "only-1", at(t), "测试", nil, 0)}
-	if h := s.PreviewHeight(); h >= 120 {
-		t.Errorf("单条短记录预览高度应紧凑，got %d", h)
-	}
-
 	s.Entries = []app.EntryView{
-		ev(t, "e1", at(t), "第一条", nil, 0),
-		ev(t, "e2", at(t).Add(-time.Minute), "第二条", nil, 0),
-		ev(t, "e3", at(t).Add(-2*time.Minute), "第三条", nil, 0),
+		ev(t, "e1", at(t), "第一条第一行\n第一条第二行\n第一条第三行", []string{"dayline"}, 0),
+		ev(t, "e2", at(t).Add(-time.Minute), "第二条记录", nil, 0),
+		ev(t, "e3", at(t).Add(-2*time.Minute), "第三条记录", []string{"design"}, 0),
+		ev(t, "e4", at(t).Add(-3*time.Minute), "第四条记录", nil, 1),
 	}
-	tt := ui.NewTester(s.PreviewView, 300, s.PreviewHeight())
-	if !tt.HasText("还有 1 条 · 点击展开") {
-		t.Errorf("超过 2 条时应提示剩余条数；现有文本 %q", tt.Texts())
+	var measuredH int
+	var openedPanel int
+	var openedID string
+	s.MaxPreviewHeight = 520
+	s.OnPreviewHeight = func(h int) { measuredH = h }
+	s.OnOpenPanel = func() { openedPanel++ }
+	s.OnOpenEntry = func(_ model.Day, id string) { openedID = id }
+
+	tt := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	tt.Frame()
+	for _, want := range []string{"第一条第一行", "第一条第二行", "第一条第三行", "第二条记录", "第三条记录", "第四条记录", "#dayline", "#design", "共 4 条 · 点击展开"} {
+		if !tt.HasText(want) {
+			t.Errorf("悬停预览应完整展示今日全部记录与多行内容，缺少 %q；现有文本 %q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("还有") {
+		t.Errorf("完整展示不应再出现“还有 N 条”截断提示；现有文本 %q", tt.Texts())
+	}
+	if measuredH < int(previewEmptyH) || measuredH > 520 {
+		t.Errorf("OnPreviewHeight 校准高度越界: %d", measuredH)
+	}
+	if err := tt.Click("第三条记录"); err != nil {
+		t.Fatal(err)
+	}
+	if openedID != "e3" {
+		t.Errorf("点击预览中的条目应打开对应主窗记录，got %q", openedID)
+	}
+	if err := tt.Click("共 4 条 · 点击展开"); err != nil {
+		t.Fatal(err)
+	}
+	if openedPanel != 1 {
+		t.Errorf("点击预览底栏应展开边缘面板，got %d", openedPanel)
 	}
 }
 
