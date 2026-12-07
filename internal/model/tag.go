@@ -22,10 +22,8 @@ type TagKey struct {
 	Name string
 }
 
-// NormalizeTag 把用户输入变成 Key 与 Name。
-//
-// 规则见 docs/data-model.md：NFKC → 去首尾空白 → 分隔符统一为 / →
-// 合并连续 / → 小写得到 Key。Work 与 work 是同一个 Key。
+// NormalizeTag 把用户输入变成 Key 与 Name：
+// NFKC → 去首尾空白 → 分隔符统一为 / → 合并连续 / → 小写得到 Key。Work 与 work 是同一个 Key。
 func NormalizeTag(raw string) (TagKey, error) {
 	s := norm.NFKC.String(raw)
 	s = strings.TrimSpace(s)

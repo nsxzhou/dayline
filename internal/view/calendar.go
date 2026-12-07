@@ -189,7 +189,7 @@ func (s *State) calendarButton(c *ui.Context, t text, pal Palette) ui.Element {
 	return b
 }
 
-// calendarPopover 是按月浏览历史并跳转的轻量月历浮层（设计说明 §6.3）。
+// calendarPopover 是按月浏览历史并跳转的轻量月历浮层。
 func (s *State) calendarPopover(c *ui.Context, anchor ui.Element, t text, pal Palette) {
 	now := s.nowAt(c)
 	today := model.DayOf(now)

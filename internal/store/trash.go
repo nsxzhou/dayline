@@ -26,7 +26,7 @@ func (s *Store) PurgeEntry(ctx context.Context, id string) error {
 
 // PurgeTrashBefore 彻底删除在 before 之前删除的记录，返回条数。
 //
-// 只删数据库行；附件文件保留，见 docs/data-model.md。
+// 只删数据库行；附件文件始终保留在磁盘上。
 func (s *Store) PurgeTrashBefore(ctx context.Context, before time.Time) (int, error) {
 	results, err := s.db.Transaction(ctx, []sqlite.Statement{{
 		SQL:  `DELETE FROM entries WHERE deleted_at IS NOT NULL AND deleted_at < ?`,

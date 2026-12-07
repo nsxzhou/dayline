@@ -13,7 +13,7 @@ import (
 	"github.com/nsxzhou/dayline/internal/model"
 )
 
-// searchDelay 是搜索输入的防抖。设计说明 §6.1。
+// searchDelay 是搜索输入的防抖。
 const searchDelay = 150 * time.Millisecond
 
 // searchState 是顶栏搜索与标签筛选的界面状态。

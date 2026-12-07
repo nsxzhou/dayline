@@ -11,7 +11,7 @@ var ErrInvalid = errors.New("model: 无效值")
 
 // Entry 是最小记录单位。
 //
-// 时间语义见 docs/data-model.md：CreatedAt 是唯一时间真相（UTC）；
+// 时间语义：CreatedAt 是唯一时间真相（UTC）；
 // Day 是创建那一刻的本地日历日，写入时算一次，之后永不重算；
 // TZOffsetMin 是创建时的本地时区偏移，用来原样重现当时的时间。
 type Entry struct {

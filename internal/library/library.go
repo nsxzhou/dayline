@@ -1,6 +1,6 @@
 // Package library 管理库目录：附件落盘、缩略图缓存与相对路径解析。
 //
-// 耐久性不变式（见 architecture.md）：附件必须先完整写盘并 fsync，
+// 耐久性不变式：附件必须先完整写盘并 fsync，
 // 才能有数据库记录引用它。反过来的顺序会在崩溃后留下坏引用。
 package library
 

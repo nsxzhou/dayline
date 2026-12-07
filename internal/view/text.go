@@ -401,7 +401,7 @@ func (t text) dayLabel(d model.Day, today model.Day) string {
 
 // daySub 返回日期头的副行：今天/昨天是「十一月 · 周一」，更早只给周几。
 //
-// 更早的主行已经有月日，副行再重复月份会显得啰嗦；设计说明 §5.1。
+// 更早的主行已经有月日，副行再重复月份会显得啰嗦。
 func (t text) daySub(d, today model.Day) string {
 	tm := d.Time(time.Local)
 	weekday := i18n.FormatDate(string(t.lang), tm, i18n.DateOptions{Skeleton: "EEE"})

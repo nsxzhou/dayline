@@ -11,7 +11,7 @@ import (
 )
 
 // trashRetention 是「可清理」的界限。超过 30 天的条目可以由用户确认后清理，
-// 不自动删除。设计说明 §7。
+// 不自动删除。
 const trashRetention = 30 * 24 * time.Hour
 
 type trashState struct {

@@ -30,7 +30,7 @@ type EntryView struct {
 // Capture 先落盘附件、再一个语句批写库，最后清掉草稿。
 //
 // 任何一步失败都不会留下引用不存在文件的记录；已经落盘的附件成为孤儿，
-// 这是有意接受的（见 architecture.md）。
+// 这是耐久性优先设计明确接受的代价。
 func (a *App) Capture(ctx context.Context, cmd CaptureCmd) (EntryView, error) {
 	if strings.TrimSpace(cmd.Body) == "" && len(cmd.Files) == 0 && len(cmd.Staged) == 0 {
 		return EntryView{}, ErrEmpty

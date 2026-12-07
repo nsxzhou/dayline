@@ -16,7 +16,7 @@ import (
 //
 // 界面在用户选中或拖入文件时就调用 Stage，把复制与 fsync 放到后台；
 // 提交时只把 Staged 写进事务，不再碰磁盘。中途放弃的 Staged 会成为
-// 孤儿文件，这是 architecture.md 明确接受的代价。
+// 孤儿文件，这是耐久性优先设计明确接受的代价。
 type Staged struct {
 	ID           string
 	RelPath      string

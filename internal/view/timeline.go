@@ -29,7 +29,7 @@ const (
 	ThemeDark
 )
 
-// draftDelay 是草稿静默写入前的停顿。设计说明 §4.3。
+// draftDelay 是草稿静默写入前的防抖停顿。
 const draftDelay = 500 * time.Millisecond
 
 // 正文的行高、折叠阈值与长正文预渲染截取上限。
@@ -390,7 +390,7 @@ func (s *State) rows(today model.Day) []row {
 // timelineRows 把今天的日期头与速记行放在最前，再按天分组。
 //
 // 跳转到更早历史切片（jumpedDay != ""）时顶部显示「回到今天」横条；
-// 否则今天没有记录时日期头仍然出现，下面是空态（设计说明 §5.1）。
+// 否则今天没有记录时日期头仍然出现，下面是空态。
 func (s *State) timelineRows(today model.Day) []row {
 	out := make([]row, 0, len(s.Entries)+6)
 	if s.jumpedDay != "" {
