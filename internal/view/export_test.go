@@ -14,6 +14,7 @@ func TestMoreMenuOpensSettings(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestExportFromMoreMenu(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
@@ -72,6 +74,7 @@ func TestExportCancel(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
@@ -79,7 +82,7 @@ func TestExportCancel(t *testing.T) {
 	if err := tt.ChooseMenuItem("导出…"); err != nil {
 		t.Fatal(err)
 	}
-	if s.export == nil || !tt.HasText("正在导出…") {
+	if !s.sig().exportActive.Peek() || !tt.HasText("正在导出…") {
 		t.Fatalf("没有导出进度层；现有文本 %q", tt.Texts())
 	}
 	if err := tt.Click("取消"); err != nil {
@@ -92,7 +95,8 @@ func TestExportCancel(t *testing.T) {
 		t.Errorf("没有取消中状态；现有文本 %q", tt.Texts())
 	}
 	finished(app.ExportResult{}, context.Canceled)
-	if s.export != nil {
+	tt.Frame()
+	if s.sig().exportActive.Peek() {
 		t.Errorf("取消完成后进度层还在")
 	}
 	if tt.HasText("导出失败") {
@@ -111,6 +115,7 @@ func TestExportFailureToast(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)

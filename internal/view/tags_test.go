@@ -34,6 +34,7 @@ func TestComposerTagEnterAndComma(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("工作")
@@ -51,6 +52,7 @@ func TestComposerTagNormalizesAndDeduplicates(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("Work,")
@@ -67,6 +69,7 @@ func TestComposerTagSuggestions(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("wo")
@@ -85,6 +88,7 @@ func TestComposerTagNewSuggestion(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("项目")
@@ -103,6 +107,7 @@ func TestComposerTagBackspaceAndRemove(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("one,")
@@ -129,6 +134,7 @@ func TestComposerSubmitWithTags(t *testing.T) {
 	}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("work,")
@@ -158,6 +164,7 @@ func TestEntryShowsHierarchicalTag(t *testing.T) {
 		Theme:   ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	if !tt.HasText("#Work/项目A") {
 		t.Errorf("条目没有显示层级标签；现有文本 %q", tt.Texts())
 	}
@@ -167,6 +174,7 @@ func TestComposerDraftSavesTags(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("work,")
@@ -189,6 +197,7 @@ func TestComposerRestoresDraftTags(t *testing.T) {
 		Theme:        ThemeLight,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	if !tt.HasText("草稿") {
 		t.Errorf("没有草稿标记；现有文本 %q", tt.Texts())
 	}
@@ -208,6 +217,7 @@ func TestEditorTagRow(t *testing.T) {
 	}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("正文"); err != nil {
 		t.Fatal(err)

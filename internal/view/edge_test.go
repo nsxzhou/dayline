@@ -31,9 +31,12 @@ func TestEdgeHostsRender(t *testing.T) {
 	var opened int
 	s.OnOpenPanel = func() { opened++ }
 
-	ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
-	ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
-	ui.NewTester(s.PanelView, EdgePanelW, 800)
+	t1 := ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
+	defer assertCleanSignals(t, t1)
+	t2 := ui.NewTester(s.PreviewView, EdgePreviewW, float32(s.PreviewHeight()))
+	defer assertCleanSignals(t, t2)
+	t3 := ui.NewTester(s.PanelView, EdgePanelW, 800)
+	defer assertCleanSignals(t, t3)
 
 	if s.Host != HostEdge {
 		t.Errorf("Host = %v", s.Host)
@@ -49,6 +52,7 @@ func TestEdgeHostsRender(t *testing.T) {
 func TestEdgePanelCapture(t *testing.T) {
 	s, fake := edgeTestState(t)
 	tt := ui.NewTester(s.PanelView, 340, 800)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("边缘记一句")
@@ -72,41 +76,46 @@ func TestEdgeStateStartsClean(t *testing.T) {
 		Draft:        "共享草稿",
 		Entries:      []app.EntryView{ev(t, "edge-1", at(t), "一句", nil, 0)},
 		ComposerTags: TagsFromNames([]string{"dayline"}),
-		selected:     3,
 	}
+	base.sig().selectedID.Set("edge-1")
 	s := NewEdgeState(base)
 	if s.Host != HostEdge || s.Draft != "共享草稿" || len(s.ComposerTags) != 1 {
 		t.Fatalf("边缘状态 = host %v draft %q tags %v", s.Host, s.Draft, s.ComposerTags)
 	}
-	if s.selected != -1 {
-		t.Errorf("边缘宿主不该继承选择: %d", s.selected)
+	if idx := s.testSelectedIdx(); idx != -1 {
+		t.Errorf("边缘宿主不该继承选择: %d", idx)
 	}
 }
 
 func TestEdgeNativeChromeRenders(t *testing.T) {
 	s, _ := edgeTestState(t)
 	s.NativeChrome = true
-	s.RailSide = "right"
-	ui.NewTester(s.RailView, 30, 68)
-	s.RailSide = "left"
-	ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
-	ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
-	ui.NewTester(s.PanelView, EdgePanelW, 800)
+	s.SetRailSide("right")
+	t1 := ui.NewTester(s.RailView, 30, 68)
+	defer assertCleanSignals(t, t1)
+	s.SetRailSide("left")
+	t2 := ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
+	defer assertCleanSignals(t, t2)
+	t3 := ui.NewTester(s.PreviewView, EdgePreviewW, float32(s.PreviewHeight()))
+	defer assertCleanSignals(t, t3)
+	t4 := ui.NewTester(s.PanelView, EdgePanelW, 800)
+	defer assertCleanSignals(t, t4)
 }
 
 func TestEdgePanelCollapsedAttachExpandsComposer(t *testing.T) {
 	s, fake := edgeTestState(t)
 	fake.pick = []string{"/tmp/photo.png"}
 	tt := ui.NewTester(s.PanelView, 340, 800)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("添加附件"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Errorf("收起态点击添加附件后速记卡应自动展开")
 	}
-	if len(s.composer.pending) != 1 {
-		t.Errorf("pending = %d, want 1", len(s.composer.pending))
+	if n := len(s.sig().composerPending.Peek()); n != 1 {
+		t.Errorf("pending = %d, want 1", n)
 	}
 }
 
@@ -122,9 +131,10 @@ func TestEdgePanelClickDoesNotSelectRows(t *testing.T) {
 		t.Run(pt.name, func(t *testing.T) {
 			s, _ := edgeTestState(t)
 			tt := ui.NewTester(s.PanelView, 340, 800)
-			tt.ClickAt(pt.x, pt.y)
-			if s.selected != -1 {
-				t.Errorf("点击%s后选中了第 %d 行", pt.name, s.selected)
+			defer assertCleanSignals(t, tt)
+			tt.ClickAt(ui.Point{X: pt.x, Y: pt.y})
+			if idx := s.testSelectedIdx(); idx != -1 {
+				t.Errorf("点击%s后选中了第 %d 行", pt.name, idx)
 			}
 		})
 	}
@@ -133,15 +143,16 @@ func TestEdgePanelClickDoesNotSelectRows(t *testing.T) {
 func TestEdgePanelCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
 	s, _ := edgeTestState(t)
 	tt := ui.NewTester(s.PanelView, 340, 800)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Fatalf("⌘N 没有展开写作行")
 	}
 
 	// 面板顶栏在速记卡之外。
-	tt.ClickAt(24, 20)
-	if s.composer.expanded {
+	tt.ClickAt(ui.Point{X: 24, Y: 20})
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("面板里空输入框点击卡片外部后没有自动收起")
 	}
 }
@@ -157,6 +168,7 @@ func TestEdgeCallbacks(t *testing.T) {
 	s.OnOpenEntry = func(_ model.Day, id string) { openedID = id }
 
 	panel := ui.NewTester(s.PanelView, EdgePanelW, 800)
+	defer assertCleanSignals(t, panel)
 	if err := panel.Click("钉住面板"); err != nil {
 		t.Fatal(err)
 	}
@@ -167,18 +179,21 @@ func TestEdgeCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	rail := ui.NewTester(s.RailView, EdgeRailW, EdgeRailH)
+	defer assertCleanSignals(t, rail)
 	if err := rail.Click("Dayline 边缘书签"); err != nil {
 		t.Fatal(err)
 	}
-	preview := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	preview := ui.NewTester(s.PreviewView, EdgePreviewW, float32(s.PreviewHeight()))
+	defer assertCleanSignals(t, preview)
 	if err := preview.Click("共 2 条 · 点击展开"); err != nil {
 		t.Fatal(err)
 	}
 	if err := preview.Click("边缘的一句"); err != nil {
 		t.Fatal(err)
 	}
-	s.Entries = nil
-	emptyPreview := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	s.setEntries(nil, nil)
+	emptyPreview := ui.NewTester(s.PreviewView, EdgePreviewW, float32(s.PreviewHeight()))
+	defer assertCleanSignals(t, emptyPreview)
 	if err := emptyPreview.Click("Dayline 悬停预览"); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +235,8 @@ func TestPreviewShowsCompleteTodayEntriesAndActions(t *testing.T) {
 	s.OnOpenPanel = func() { openedPanel++ }
 	s.OnOpenEntry = func(_ model.Day, id string) { openedID = id }
 
-	tt := ui.NewTester(s.PreviewView, EdgePreviewW, s.PreviewHeight())
+	tt := ui.NewTester(s.PreviewView, EdgePreviewW, float32(s.PreviewHeight()))
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 	for _, want := range []string{"第一条第一行", "第一条第二行", "第一条第三行", "第二条记录", "第三条记录", "第四条记录", "#dayline", "#design", "共 4 条 · 点击展开"} {
 		if !tt.HasText(want) {
@@ -248,10 +264,28 @@ func TestPreviewShowsCompleteTodayEntriesAndActions(t *testing.T) {
 }
 
 func TestEdgePanelPaginationAndSync(t *testing.T) {
-	s, _ := edgeTestState(t)
-	ui.NewTester(s.PanelView, 340, 800)
-	if s.list.EndReached == nil {
-		t.Fatalf("边缘面板应绑定 EndReached 以支持滚动分页")
+	s, fake := edgeTestState(t)
+	entries := append([]app.EntryView(nil), s.Entries...)
+	for i := 3; i <= 24; i++ {
+		entries = append(entries, ev(t, "edge-"+string(rune('a'+i)), at(t).Add(-time.Duration(i)*time.Hour), "更多历史一句", nil, 0))
+	}
+	last := entries[len(entries)-1].Entry
+	cur := &app.TimelineCursor{Day: last.Day, CreatedAt: last.CreatedAt, ID: last.ID}
+	s.setEntries(entries, cur)
+	var moreCalls int
+	fake.onMore = func(after app.TimelineCursor, done func(app.TimelinePage, error)) {
+		moreCalls++
+		done(app.TimelinePage{}, nil)
+	}
+	tt := ui.NewTester(s.PanelView, 340, 800)
+	defer assertCleanSignals(t, tt)
+	if s.listEl == nil {
+		t.Fatalf("边缘面板应挂载列表元素")
+	}
+	tt.Scroll(ui.Point{X: 170, Y: 400}, 0, 2000)
+	tt.Frame()
+	if moreCalls == 0 {
+		t.Fatalf("边缘面板滚动触底应触发分页加载")
 	}
 
 	updated := ev(t, "edge-1", at(t), "已同步修改", []string{"dayline"}, 0)
@@ -260,8 +294,9 @@ func TestEdgePanelPaginationAndSync(t *testing.T) {
 		t.Errorf("AcceptEntry 未更新正文: %q", s.Entries[0].Entry.Body)
 	}
 
+	prevN := len(s.Entries)
 	s.RemoveEntry("edge-1")
-	if len(s.Entries) != 1 || s.Entries[0].Entry.ID != "edge-2" {
+	if len(s.Entries) != prevN-1 || s.Entries[0].Entry.ID != "edge-2" {
 		t.Errorf("RemoveEntry 未移除目标条目: %+v", s.Entries)
 	}
 }
@@ -283,11 +318,11 @@ func TestReloadMainRespectsActiveModes(t *testing.T) {
 		name  string
 		setup func(*State)
 	}{
-		{"编辑中", func(st *State) { st.edit = &editState{id: "e1"} }},
-		{"搜索打开", func(st *State) { st.search.open = true }},
-		{"搜索词生效", func(st *State) { st.search.input = "关键词" }},
-		{"回收站", func(st *State) { st.trash = &trashState{} }},
-		{"历史日期跳转", func(st *State) { st.jumpedDay = "2026-11-20" }},
+		{"编辑中", func(st *State) { st.sig().editingID.Set("e1") }},
+		{"搜索打开", func(st *State) { st.sig().searchOpen.Set(true) }},
+		{"搜索词生效", func(st *State) { st.sig().searchInput.Set("关键词") }},
+		{"回收站", func(st *State) { st.sig().trashActive.Set(true) }},
+		{"历史日期跳转", func(st *State) { st.sig().jumpedDay.Set("2026-11-20") }},
 	}
 	for _, tc := range blocked {
 		t.Run(tc.name, func(t *testing.T) {

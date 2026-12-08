@@ -47,9 +47,10 @@ func TestTrashViewGroupsByDeletionDay(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	openTrash(t, tt)
-	if s.trash == nil {
+	if !s.sig().trashActive.Peek() {
 		t.Fatalf("没有进入回收站")
 	}
 	if !tt.HasText("回收站") || !tt.HasText("刚删掉的一条") || !tt.HasText("昨天删掉的") {
@@ -77,6 +78,7 @@ func TestTrashRestoreAndView(t *testing.T) {
 	fake.onRestore = func(id string, done func(error)) { done(nil) }
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	openTrash(t, tt)
 	if err := tt.Click("恢复我"); err != nil {
@@ -88,8 +90,8 @@ func TestTrashRestoreAndView(t *testing.T) {
 	if len(fake.restore) != 1 || fake.restore[0] != "d1" {
 		t.Fatalf("恢复调用 = %v", fake.restore)
 	}
-	if len(s.trash.entries) != 0 {
-		t.Errorf("恢复后仍在回收站: %+v", s.trash.entries)
+	if entries := s.sig().trashEntries.Peek(); len(entries) != 0 {
+		t.Errorf("恢复后仍在回收站: %+v", entries)
 	}
 	if !tt.HasText("已恢复到") || !tt.HasText("查看") {
 		t.Errorf("没有恢复提示；现有文本 %q", tt.Texts())
@@ -97,7 +99,7 @@ func TestTrashRestoreAndView(t *testing.T) {
 	if err := tt.Click("查看"); err != nil {
 		t.Fatal(err)
 	}
-	if s.trash != nil {
+	if s.sig().trashActive.Peek() {
 		t.Errorf("查看后仍在回收站")
 	}
 	if !s.hasTimelineEntry("d1") {
@@ -119,6 +121,7 @@ func TestTrashPurgeConfirms(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	openTrash(t, tt)
 	if err := tt.Click("彻底删掉"); err != nil {
@@ -133,8 +136,8 @@ func TestTrashPurgeConfirms(t *testing.T) {
 	if gotTitle != "彻底删除这条记录？" || !strings.Contains(gotMessage, "附件文件仍会保留") {
 		t.Errorf("确认文案 = %q / %q", gotTitle, gotMessage)
 	}
-	if len(s.trash.entries) != 0 {
-		t.Errorf("彻底删除后仍在列表: %+v", s.trash.entries)
+	if entries := s.sig().trashEntries.Peek(); len(entries) != 0 {
+		t.Errorf("彻底删除后仍在列表: %+v", entries)
 	}
 }
 
@@ -149,6 +152,7 @@ func TestTrashPurgeCancelKeeps(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 
 	if err := tt.Click("不要删"); err != nil {
@@ -157,8 +161,8 @@ func TestTrashPurgeCancelKeeps(t *testing.T) {
 	if err := tt.Click("彻底删除"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.trash.entries) != 1 {
-		t.Errorf("取消后条目消失: %+v", s.trash.entries)
+	if entries := s.sig().trashEntries.Peek(); len(entries) != 1 {
+		t.Errorf("取消后条目消失: %+v", entries)
 	}
 }
 
@@ -176,6 +180,7 @@ func TestTrashCleanUpOldEntries(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 
 	if !tt.HasText("1 条可清理") || !tt.HasText("可清理") {
@@ -187,8 +192,8 @@ func TestTrashCleanUpOldEntries(t *testing.T) {
 	if !strings.Contains(gotMessage, "1 条") {
 		t.Errorf("清理确认 = %q", gotMessage)
 	}
-	if len(s.trash.entries) != 1 || s.trash.entries[0].Entry.ID != "new" {
-		t.Errorf("清理后列表 = %+v", s.trash.entries)
+	if entries := s.sig().trashEntries.Peek(); len(entries) != 1 || entries[0].Entry.ID != "new" {
+		t.Errorf("清理后列表 = %+v", entries)
 	}
 	if !tt.HasText("十天前删的") || tt.HasText("四十天前删的") {
 		t.Errorf("清理结果不对；现有文本 %q", tt.Texts())
@@ -202,17 +207,18 @@ func TestTrashRowExpandsFullBody(t *testing.T) {
 	fake.trashEntries = []app.EntryView{trashed(t, "d1", now.Add(-time.Hour), body, nil, 0)}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 
-	if s.trash.expanded["d1"] {
+	if s.trashExpandedSig("d1").Peek() {
 		t.Fatalf("一开始不该展开")
 	}
-	tt.ClickAt(200, 112)
-	if !s.trash.expanded["d1"] {
+	tt.ClickAt(ui.Point{X: 200, Y: 112})
+	if !s.trashExpandedSig("d1").Peek() {
 		t.Errorf("点击行没有展开")
 	}
-	tt.ClickAt(200, 112)
-	if s.trash.expanded["d1"] {
+	tt.ClickAt(ui.Point{X: 200, Y: 112})
+	if s.trashExpandedSig("d1").Peek() {
 		t.Errorf("再次点击没有收起")
 	}
 }
@@ -222,12 +228,13 @@ func TestTrashBackReturnsTimeline(t *testing.T) {
 	fake.trashEntries = []app.EntryView{trashed(t, "d1", at(t).Add(-time.Hour), "回收站里", nil, 0)}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 
 	if err := tt.Click("返回时间线"); err != nil {
 		t.Fatal(err)
 	}
-	if s.trash != nil {
+	if s.sig().trashActive.Peek() {
 		t.Errorf("没有回到时间线")
 	}
 	if !tt.HasText("今天还在这里") {
@@ -242,6 +249,7 @@ func TestTrashLoadFailureShowsToast(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 	if !tt.HasText("无法加载回收站。请重试。") {
 		t.Errorf("没有加载失败提示；现有文本 %q", tt.Texts())
@@ -255,6 +263,7 @@ func TestTrashRestoreFailureShowsToast(t *testing.T) {
 	fake.onRestore = func(id string, done func(error)) { done(errors.New("db")) }
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 	if err := tt.Click("恢复失败"); err != nil {
 		t.Fatal(err)
@@ -276,6 +285,7 @@ func TestTrashPurgeFailureShowsToast(t *testing.T) {
 	}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 	if err := tt.Click("删不掉"); err != nil {
 		t.Fatal(err)
@@ -292,6 +302,7 @@ func TestTrashEmptyState(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := trashStateFor(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	openTrash(t, tt)
 	if !tt.HasText("回收站是空的。删除的记录会在这里保留，附件文件不会被删除。") {
 		t.Errorf("没有空态；现有文本 %q", tt.Texts())

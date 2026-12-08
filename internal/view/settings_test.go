@@ -78,6 +78,7 @@ func TestSettingsShowsSections(t *testing.T) {
 	fake := &fakeSettings{}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 476)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	for _, want := range []string{"通用", "库", "导出", "关于", "语言", "时间格式",
@@ -92,6 +93,7 @@ func TestSettingsLanguageAndTime(t *testing.T) {
 	fake := &fakeSettings{}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if err := tt.Click("English"); err != nil {
@@ -118,6 +120,7 @@ func TestSettingsExport(t *testing.T) {
 	}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if err := tt.Click("导出…"); err != nil {
@@ -141,6 +144,7 @@ func TestSettingsCopyLibrary(t *testing.T) {
 	}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if err := tt.Click("更改…"); err != nil {
@@ -167,6 +171,7 @@ func TestSettingsLibraryErrors(t *testing.T) {
 		fake := &fakeSettings{pickPath: "/tmp/bad", changeErr: c.err}
 		s := settingsStateFor(fake)
 		tt := ui.NewTester(s.View, 520, 560)
+		defer assertCleanSignals(t, tt)
 		tt.Frame()
 		if err := tt.Click("更改…"); err != nil {
 			t.Fatal(err)
@@ -181,6 +186,7 @@ func TestSettingsExportFailure(t *testing.T) {
 	fake := &fakeSettings{pickPath: "/tmp/exports", exportErr: errors.New("disk")}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 	if err := tt.Click("导出…"); err != nil {
 		t.Fatal(err)
@@ -194,6 +200,7 @@ func TestSettingsEnglish(t *testing.T) {
 	fake := &fakeSettings{}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 476)
+	defer assertCleanSignals(t, tt)
 	tt.SetLocale("en")
 	tt.Frame()
 	for _, want := range []string{"General", "Library", "Export", "About", "Language", "Time Format", "Version", "0.1.0"} {
@@ -208,6 +215,7 @@ func TestSettingsLastExport(t *testing.T) {
 	s := settingsStateFor(fake)
 	s.LastExport = time.Date(2026, 11, 20, 14, 32, 0, 0, time.Local)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	if tt.HasText("从未导出") {
@@ -222,6 +230,7 @@ func TestSettingsCopyCancel(t *testing.T) {
 	fake := &fakeSettings{pickPath: "/tmp/newlib", changeDefer: true}
 	s := settingsStateFor(fake)
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 	if err := tt.Click("更改…"); err != nil {
 		t.Fatal(err)
@@ -233,8 +242,9 @@ func TestSettingsCopyCancel(t *testing.T) {
 		t.Errorf("取消调用 = %d", fake.cancelCalls)
 	}
 	fake.changeDone(LibraryChange{}, context.Canceled)
-	if s.busy != "" || s.err != "" {
-		t.Errorf("取消后 busy=%q err=%q", s.busy, s.err)
+	tt.Frame()
+	if s.sig().busy.Peek() != "" || s.sig().err.Peek() != "" {
+		t.Errorf("取消后 busy=%q err=%q", s.sig().busy.Peek(), s.sig().err.Peek())
 	}
 }
 
@@ -246,6 +256,7 @@ func TestSettingsOpenAtLoginAndUnexportedHint(t *testing.T) {
 	s := settingsStateFor(fake)
 	s.UnexportedDays = 3
 	tt := ui.NewTester(s.View, 520, 560)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if !tt.HasText("已有 3 天的新增或修改未导出") {
@@ -255,7 +266,7 @@ func TestSettingsOpenAtLoginAndUnexportedHint(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到开机自启开关；AccessAll=%+v", tt.AccessAll())
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	if len(fake.loginCalls) != 1 || !fake.loginCalls[0] || !s.OpenAtLogin {
 		t.Fatalf("开机自启回调 = %v, state=%v", fake.loginCalls, s.OpenAtLogin)
 	}

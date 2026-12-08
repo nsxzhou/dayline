@@ -30,13 +30,14 @@ func TestComposerAttachAndSubmitWithoutBody(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t), pick: []string{"/tmp/cat.png"}}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	if err := tt.Click("添加附件"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.composer.pending) != 1 || s.composer.pending[0].staged == nil {
-		t.Fatalf("托盘 = %+v", s.composer.pending)
+	if p := s.sig().composerPending.Peek(); len(p) != 1 || p[0].staged == nil {
+		t.Fatalf("托盘 = %+v", p)
 	}
 	if !tt.HasText("移除附件 cat.png") {
 		t.Errorf("托盘里没有移除按钮；现有文本 %q", tt.Texts())
@@ -50,8 +51,8 @@ func TestComposerAttachAndSubmitWithoutBody(t *testing.T) {
 	if len(fake.capturedStaged) != 1 || len(fake.capturedStaged[0]) != 1 {
 		t.Fatalf("提交附件 = %+v", fake.capturedStaged)
 	}
-	if len(s.composer.pending) != 0 || s.composer.expanded {
-		t.Errorf("提交后托盘 = %+v，expanded = %v", s.composer.pending, s.composer.expanded)
+	if p, exp := s.sig().composerPending.Peek(), s.sig().composerExpanded.Peek(); len(p) != 0 || exp {
+		t.Errorf("提交后托盘 = %+v，expanded = %v", p, exp)
 	}
 }
 
@@ -59,6 +60,7 @@ func TestComposerRemovePendingAttachment(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t), pick: []string{"/tmp/cat.png"}}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Key(ui.Cmd, ui.KeyN)
 	if err := tt.Click("添加附件"); err != nil {
 		t.Fatal(err)
@@ -66,8 +68,8 @@ func TestComposerRemovePendingAttachment(t *testing.T) {
 	if err := tt.Click("移除附件 cat.png"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.composer.pending) != 0 {
-		t.Fatalf("移除后托盘 = %+v", s.composer.pending)
+	if p := s.sig().composerPending.Peek(); len(p) != 0 {
+		t.Fatalf("移除后托盘 = %+v", p)
 	}
 	// 按钮已禁用；即使命中也不该提交，见下面的调用断言。
 	_ = tt.Click("记录")
@@ -80,18 +82,19 @@ func TestComposerDropFilesExpands(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	now, ok := tt.Find("现在")
 	if !ok {
 		t.Fatalf("找不到现在刻度；现有文本 %q", tt.Texts())
 	}
-	if !tt.DropFiles(now.X, now.Y, "/tmp/dragged.pdf") {
+	if !tt.DropFiles(ui.Point{X: now.X, Y: now.Y}, "/tmp/dragged.pdf") {
 		t.Fatalf("写作行没有接住拖入的文件")
 	}
-	if len(s.composer.pending) != 1 || s.composer.pending[0].staged == nil {
-		t.Fatalf("拖入后托盘 = %+v", s.composer.pending)
+	if p := s.sig().composerPending.Peek(); len(p) != 1 || p[0].staged == nil {
+		t.Fatalf("拖入后托盘 = %+v", p)
 	}
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Errorf("拖入后速记行没有展开")
 	}
 	if len(fake.stageCalls) != 1 || fake.stageCalls[0][0] != "/tmp/dragged.pdf" {
@@ -108,6 +111,7 @@ func TestEntryAttachmentImageAndFile(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if _, ok := tt.Find("预览图片，cat.png"); !ok {
@@ -134,6 +138,7 @@ func TestFileRowMissingIsNotClickable(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t), missing: map[string]bool{"f1": true}}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if !tt.HasText("文件缺失") {
@@ -154,13 +159,14 @@ func TestImagePreviewNextAndClose(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if err := tt.Click("预览图片，a.png"); err != nil {
 		t.Fatal(err)
 	}
-	if s.preview == nil || s.preview.index != 0 {
-		t.Fatalf("预览没有打开: %+v", s.preview)
+	if !s.sig().previewOpen.Peek() || s.sig().previewIndex.Peek() != 0 {
+		t.Fatalf("预览没有打开: open=%v index=%d", s.sig().previewOpen.Peek(), s.sig().previewIndex.Peek())
 	}
 	if !tt.HasText("1 / 3") {
 		t.Errorf("没有计数器；现有文本 %q", tt.Texts())
@@ -168,25 +174,25 @@ func TestImagePreviewNextAndClose(t *testing.T) {
 	if err := tt.Click("下一张图片"); err != nil {
 		t.Fatal(err)
 	}
-	if s.preview == nil || s.preview.index != 1 {
-		t.Fatalf("下一张后 = %+v", s.preview)
+	if !s.sig().previewOpen.Peek() || s.sig().previewIndex.Peek() != 1 {
+		t.Fatalf("下一张后: open=%v index=%d", s.sig().previewOpen.Peek(), s.sig().previewIndex.Peek())
 	}
 	if !tt.HasText("2 / 3") {
 		t.Errorf("计数器没变；现有文本 %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyRight)
-	if s.preview == nil || s.preview.index != 2 {
-		t.Errorf("方向键右键未翻页: %+v", s.preview)
+	if !s.sig().previewOpen.Peek() || s.sig().previewIndex.Peek() != 2 {
+		t.Errorf("方向键右键未翻页: open=%v index=%d", s.sig().previewOpen.Peek(), s.sig().previewIndex.Peek())
 	}
 	tt.Key(0, ui.KeyLeft)
-	if s.preview == nil || s.preview.index != 1 {
-		t.Errorf("方向键左键未翻页: %+v", s.preview)
+	if !s.sig().previewOpen.Peek() || s.sig().previewIndex.Peek() != 1 {
+		t.Errorf("方向键左键未翻页: open=%v index=%d", s.sig().previewOpen.Peek(), s.sig().previewIndex.Peek())
 	}
 	if err := tt.Click("关闭预览"); err != nil {
 		t.Fatal(err)
 	}
-	if s.preview != nil {
-		t.Errorf("关闭后预览仍在: %+v", s.preview)
+	if s.sig().previewOpen.Peek() {
+		t.Errorf("关闭后预览仍在")
 	}
 }
 
@@ -199,11 +205,12 @@ func TestEditorAttachmentRemoveAndAdd(t *testing.T) {
 	}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("编辑附件"); err != nil {
 		t.Fatal(err)
 	}
-	if s.edit == nil {
+	if s.sig().editingID.Peek() == "" {
 		t.Fatalf("单击正文应直接进入编辑态")
 	}
 	if err := tt.Click("移除附件 cat.png"); err != nil {
@@ -234,6 +241,7 @@ func TestUnsupportedImageShowsFileCard(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Frame()
 
 	if _, ok := tt.Find("预览图片，photo.heic"); ok {

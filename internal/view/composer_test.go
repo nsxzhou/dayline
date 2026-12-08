@@ -77,17 +77,17 @@ type fakeActions struct {
 	pathErr error
 
 	// deferCapture 把回调留给测试手动触发，用来观察提交中的状态。
-	deferCapture bool
-	done         func(app.EntryView, error)
-	onToggle     func(id string, line int, checked bool, done func(app.EntryView, error))
-	onCapture    func(body string, tags []string, done func(app.EntryView, error))
-	onEdit       func(id, body string, tags []string, done func(app.EntryView, error))
-	onCopy       func(id string, done func(app.CopyResult, error))
-	onDelete     func(id string, done func(error))
-	onRestore    func(id string, done func(error))
-	onMore       func(after app.TimelineCursor, done func(app.TimelinePage, error))
-	onStage      func(files []string, done func([]app.Staged, error))
-	onThumb      func(att model.Attachment, maxEdge int, done func(ImageResult))
+	deferCapture   bool
+	done           func(app.EntryView, error)
+	onToggle       func(id string, line int, checked bool, done func(app.EntryView, error))
+	onCapture      func(body string, tags []string, done func(app.EntryView, error))
+	onEdit         func(id, body string, tags []string, done func(app.EntryView, error))
+	onCopy         func(id string, done func(app.CopyResult, error))
+	onDelete       func(id string, done func(error))
+	onRestore      func(id string, done func(error))
+	onMore         func(after app.TimelineCursor, done func(app.TimelinePage, error))
+	onStage        func(files []string, done func([]app.Staged, error))
+	onThumb        func(att model.Attachment, maxEdge int, done func(ImageResult))
 	onSearch       func(query, tag string, after *app.TimelineCursor, done func(app.SearchPage, error))
 	onTagUsages    func(done func([]model.TagUsage, error))
 	onAllTagUsages func(done func([]app.TagOverview, error))
@@ -96,13 +96,13 @@ type fakeActions struct {
 	onDeleteTag    func(id int64, title, message, confirmBtn, cancelBtn string, done func(bool, error))
 	onCleanUnused  func(done func(int, error))
 	onFirst        func(done func(app.TimelinePage, error))
-	onUpto       func(upto model.Day, done func(app.TimelinePage, error))
-	onDays       func(done func([]model.Day, error))
-	onTrash      func(done func([]app.EntryView, error))
-	onPurge      func(id, title, message, confirm, cancel string, done func(bool, error))
-	onPurgeOld   func(before time.Time, title, message, confirm, cancel string, done func(int, error))
-	onPick       func(title, message string, done func(string, error))
-	onExport     func(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
+	onUpto         func(upto model.Day, done func(app.TimelinePage, error))
+	onDays         func(done func([]model.Day, error))
+	onTrash        func(done func([]app.EntryView, error))
+	onPurge        func(id, title, message, confirm, cancel string, done func(bool, error))
+	onPurgeOld     func(before time.Time, title, message, confirm, cancel string, done func(int, error))
+	onPick         func(title, message string, done func(string, error))
+	onExport       func(parent string, progress func(done, total int), done func(app.ExportResult, error)) func()
 }
 
 func (f *fakeActions) Capture(body string, tags []string, staged []app.Staged, done func(app.EntryView, error)) {
@@ -423,13 +423,14 @@ func at(t *testing.T) time.Time {
 func TestComposerCollapsed(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	for _, want := range []string{"现在", "10:00", "⌘↩", "今天", "速记"} {
 		if !tt.HasText(want) {
 			t.Errorf("收起态缺少 %q；现有文本 %q", want, tt.Texts())
 		}
 	}
-	if s.composer.expanded {
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("收起态不应展开")
 	}
 	if _, ok := tt.Find("记录"); ok {
@@ -440,10 +441,11 @@ func TestComposerCollapsed(t *testing.T) {
 func TestComposerExpandsOnClick(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	// 内容列在 760 宽窗口里居中（x=40）；顶栏 44 + 日期头 60 + 速记卡中心 28。
-	tt.ClickAt(200, 44+60+28)
-	if !s.composer.expanded {
+	tt.ClickAt(ui.Point{X: 200, Y: 44 + 60 + 28})
+	if !s.sig().composerExpanded.Peek() {
 		t.Fatalf("点击写作行后没有展开")
 	}
 	if _, ok := tt.Find("记录"); !ok {
@@ -457,15 +459,16 @@ func TestComposerExpandsOnClick(t *testing.T) {
 func TestComposerCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
-	tt.ClickAt(200, 44+60+28)
-	if !s.composer.expanded {
+	tt.ClickAt(ui.Point{X: 200, Y: 44 + 60 + 28})
+	if !s.sig().composerExpanded.Peek() {
 		t.Fatal("点击写作行后没有展开")
 	}
 
 	// 内容带右侧的空白处：在卡片外，也在窗口内。
-	tt.ClickAt(700, 500)
-	if s.composer.expanded {
+	tt.ClickAt(ui.Point{X: 700, Y: 500})
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("空输入框点击卡片外部后没有自动收起")
 	}
 }
@@ -473,12 +476,13 @@ func TestComposerCollapsesOnOutsidePressWhenEmpty(t *testing.T) {
 func TestComposerKeepsContentOnOutsidePress(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("写到一半")
-	tt.ClickAt(700, 500)
+	tt.ClickAt(ui.Point{X: 700, Y: 500})
 
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Errorf("有草稿时点击卡片外部不应收起")
 	}
 	if s.Draft != "写到一半" {
@@ -490,6 +494,7 @@ func TestComposerTagSuggestionKeepsComposerOpen(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := tagState(t, fake)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	focusTagInput(t, tt)
 	tt.Type("wo")
@@ -499,7 +504,7 @@ func TestComposerTagSuggestionKeepsComposerOpen(t *testing.T) {
 	if err := tt.Click("#work"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Errorf("选择标签补全后速记卡不该收起")
 	}
 }
@@ -510,25 +515,25 @@ func TestComposerCollapsible(t *testing.T) {
 		t.Errorf("空输入框应可收起")
 	}
 
-	s.Draft = "别丢"
+	s.setDraft("别丢")
 	if s.composerCollapsible() {
 		t.Errorf("有草稿时不该收起")
 	}
-	s.Draft = ""
+	s.setDraft("")
 
-	s.ComposerTags = TagsFromNames([]string{"dayline"})
+	s.setComposerTags(TagsFromNames([]string{"dayline"}))
 	if s.composerCollapsible() {
 		t.Errorf("有标签时不该收起")
 	}
-	s.ComposerTags = nil
+	s.setComposerTags(nil)
 
-	s.composer.pending = []attachmentDraft{{name: "photo.png"}}
+	s.sig().composerPending.Set([]attachmentDraft{{name: "photo.png"}})
 	if s.composerCollapsible() {
 		t.Errorf("有附件时不该收起")
 	}
-	s.composer.pending = nil
+	s.sig().composerPending.Set(nil)
 
-	s.composer.composing = true
+	s.sig().composerComposing = true
 	if s.composerCollapsible() {
 		t.Errorf("输入法组合期间不该收起")
 	}
@@ -537,9 +542,10 @@ func TestComposerCollapsible(t *testing.T) {
 func TestComposerShortcutFocuses(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Fatalf("⌘N 没有展开写作行")
 	}
 	if active, _ := tt.TextInputActive(); !active {
@@ -551,6 +557,7 @@ func TestComposerSubmit(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("今天记一句")
@@ -562,7 +569,7 @@ func TestComposerSubmit(t *testing.T) {
 	if s.Draft != "" {
 		t.Errorf("提交成功后草稿还在: %q", s.Draft)
 	}
-	if s.composer.expanded {
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("提交成功后写作行仍展开")
 	}
 	if !tt.HasText("今天记一句") {
@@ -574,6 +581,7 @@ func TestComposerSubmitFailureKeepsDraft(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t), fail: errors.New("boom")}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("别丢")
@@ -582,7 +590,7 @@ func TestComposerSubmitFailureKeepsDraft(t *testing.T) {
 	if s.Draft != "别丢" {
 		t.Errorf("失败后草稿 = %q", s.Draft)
 	}
-	if !s.composer.expanded {
+	if !s.sig().composerExpanded.Peek() {
 		t.Errorf("失败后写作行收起了")
 	}
 	if !tt.HasText("无法保存") || !tt.HasText("重试") {
@@ -605,13 +613,14 @@ func TestComposerSubmittingDisablesRecord(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t), deferCapture: true}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("等一等")
 	tt.Key(ui.Cmd, ui.KeyEnter)
 
-	if !s.composer.submitting || len(fake.calls) != 1 {
-		t.Fatalf("提交中没有进入提交状态: submitting=%v calls=%v", s.composer.submitting, fake.calls)
+	if !s.sig().composerSubmitting.Peek() || len(fake.calls) != 1 {
+		t.Fatalf("提交中没有进入提交状态: submitting=%v calls=%v", s.sig().composerSubmitting.Peek(), fake.calls)
 	}
 	// 再按一次不能重复提交。
 	tt.Key(ui.Cmd, ui.KeyEnter)
@@ -620,7 +629,7 @@ func TestComposerSubmittingDisablesRecord(t *testing.T) {
 	}
 
 	fake.done(ev(t, "captured", at(t), "等一等", nil, 0), nil)
-	if s.composer.submitting {
+	if s.sig().composerSubmitting.Peek() {
 		t.Errorf("回调后仍在提交中")
 	}
 }
@@ -629,6 +638,7 @@ func TestComposerDraftAutoSave(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("写到一半")
@@ -640,14 +650,15 @@ func TestComposerDraftAutoSave(t *testing.T) {
 	if got := fake.saves[len(fake.saves)-1]; got != "写到一半" {
 		t.Errorf("保存的草稿 = %q", got)
 	}
-	if s.composer.saved != "写到一半" {
-		t.Errorf("视图记录的已保存草稿 = %q", s.composer.saved)
+	if s.sig().composerSaved != "写到一半" {
+		t.Errorf("视图记录的已保存草稿 = %q", s.sig().composerSaved)
 	}
 }
 
 func TestComposerRestoredDraft(t *testing.T) {
 	s := &State{Draft: "上次没写完", Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if s.Draft != "上次没写完" {
 		t.Errorf("恢复的草稿 = %q", s.Draft)
@@ -655,7 +666,7 @@ func TestComposerRestoredDraft(t *testing.T) {
 	if !tt.HasText("草稿") {
 		t.Errorf("收起态没有草稿标记；现有文本 %q", tt.Texts())
 	}
-	if s.composer.expanded {
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("恢复草稿不应自动展开")
 	}
 }
@@ -663,12 +674,13 @@ func TestComposerRestoredDraft(t *testing.T) {
 func TestComposerEscapeCollapses(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Type("保留")
 	tt.Key(0, ui.KeyEscape)
 
-	if s.composer.expanded {
+	if s.sig().composerExpanded.Peek() {
 		t.Errorf("Esc 后写作行仍展开")
 	}
 	if s.Draft != "保留" {
@@ -683,6 +695,7 @@ func TestComposerIMECompositionDoesNotSubmit(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Compose("ni", 2)
@@ -702,6 +715,7 @@ func TestComposerEmptyRecordDisabled(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyN)
 	if err := tt.Click("记录"); err != nil {
@@ -715,6 +729,7 @@ func TestComposerEmptyRecordDisabled(t *testing.T) {
 func TestComposerNarrowWindow(t *testing.T) {
 	s := &State{Now: at(t), Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 480, 600)
+	defer assertCleanSignals(t, tt)
 
 	if !tt.HasText("现在") || !tt.HasText("速记") {
 		t.Fatalf("窄窗没有写作行；现有文本 %q", tt.Texts())

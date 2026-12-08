@@ -38,6 +38,7 @@ func TestMarkdownRenders(t *testing.T) {
 		"[示例](https://example.com)\n"
 	s := mkMarkdownState(t, body, nil)
 	tt := ui.NewTester(s.View, 760, 1600)
+	defer assertCleanSignals(t, tt)
 
 	for _, want := range []string{"标题", "粗体", "代码", "牛奶", "鸡蛋", "引用", "fmt.Println", "示例"} {
 		if !tt.HasText(want) {
@@ -83,13 +84,14 @@ func TestMarkdownTaskToggle(t *testing.T) {
 	}
 	s := &State{Entries: []app.EntryView{src}, Now: at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 1600)
+	defer assertCleanSignals(t, tt)
 
 	boxes := checkBoxes(tt)
 	if len(boxes) != 2 {
 		t.Fatalf("任务复选框 = %d 个", len(boxes))
 	}
 	a := boxes[0]
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 
 	if len(fake.toggles) != 1 {
 		t.Fatalf("任务回调 = %+v", fake.toggles)
@@ -108,9 +110,12 @@ func TestMarkdownTaskToggle(t *testing.T) {
 func TestMarkdownLinkOpens(t *testing.T) {
 	s := mkMarkdownState(t, "看 [示例](https://example.com)", nil)
 	tt := ui.NewTester(s.View, 760, 1600)
-	if err := tt.Click("示例"); err != nil {
-		t.Fatal(err)
+	defer assertCleanSignals(t, tt)
+	link, ok := tt.AccessByRole(ui.RoleLink, "示例")
+	if !ok {
+		t.Fatalf("找不到链接 示例；现有文本 %q", tt.Texts())
 	}
+	tt.ClickAt(ui.Point{X: link.Bounds.X + link.Bounds.W/2, Y: link.Bounds.Y + link.Bounds.H/2})
 	urls := tt.OpenedURLs()
 	if len(urls) == 0 || urls[len(urls)-1] != "https://example.com" {
 		t.Errorf("打开的链接 = %v", urls)
@@ -121,6 +126,7 @@ func TestMarkdownCollapse(t *testing.T) {
 	body := strings.Repeat("一段很长的正文，", 200)
 	s := mkMarkdownState(t, body, nil)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	// 第一帧量高度，第二帧才知道要不要折叠。
 	tt.Frame()

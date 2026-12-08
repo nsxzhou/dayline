@@ -42,6 +42,7 @@ func TestSearchCodeHitShowsSnippetFallbackAndNormalHidesDuplicate(t *testing.T) 
 	}
 	s := newSearchState(t, fake, entries)
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("评审")
@@ -79,6 +80,7 @@ func TestLongBodyTruncatesBeforeMarkdownAndExpands(t *testing.T) {
 		Now:     at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	for _, txt := range tt.Texts() {
 		if strings.Contains(txt, "TAIL_SENTINEL_MARKER") {
 			t.Errorf("收起态不应渲染 5000 字后的尾部内容: %q", txt)
@@ -87,7 +89,7 @@ func TestLongBodyTruncatesBeforeMarkdownAndExpands(t *testing.T) {
 	if err := tt.Click("展开"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.md["long1"].expanded {
+	if !s.mdExpandedSig("long1").Peek() {
 		t.Fatalf("点击展开后状态未更新")
 	}
 	foundTail := false
@@ -135,6 +137,7 @@ func TestTagManageRenameMergeDeleteAndCleanUnused(t *testing.T) {
 		Now:          at(t), Lang: LangZh, Theme: ThemeLight, Actions: fake,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("按标签筛选"); err != nil {
 		t.Fatal(err)
@@ -144,15 +147,15 @@ func TestTagManageRenameMergeDeleteAndCleanUnused(t *testing.T) {
 	}
 
 	// 右键 #Work 重命名为 Company。
-	aWork, ok := tt.Access("#Work")
+	aWork, ok := tt.AccessNamed("#Work")
 	if !ok {
 		t.Fatalf("找不到浮层里的 #Work 按钮")
 	}
-	tt.RightClickAt(aWork.Bounds.X+aWork.Bounds.W/2, aWork.Bounds.Y+aWork.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: aWork.Bounds.X + aWork.Bounds.W/2, Y: aWork.Bounds.Y + aWork.Bounds.H/2})
 	if err := tt.ChooseMenuItem("重命名…"); err != nil {
 		t.Fatal(err)
 	}
-	if s.tagEdit == nil {
+	if s.sig().tagEdit.Peek() == nil {
 		t.Fatalf("未进入重命名模式")
 	}
 	tt.Command("selectAll")
@@ -168,19 +171,19 @@ func TestTagManageRenameMergeDeleteAndCleanUnused(t *testing.T) {
 	}
 
 	// 右键 #Todo 合并到 #Company。
-	aTodo, ok := tt.Access("#Todo")
+	aTodo, ok := tt.AccessNamed("#Todo")
 	if !ok {
 		t.Fatalf("找不到浮层里的 #Todo 按钮")
 	}
-	tt.RightClickAt(aTodo.Bounds.X+aTodo.Bounds.W/2, aTodo.Bounds.Y+aTodo.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: aTodo.Bounds.X + aTodo.Bounds.W/2, Y: aTodo.Bounds.Y + aTodo.Bounds.H/2})
 	if err := tt.ChooseMenuItem("合并到…"); err != nil {
 		t.Fatal(err)
 	}
-	aCompany, ok := tt.Access("#Company")
+	aCompany, ok := tt.AccessNamed("#Company")
 	if !ok {
 		t.Fatalf("找不到合并目标 #Company")
 	}
-	tt.ClickAt(aCompany.Bounds.X+aCompany.Bounds.W/2, aCompany.Bounds.Y+aCompany.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: aCompany.Bounds.X + aCompany.Bounds.W/2, Y: aCompany.Bounds.Y + aCompany.Bounds.H/2})
 	if len(s.Entries[0].Tags) != 1 || s.Entries[0].Tags[0].Key != "company" {
 		t.Errorf("合并后条目标签应去重为 #Company: %+v", s.Entries[0].Tags)
 	}
@@ -194,11 +197,11 @@ func TestTagManageRenameMergeDeleteAndCleanUnused(t *testing.T) {
 	}
 
 	// 右键删除 #Company，确认记录保留而关联被清除。
-	aCompany, ok = tt.Access("#Company")
+	aCompany, ok = tt.AccessNamed("#Company")
 	if !ok {
 		t.Fatalf("找不到 #Company")
 	}
-	tt.RightClickAt(aCompany.Bounds.X+aCompany.Bounds.W/2, aCompany.Bounds.Y+aCompany.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: aCompany.Bounds.X + aCompany.Bounds.W/2, Y: aCompany.Bounds.Y + aCompany.Bounds.H/2})
 	if err := tt.ChooseMenuItem("删除标签…"); err != nil {
 		t.Fatal(err)
 	}

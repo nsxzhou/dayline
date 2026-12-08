@@ -28,11 +28,12 @@ func TestCalendarOpenAndJumpInMemory(t *testing.T) {
 		Actions: fake,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("跳转到日期"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.calendarOpen {
+	if !s.sig().calendarOpen.Peek() {
 		t.Fatalf("点击顶栏按钮后月历未打开")
 	}
 	if !tt.HasText("共 3 天有记录") {
@@ -43,14 +44,14 @@ func TestCalendarOpenAndJumpInMemory(t *testing.T) {
 	if err := tt.Click("25"); err != nil {
 		t.Fatal(err)
 	}
-	if s.calendarOpen {
+	if s.sig().calendarOpen.Peek() {
 		t.Errorf("选择日期后月历未关闭")
 	}
 	if len(fake.uptoCalls) != 0 {
 		t.Errorf("已在内存中的日期不应调用 TimelineUpto: %v", fake.uptoCalls)
 	}
-	if s.jumpFlashDay != "2026-11-25" {
-		t.Errorf("jumpFlashDay = %q, want 2026-11-25", s.jumpFlashDay)
+	if s.sig().jumpFlashDay.Peek() != "2026-11-25" {
+		t.Errorf("jumpFlashDay = %q, want 2026-11-25", s.sig().jumpFlashDay.Peek())
 	}
 }
 
@@ -76,9 +77,10 @@ func TestCalendarJumpCrossPageAndBackToToday(t *testing.T) {
 		Actions: fake,
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyK)
-	if !s.calendarOpen {
+	if !s.sig().calendarOpen.Peek() {
 		t.Fatalf("⌘K 未打开月历")
 	}
 	if err := tt.Click("上个月"); err != nil {
@@ -90,8 +92,8 @@ func TestCalendarJumpCrossPageAndBackToToday(t *testing.T) {
 	if len(fake.uptoCalls) != 1 || fake.uptoCalls[0] != "2026-10-12" {
 		t.Fatalf("uptoCalls = %v, want [2026-10-12]", fake.uptoCalls)
 	}
-	if s.jumpedDay != "2026-10-12" {
-		t.Fatalf("jumpedDay = %q", s.jumpedDay)
+	if s.sig().jumpedDay.Peek() != "2026-10-12" {
+		t.Fatalf("jumpedDay = %q", s.sig().jumpedDay.Peek())
 	}
 	if !tt.HasText("十月的旧记录") || !tt.HasText("回到今天") {
 		t.Errorf("跳转后缺少旧记录或回到今天条；现有文本 %q", tt.Texts())
@@ -103,8 +105,8 @@ func TestCalendarJumpCrossPageAndBackToToday(t *testing.T) {
 	if fake.firstCalls != 1 {
 		t.Errorf("回到今天应调用 FirstPage；firstCalls=%d", fake.firstCalls)
 	}
-	if s.jumpedDay != "" {
-		t.Errorf("回到今天后 jumpedDay 未清空: %q", s.jumpedDay)
+	if s.sig().jumpedDay.Peek() != "" {
+		t.Errorf("回到今天后 jumpedDay 未清空: %q", s.sig().jumpedDay.Peek())
 	}
 	if !tt.HasText("今天的新记录") {
 		t.Errorf("回到今天后未恢复今日记录；现有文本 %q", tt.Texts())
@@ -115,13 +117,14 @@ func TestCalendarEscapeClosesWithoutCollapsing(t *testing.T) {
 	now := time.Date(2026, 11, 27, 10, 0, 0, 0, shanghai)
 	s := &State{Now: now, Lang: LangZh, Theme: ThemeLight}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyK)
-	if !s.calendarOpen {
+	if !s.sig().calendarOpen.Peek() {
 		t.Fatal("⌘K 未打开月历")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.calendarOpen {
+	if s.sig().calendarOpen.Peek() {
 		t.Fatal("Esc 未关闭月历")
 	}
 }

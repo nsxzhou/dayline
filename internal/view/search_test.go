@@ -32,9 +32,10 @@ func TestSearchDebounceAndCount(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyF)
-	if !s.search.open {
+	if !s.sig().searchOpen.Peek() {
 		t.Fatalf("⌘F 没有打开搜索")
 	}
 	tt.Type("评审")
@@ -45,8 +46,8 @@ func TestSearchDebounceAndCount(t *testing.T) {
 	if len(fake.searches) == 0 || fake.searches[0].query != "评审" {
 		t.Fatalf("搜索结果调用 = %+v", fake.searches)
 	}
-	if len(s.search.entries) != 2 {
-		t.Errorf("结果 = %+v", s.search.entries)
+	if entries := s.sig().searchEntries.Peek(); len(entries) != 2 {
+		t.Errorf("结果 = %+v", entries)
 	}
 	if !tt.HasText("2 条结果") {
 		t.Errorf("没有结果计数；现有文本 %q", tt.Texts())
@@ -66,6 +67,7 @@ func TestSearchNoResultsAndEscape(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("不存在")
@@ -76,14 +78,14 @@ func TestSearchNoResultsAndEscape(t *testing.T) {
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatalf("仅关键词搜索无结果时应提供清除搜索按钮: %v", err)
 	}
-	if s.search.open || s.searchActive() {
+	if s.sig().searchOpen.Peek() || s.searchActive() {
 		t.Errorf("点击清除搜索后搜索仍然打开")
 	}
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("不存在")
 	tt.Advance(200 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
-	if s.search.open || s.searchActive() {
+	if s.sig().searchOpen.Peek() || s.searchActive() {
 		t.Errorf("Esc 后搜索仍然打开")
 	}
 	if !tt.HasText("把评审意见整理成三条") {
@@ -99,12 +101,13 @@ func TestTagFilterIncludesChildren(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	if err := tt.Click("按标签筛选"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.filterOpen {
+	if !s.sig().filterOpen.Peek() {
 		t.Fatalf("筛选浮层没有打开")
 	}
 	if _, ok := tt.Find("#Work/项目A"); !ok {
@@ -113,17 +116,17 @@ func TestTagFilterIncludesChildren(t *testing.T) {
 	if err := tt.Click("#Work"); err != nil {
 		t.Fatal(err)
 	}
-	if s.filterTag == nil || s.filterTag.Key != "work" {
-		t.Fatalf("选中的标签 = %+v", s.filterTag)
+	if ft := s.sig().filterTag.Peek(); ft == nil || ft.Key != "work" {
+		t.Fatalf("选中的标签 = %+v", ft)
 	}
-	if len(s.search.entries) != 2 {
-		t.Errorf("父标签结果 = %+v", s.search.entries)
+	if entries := s.sig().searchEntries.Peek(); len(entries) != 2 {
+		t.Errorf("父标签结果 = %+v", entries)
 	}
 	if !tt.HasText("2 条结果") {
 		t.Errorf("标签筛选没有计数；现有文本 %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.filterTag != nil || s.search.open {
+	if s.sig().filterTag.Peek() != nil || s.sig().searchOpen.Peek() {
 		t.Errorf("Esc 没有清除筛选")
 	}
 }
@@ -132,6 +135,7 @@ func TestMoreMenuHasNoDuplicateTagFilter(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatal(err)
@@ -160,6 +164,7 @@ func TestTagPopoverEmptyHintAndFilterClear(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("按标签筛选"); err != nil {
 		t.Fatal(err)
@@ -175,6 +180,7 @@ func TestSubmitClearsSearch(t *testing.T) {
 	s.Draft = "搜索时也能记录"
 	fake.firstEntries = []app.EntryView{ev(t, "new", at(t).Add(time.Minute), "搜索时也能记录", nil, 0)}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("评审")
@@ -184,7 +190,7 @@ func TestSubmitClearsSearch(t *testing.T) {
 	if len(fake.calls) != 1 {
 		t.Fatalf("提交调用 = %v", fake.calls)
 	}
-	if s.search.open || s.filterTag != nil {
+	if s.sig().searchOpen.Peek() || s.sig().filterTag.Peek() != nil {
 		t.Errorf("提交后搜索/筛选没有清除")
 	}
 	if fake.firstCalls != 1 {
@@ -199,10 +205,14 @@ func TestLocaleFollowsSystem(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := &State{Entries: searchEntries(t), Now: at(t), Lang: LangAuto, Theme: ThemeLight, Actions: fake}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	tt.SetLocale("en")
 	tt.Frame()
-	for _, want := range []string{"Today", "Now", "Capture", "Search", "More"} {
+	if info, ok := tt.AccessNamed("Search"); !ok || !info.Search {
+		t.Errorf("英文界面缺少 Search 搜索框: ok=%v info=%+v texts=%q", ok, info, tt.Texts())
+	}
+	for _, want := range []string{"Today", "Now", "Capture", "More"} {
 		if !tt.HasText(want) {
 			t.Errorf("英文界面缺少 %q；现有文本 %q", want, tt.Texts())
 		}
@@ -213,6 +223,9 @@ func TestLocaleFollowsSystem(t *testing.T) {
 
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	if info, ok := tt.AccessNamed("搜索"); !ok || !info.Search {
+		t.Errorf("切回中文缺少搜索框: ok=%v info=%+v", ok, info)
+	}
 	if !tt.HasText("今天") || !tt.HasText("十一月 · 周四") {
 		t.Errorf("切回中文失败；现有文本 %q", tt.Texts())
 	}
@@ -225,15 +238,16 @@ func TestEntryTagClickFilters(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 
 	if err := tt.Click("#life"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.search.open || s.filterTag == nil || s.filterTag.Key != "life" {
-		t.Fatalf("点击标签没有进入筛选: open=%v tag=%+v", s.search.open, s.filterTag)
+	if !s.sig().searchOpen.Peek() || s.sig().filterTag.Peek() == nil || s.sig().filterTag.Peek().Key != "life" {
+		t.Fatalf("点击标签没有进入筛选: open=%v tag=%+v", s.sig().searchOpen.Peek(), s.sig().filterTag.Peek())
 	}
-	if len(s.search.entries) != 1 {
-		t.Errorf("筛选结果 = %+v", s.search.entries)
+	if entries := s.sig().searchEntries.Peek(); len(entries) != 1 {
+		t.Errorf("筛选结果 = %+v", entries)
 	}
 }
 
@@ -244,6 +258,7 @@ func TestClockFormat(t *testing.T) {
 		Actions: fake, Clock: &ClockPrefs{Format: TimeFormat12},
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	for _, want := range []string{"上午10:00", "上午9:00", "上午8:00"} {
 		if !tt.HasText(want) {
 			t.Errorf("12 小时制缺少 %q；现有文本 %q", want, tt.Texts())
@@ -258,6 +273,7 @@ func TestClockFormatEnglish(t *testing.T) {
 		Actions: fake, Clock: &ClockPrefs{Format: TimeFormat12},
 	}
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.SetLocale("en")
 	tt.Frame()
 	for _, want := range []string{"10:00 AM", "9:00 AM", "8:00 AM"} {
@@ -274,6 +290,7 @@ func TestSearchFailureShowsToast(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("评审")
 	tt.Advance(200 * time.Millisecond)
@@ -295,6 +312,7 @@ func TestErrorBarRetryAndDismiss(t *testing.T) {
 	}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("评审")
 	tt.Advance(200 * time.Millisecond)
@@ -304,7 +322,7 @@ func TestErrorBarRetryAndDismiss(t *testing.T) {
 	if err := tt.Click("重试"); err != nil {
 		t.Fatal(err)
 	}
-	if s.errBar != nil {
+	if s.sig().errBar.Peek() != nil {
 		t.Errorf("重试后错误条还在")
 	}
 	if !tt.HasText("3 条结果") {
@@ -322,7 +340,7 @@ func TestErrorBarRetryAndDismiss(t *testing.T) {
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
-	if s.errBar != nil {
+	if s.sig().errBar.Peek() != nil {
 		t.Errorf("关闭后错误条还在")
 	}
 }
@@ -331,6 +349,7 @@ func TestSearchIMEDoesNotTrigger(t *testing.T) {
 	fake := &fakeActions{t: t, at: at(t)}
 	s := newSearchState(t, fake, searchEntries(t))
 	tt := ui.NewTester(s.View, 760, 820)
+	defer assertCleanSignals(t, tt)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Compose("shen", 4)
 	tt.Advance(250 * time.Millisecond)
