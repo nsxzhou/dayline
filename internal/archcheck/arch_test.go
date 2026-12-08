@@ -97,7 +97,8 @@ func TestPackageDependencyBoundaries(t *testing.T) {
 						strings.HasPrefix(pkgPath, modPrefix+"internal/app") ||
 						strings.HasPrefix(pkgPath, modPrefix+"internal/view") ||
 						strings.HasPrefix(pkgPath, modPrefix+"cmd/") ||
-						pkgPath == "github.com/egoist/mygo/ui" {
+						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/ui") ||
+						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/style") {
 						t.Errorf("%s (store) violates inward dependency DAG by importing %q", relSlash, pkgPath)
 					}
 				case strings.HasPrefix(relSlash, "internal/library/"):
@@ -105,7 +106,8 @@ func TestPackageDependencyBoundaries(t *testing.T) {
 						strings.HasPrefix(pkgPath, modPrefix+"internal/app") ||
 						strings.HasPrefix(pkgPath, modPrefix+"internal/view") ||
 						strings.HasPrefix(pkgPath, modPrefix+"cmd/") ||
-						pkgPath == "github.com/egoist/mygo/ui" ||
+						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/ui") ||
+						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/style") ||
 						pkgPath == "github.com/egoist/mygo/plugins/sqlite" {
 						t.Errorf("%s (library) violates inward dependency DAG by importing %q", relSlash, pkgPath)
 					}
@@ -113,6 +115,7 @@ func TestPackageDependencyBoundaries(t *testing.T) {
 					if strings.HasPrefix(pkgPath, modPrefix+"internal/view") ||
 						strings.HasPrefix(pkgPath, modPrefix+"cmd/") ||
 						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/ui") ||
+						strings.HasPrefix(pkgPath, "github.com/egoist/mygo/style") ||
 						pkgPath == "github.com/egoist/mygo/plugins/sqlite" {
 						t.Errorf("%s (app) must stay decoupled from view/UI/sqlite (%q)", relSlash, pkgPath)
 					}

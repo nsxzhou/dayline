@@ -65,11 +65,12 @@ func TestViewPurity(t *testing.T) {
 	badView := `package view
 import (
 	"os"
-	"github.com/egoist/mygo/ui"
+	st "github.com/egoist/mygo/style"
 )
 func render() {
 	_, _ = os.ReadFile("x.png")
-	_ = ui.Hex("#FFFFFF")
+	_ = st.Hex("#FFFFFF")
+	_ = st.LightDark(st.Hex("#000"), st.Hex("#FFF"))
 	go func() {}()
 }
 `
@@ -82,8 +83,8 @@ func render() {
 	}
 
 	okTheme := `package view
-import "github.com/egoist/mygo/ui"
-func buildPalette() { _ = ui.Hex("#FFFFFF") }
+import st "github.com/egoist/mygo/style"
+func buildPalette() { _ = st.Hex("#FFFFFF") }
 `
 	if vs := checkSource(t, "internal/view", "theme.go", okTheme); len(vs) != 0 {
 		t.Fatalf("unexpected violation in theme.go: %v", vs)

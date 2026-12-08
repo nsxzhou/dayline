@@ -337,6 +337,32 @@ func checkNoEpochMsInAPI(fset *token.FileSet, f *ast.File) []Violation {
 
 func checkViewPurity(fset *token.FileSet, f *ast.File, isThemeFile bool) []Violation {
 	var vs []Violation
+	styleAliases := make(map[string]bool)
+	uiAliases := make(map[string]bool)
+	for _, imp := range f.Imports {
+		pkg := strings.Trim(imp.Path.Value, `"`)
+		var alias string
+		if imp.Name != nil {
+			alias = imp.Name.Name
+		}
+		switch pkg {
+		case "github.com/egoist/mygo/style":
+			if alias == "" {
+				alias = "style"
+			}
+			if alias != "_" && alias != "." {
+				styleAliases[alias] = true
+			}
+		case "github.com/egoist/mygo/ui":
+			if alias == "" {
+				alias = "ui"
+			}
+			if alias != "_" && alias != "." {
+				uiAliases[alias] = true
+			}
+		}
+	}
+
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.GoStmt:
@@ -375,7 +401,7 @@ func checkViewPurity(fset *token.FileSet, f *ast.File, isThemeFile bool) []Viola
 					Message: "internal/view must not spawn OS commands",
 				})
 			}
-			if !isThemeFile && id.Name == "ui" && (sel.Sel.Name == "Hex" || sel.Sel.Name == "RGB" || (sel.Sel.Name == "RGBA" && !isBlackAlphaRGBA(x.Args))) {
+			if !isThemeFile && (styleAliases[id.Name] || uiAliases[id.Name]) && isForbiddenColorCall(sel.Sel.Name, x.Args) {
 				vs = append(vs, Violation{
 					Pos:     fset.Position(x.Pos()),
 					Rule:    "view-theme-only-colors",
@@ -394,6 +420,16 @@ func checkViewPurity(fset *token.FileSet, f *ast.File, isThemeFile bool) []Viola
 		return true
 	})
 	return vs
+}
+
+func isForbiddenColorCall(name string, args []ast.Expr) bool {
+	switch name {
+	case "Hex", "ParseHex", "RGB", "Oklch", "P3", "LightDark":
+		return true
+	case "RGBA":
+		return !isBlackAlphaRGBA(args)
+	}
+	return false
 }
 
 func checkPrivacyLogs(fset *token.FileSet, f *ast.File) []Violation {
