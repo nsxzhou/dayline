@@ -120,14 +120,20 @@ func triggerMainMenuAction(action view.MenuAction) {
 	if sess == nil {
 		return
 	}
-	sess.state.QueueMenuAction(action)
 	if edge != nil {
 		edge.showMain()
-	} else if mainWindow != nil {
+	} else {
+		if mainWindow == nil {
+			mainWindow = newMainWindow(sess)
+		}
 		mainWindow.Show()
 		mainWindow.Focus()
 	}
 	if mainWindow != nil {
-		mainWindow.Update(func() {})
+		mainWindow.Update(func() {
+			sess.state.QueueMenuAction(action)
+		})
+	} else {
+		sess.state.QueueMenuAction(action)
 	}
 }

@@ -46,9 +46,9 @@ func boot(ctx context.Context, cfgPath string) (*session, error) {
 	}
 	appCfg = cfg
 	if cfg.TimeFormat == string(view.TimeFormat12) {
-		clockPrefs.Format = view.TimeFormat12
+		clockPrefs.Set(view.TimeFormat12)
 	} else {
-		clockPrefs.Format = view.TimeFormat24
+		clockPrefs.Set(view.TimeFormat24)
 	}
 	return openSession(ctx, cfg)
 }
@@ -56,9 +56,9 @@ func boot(ctx context.Context, cfgPath string) (*session, error) {
 // openSession 打开库并取好首屏数据；它不碰界面，测试可以直接调用。
 func openSession(ctx context.Context, cfg config.Config) (*session, error) {
 	if cfg.TimeFormat == string(view.TimeFormat12) {
-		clockPrefs.Format = view.TimeFormat12
+		clockPrefs.Set(view.TimeFormat12)
 	} else {
-		clockPrefs.Format = view.TimeFormat24
+		clockPrefs.Set(view.TimeFormat24)
 	}
 	if cfg.Library == "" {
 		return nil, fmt.Errorf("启动: 没有库位置: %w", config.ErrNoLibrary)
@@ -316,16 +316,11 @@ func (v viewActions) PickFiles(done func([]string)) {
 		if err != nil {
 			paths = nil
 		}
-		mygo.RunOnMain(func() {
+		postToMain(func() {
 			if fromEdge && edge != nil {
 				edge.endModal(true)
 			}
 			done(paths)
-			if fromEdge && edge != nil && edge.panel != nil {
-				edge.panel.Update(func() {})
-			} else if mainWindow != nil {
-				mainWindow.Update(func() {})
-			}
 		})
 	}()
 }

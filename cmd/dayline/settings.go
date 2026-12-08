@@ -35,18 +35,12 @@ func (settingsActions) SetLocale(tag string) error {
 	if settingsWindow != nil {
 		settingsWindow.SetTitle(locales.Settings())
 	}
-	if mainWindow != nil {
-		mainWindow.Update(func() {})
-	}
 	return saveConfig()
 }
 
 func (settingsActions) SetTimeFormat(f view.TimeFormat) error {
-	clockPrefs.Format = f
+	clockPrefs.Set(f)
 	appCfg.TimeFormat = string(f)
-	if mainWindow != nil {
-		mainWindow.Update(func() {})
-	}
 	return saveConfig()
 }
 
@@ -104,16 +98,17 @@ func exportLibrary(parent string, progress func(done, total int), done func(app.
 			appCfg.LastExportUnix = now.UnixMilli()
 			_ = saveConfig()
 			if sess != nil {
-				sess.state.UnexportedDays = 0
 				if mainWindow != nil {
-					mainWindow.Update(func() {})
+					mainWindow.Update(func() { sess.state.SetUnexportedDays(0) })
+				} else {
+					sess.state.SetUnexportedDays(0)
 				}
 			}
 			if settingsState != nil {
-				settingsState.LastExport = now
-				settingsState.UnexportedDays = 0
 				if settingsWindow != nil {
-					settingsWindow.Update(func() {})
+					settingsWindow.Update(func() { settingsState.SetExportDone(now, 0) })
+				} else {
+					settingsState.SetExportDone(now, 0)
 				}
 			}
 		}
@@ -263,7 +258,19 @@ func switchLibrary(target string, openedExisting bool, oldRoot string, done func
 		mainWindow = nil
 	}
 	if settingsState != nil {
-		settingsState.UnexportedDays = newSess.state.UnexportedDays
+		lib := newSess.app.Library().Root()
+		unexp := newSess.state.UnexportedDays
+		var last time.Time
+		if appCfg.LastExportUnix > 0 {
+			last = time.UnixMilli(appCfg.LastExportUnix)
+		}
+		if settingsWindow != nil {
+			settingsWindow.Update(func() {
+				settingsState.SetLibraryInfo(lib, unexp, last)
+			})
+		} else {
+			settingsState.SetLibraryInfo(lib, unexp, last)
+		}
 	}
 	if edge != nil {
 		edge.rebuild(newSess)

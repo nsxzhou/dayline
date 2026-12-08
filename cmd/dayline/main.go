@@ -36,6 +36,16 @@ func postToMain(f func()) {
 		mainWindow.Update(f)
 		return
 	}
+	if edge != nil {
+		if edge.panel != nil {
+			edge.panel.Update(f)
+			return
+		}
+		if edge.rail != nil {
+			edge.rail.Update(f)
+			return
+		}
+	}
 	mygo.RunOnMain(f)
 }
 

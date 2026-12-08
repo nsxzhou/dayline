@@ -89,36 +89,43 @@ func (e *edgeShell) build() {
 		}
 		e.previewH = h
 		e.place()
-		if e.preview != nil {
-			e.preview.Update(func() {})
-		}
 	}
 	e.state.OnCaptured = func(ev app.EntryView) {
 		e.previewH = 0
-		e.sess.state.AcceptEntry(ev)
-		e.sess.state.ConsumeDraft(ev.Entry.Body)
+		e.syncMain(func() {
+			e.sess.state.AcceptEntry(ev)
+			e.sess.state.ConsumeDraft(ev.Entry.Body)
+		})
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnCaptured = func(ev app.EntryView) {
 		e.previewH = 0
-		e.state.AcceptEntry(ev)
-		e.state.ConsumeDraft(ev.Entry.Body)
+		e.syncEdge(func() {
+			e.state.AcceptEntry(ev)
+			e.state.ConsumeDraft(ev.Entry.Body)
+		})
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnEntryUpdated = func(ev app.EntryView) {
 		e.previewH = 0
-		e.state.AcceptEntry(ev)
+		e.syncEdge(func() {
+			e.state.AcceptEntry(ev)
+		})
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnEntryDeleted = func(id string) {
 		e.previewH = 0
-		e.state.RemoveEntry(id)
+		e.syncEdge(func() {
+			e.state.RemoveEntry(id)
+		})
 		e.invalidateSurfaces()
 	}
 	e.sess.state.OnTagsChanged = func() {
 		e.previewH = 0
-		e.state.Tags = append([]model.Tag(nil), e.sess.state.Tags...)
-		e.state.ComposerTags = append([]model.TagKey(nil), e.sess.state.ComposerTags...)
+		e.syncEdge(func() {
+			e.state.SetTags(e.sess.state.Tags)
+			e.state.SetDraftAndTags(e.sess.state.Draft, e.sess.state.ComposerTags)
+		})
 		e.reloadEdge()
 		e.invalidateSurfaces()
 	}
@@ -244,7 +251,11 @@ func (e *edgeShell) place() {
 	if side != "left" {
 		side = "right"
 	}
-	e.state.RailSide = side
+	if e.rail != nil {
+		e.rail.Update(func() { e.state.SetRailSide(side) })
+	} else {
+		e.state.SetRailSide(side)
+	}
 	railX := wa.X + wa.Width - railW - railEdgeGap
 	if side == "left" {
 		railX = wa.X + railEdgeGap
@@ -320,6 +331,22 @@ func (e *edgeShell) place() {
 	})
 }
 
+func (e *edgeShell) syncEdge(fn func()) {
+	if e.panel != nil {
+		e.panel.Update(fn)
+		return
+	}
+	fn()
+}
+
+func (e *edgeShell) syncMain(fn func()) {
+	if mainWindow != nil {
+		mainWindow.Update(fn)
+		return
+	}
+	fn()
+}
+
 func (e *edgeShell) invalidateSurfaces() {
 	for _, w := range []*mygo.Window{e.rail, e.preview, e.panel, mainWindow} {
 		if w != nil {
@@ -337,11 +364,12 @@ func (e *edgeShell) openPanel() {
 	e.hidePreviewNow()
 	e.rail.Hide()
 	e.reloadEdge()
-	e.state.Pinned = e.pinned
-	e.state.FocusComposer()
+	e.syncEdge(func() {
+		e.state.SetPinned(e.pinned)
+		e.state.FocusComposer()
+	})
 	e.place()
 	e.panel.Show()
-	e.panel.Update(func() {})
 	e.panelOpen = true
 }
 
@@ -369,10 +397,9 @@ func (e *edgeShell) togglePanel() {
 
 func (e *edgeShell) togglePin() {
 	e.pinned = !e.pinned
-	e.state.Pinned = e.pinned
-	if e.panel != nil {
-		e.panel.Update(func() {})
-	}
+	e.syncEdge(func() {
+		e.state.SetPinned(e.pinned)
+	})
 }
 
 // beginModal 在边缘面板唤起系统文件选择器前暂停失焦自动收起，避免面板随系统弹窗抢焦点而消失。
@@ -385,7 +412,6 @@ func (e *edgeShell) endModal(refocus bool) {
 	if refocus && e.panelOpen && e.panel != nil {
 		e.panel.Show()
 		e.panel.Focus()
-		e.panel.Update(func() {})
 	}
 }
 
@@ -420,7 +446,11 @@ func (e *edgeShell) setRailPressed(pressed bool) {
 		return
 	}
 	e.railDragging = false
-	e.state.RailDragging = false
+	if e.rail != nil {
+		e.rail.Update(func() { e.state.SetRailDragging(false) })
+	} else {
+		e.state.SetRailDragging(false)
+	}
 	e.state.RailSuppressClick = true
 
 	centerPt := mygo.Point{X: e.railBounds.X + railW/2, Y: e.railBounds.Y + railH/2}
@@ -466,7 +496,11 @@ func (e *edgeShell) stepDrag() {
 			return
 		}
 		e.railDragging = true
-		e.state.RailDragging = true
+		if e.rail != nil {
+			e.rail.Update(func() { e.state.SetRailDragging(true) })
+		} else {
+			e.state.SetRailDragging(true)
+		}
 		if e.hoverTimer != nil {
 			e.hoverTimer.Stop()
 		}
@@ -503,7 +537,11 @@ func (e *edgeShell) stopDrag() {
 	e.railDragging = false
 	e.stopDragTicker()
 	if e.state != nil {
-		e.state.RailDragging = false
+		if e.rail != nil {
+			e.rail.Update(func() { e.state.SetRailDragging(false) })
+		} else {
+			e.state.SetRailDragging(false)
+		}
 	}
 }
 
@@ -597,20 +635,20 @@ func (e *edgeShell) reloadEdge() {
 			return
 		}
 		postToMain(func() {
-			e.state.Draft = draft.Body
-			e.state.ComposerTags = view.TagsFromNames(draft.Tags)
-			if e.panel != nil {
-				e.panel.Update(func() {})
-			}
+			e.syncEdge(func() {
+				e.state.SetDraftAndTags(draft.Body, view.TagsFromNames(draft.Tags))
+			})
 		})
 	}()
 	e.sess.app.FirstPageAsync(context.Background(), func(page app.TimelinePage, err error) {
 		if err != nil {
 			return
 		}
-		e.state.Reload(page)
-		if e.panel != nil {
-			e.panel.Update(func() {})
+		e.syncEdge(func() {
+			e.state.Reload(page)
+		})
+		if e.preview != nil {
+			e.preview.Update(func() {})
 		}
 	})
 }
@@ -624,9 +662,9 @@ func (e *edgeShell) reloadMain() {
 		if err != nil {
 			return
 		}
-		if e.sess.state.ReloadMain(page) && mainWindow != nil {
-			mainWindow.Update(func() {})
-		}
+		e.syncMain(func() {
+			e.sess.state.ReloadMain(page)
+		})
 	})
 }
 
@@ -646,13 +684,10 @@ func (e *edgeShell) showMainAt(day model.Day, id string) {
 			return
 		}
 		postToMain(func() {
-			e.sess.state.Entries = page.Entries
-			e.sess.state.Next = page.Next
-			e.sess.state.PendingScroll = id
 			e.showMain()
-			if mainWindow != nil {
-				mainWindow.Update(func() {})
-			}
+			e.syncMain(func() {
+				e.sess.state.ShowEntry(page, id)
+			})
 		})
 	}()
 }
