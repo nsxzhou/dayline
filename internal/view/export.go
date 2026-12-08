@@ -3,26 +3,18 @@ package view
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/url"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/app"
 )
 
-type exportState struct {
-	parent   string
-	done     int
-	total    int
-	cancel   func()
-	canceled bool
-}
-
 // chooseExport 先选父目录，再开始导出。
-func (s *State) chooseExport(c *ui.Context) {
-	if s.Actions == nil || s.export != nil {
+func (s *State) chooseExport() {
+	if s.Actions == nil || s.sig().exportActive.Peek() {
 		return
 	}
 	t := s.text()
@@ -30,110 +22,143 @@ func (s *State) chooseExport(c *ui.Context) {
 		if err != nil || path == "" {
 			return
 		}
-		s.startExport(c, path)
+		s.startExport(path)
 	})
 }
 
-func (s *State) startExport(c *ui.Context, parent string) {
-	if s.Actions == nil || s.export != nil {
+func (s *State) startExport(parent string) {
+	c := ui.Current()
+	sig := s.sig()
+	if s.Actions == nil || sig.exportActive.Peek() {
 		return
 	}
-	st := &exportState{parent: parent}
-	s.export = st
-	st.cancel = s.Actions.Export(parent, func(done, total int) {
-		if s.export != st {
+	sig.exportParent = parent
+	sig.exportDone.Set(0)
+	sig.exportTotal.Set(0)
+	sig.exportCanceled.Set(false)
+	sig.exportCancelFn = nil
+	sig.exportActive.Set(true)
+
+	sig.exportCancelFn = s.Actions.Export(parent, func(done, total int) {
+		if !sig.exportActive.Peek() || sig.exportParent != parent {
 			return
 		}
-		st.done = done
-		st.total = total
-		c.Invalidate()
+		sig.exportDone.Set(done)
+		sig.exportTotal.Set(total)
 	}, func(res app.ExportResult, err error) {
-		if s.export != st {
+		if !sig.exportActive.Peek() || sig.exportParent != parent {
 			return
 		}
-		s.export = nil
+		canceled := sig.exportCanceled.Peek()
+		sig.exportActive.Set(false)
+		sig.exportCancelFn = nil
 		t := s.text()
 		if err != nil {
-			if st.canceled || errors.Is(err, context.Canceled) {
-				c.Invalidate()
+			if canceled || errors.Is(err, context.Canceled) {
 				return
 			}
-			s.showError(t.exportFailed, func() { s.errBar = nil; s.startExport(c, st.parent) })
-			c.Invalidate()
+			s.showError(t.exportFailed, func() {
+				sig.errBar.Set(nil)
+				s.startExport(parent)
+			})
 			return
 		}
 		dir := res.Dir
-		s.UnexportedDays = 0
+		s.SetUnexportedDays(0)
 		if s.OnExported != nil {
 			s.OnExported(time.Now())
 		}
-		s.pendingToast = &toastRequest{
-			id: "export-done", title: t.exportSuccess(res.Days, res.Entries),
-			action: t.showInFinder, timeout: 6 * time.Second,
-			onAction: func() {
-				c.OpenURL((&url.URL{Scheme: "file", Path: dir}).String())
+		addToast(c, ui.Toast{
+			ID:      "export-done",
+			Title:   t.exportSuccess(res.Days, res.Entries),
+			Action:  t.showInFinder,
+			Timeout: 6 * time.Second,
+			OnAction: func() {
+				if c != nil {
+					c.OpenURL((&url.URL{Scheme: "file", Path: dir}).String())
+				}
 			},
-		}
-		c.Invalidate()
+		})
 	})
-	c.Invalidate()
 }
 
-func (s *State) cancelExport(c *ui.Context) {
-	if s.export == nil || s.export.canceled {
+func (s *State) cancelExport() {
+	sig := s.sig()
+	if !sig.exportActive.Peek() || sig.exportCanceled.Peek() {
 		return
 	}
-	s.export.canceled = true
-	if s.export.cancel != nil {
-		s.export.cancel()
+	sig.exportCanceled.Set(true)
+	if sig.exportCancelFn != nil {
+		sig.exportCancelFn()
 	}
-	c.Invalidate()
 }
 
 // exportLayer 是导出中的模态进度层；取消后等后台清理完再关闭。
-func (s *State) exportLayer(c *ui.Context, t text, pal Palette) {
-	st := s.export
-	if st == nil {
-		return
-	}
-	open := true
-	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.Scrim)
-		modalPanel(panel, pal).Width(360).Padding(20).Gap(12).
-			Label(t.exporting).Children(func() {
-			ui.Text(c, t.exporting).FontSize(15).FontWeight(600).TextColor(pal.Ink)
-			if st.canceled {
-				ui.Text(c, t.exportCanceling).FontSize(sizeMeta).TextColor(pal.Muted)
-			}
-			ratio := float32(0)
-			if st.total > 0 {
-				ratio = float32(st.done) / float32(st.total)
-			}
-			ui.Box(c).Width(320).Height(6).Draw(func(p *ui.Painter, box ui.Rect) {
-				p.Fill(box, pal.SurfaceHover, 3)
-				if ratio > 0 {
-					p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W * ratio, H: box.H}, pal.Accent, 3)
-				}
-			})
-			ui.Row(c).Width(320).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d / %d", st.done, st.total)).
-					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-				ui.Box(c).Grow(1)
-				if !st.canceled {
-					b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.cancel)
-					b = filledButtonHover(b, pal, true)
-					b = paperFocus(b, pal)
-					b.Children(func() {
-						ui.Text(c, t.cancel).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)
-					})
-					if b.Clicked() {
-						s.cancelExport(c)
-					}
-				}
-			})
-		})
+func (s *State) exportLayer(texts *ui.Memo[text]) {
+	sig := s.sig()
+	dialogOpen := ui.NewSignal(sig.exportActive.Peek())
+	ui.Watch(sig.exportActive.Get, func(active, _ bool) {
+		dialogOpen.Set(active)
 	})
-	if !open && !st.canceled {
-		s.cancelExport(c)
-	}
+	ui.Watch(dialogOpen.Get, func(open, prev bool) {
+		if prev && !open && sig.exportActive.Peek() {
+			s.cancelExport()
+			if sig.exportActive.Peek() {
+				dialogOpen.Set(true)
+			}
+		}
+	})
+
+	ui.DialogBase(dialogOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(style.Background(colScrim))
+		panel.Style(styleModalPanel, style.Width(360), style.Padding(20), style.Gap(12)).
+			Label(func() string { return texts.Get().exporting }).
+			Children(func() {
+				ui.Text(func() string { return texts.Get().exporting }).
+					Style(style.FontSize(15), style.FontWeight(600), style.TextColor(style.Palette.Text))
+
+				ui.Show(sig.exportCanceled, func() {
+					ui.Text(func() string { return texts.Get().exportCanceling }).
+						Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+				})
+
+				ui.Row().Style(style.Width(320), style.Height(6), style.Radius(3), style.Background(style.Palette.SurfaceHover)).Children(func() {
+					ui.Box().Style(
+						style.Height(6),
+						style.Radius(3),
+						style.Background(style.Palette.Accent),
+						style.Width(func() float32 {
+							total := sig.exportTotal.Get()
+							if total <= 0 {
+								return 0
+							}
+							done := sig.exportDone.Get()
+							if done <= 0 {
+								return 0
+							}
+							if done >= total {
+								return 320
+							}
+							return 320 * float32(done) / float32(total)
+						}),
+					)
+				})
+
+				ui.Row().Style(style.Width(320), style.Align(style.Center)).Children(func() {
+					ui.Textf("%d / %d", sig.exportDone, sig.exportTotal).
+						Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+					ui.Box().Style(style.Grow(1))
+					ui.Show(func() bool { return !sig.exportCanceled.Get() }, func() {
+						ui.ButtonBase().
+							Style(style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl), styleFilledButtonHover).
+							Label(func() string { return texts.Get().cancel }).
+							OnClick(s.cancelExport).
+							Children(func() {
+								ui.Text(func() string { return texts.Get().cancel }).
+									Style(style.FontSize(sizeSmall), style.FontWeight(500), style.TextColor(style.Palette.Text))
+							})
+					})
+				})
+			})
+	})
 }

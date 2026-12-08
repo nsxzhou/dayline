@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/app"
@@ -46,364 +47,473 @@ type SettingsState struct {
 	Theme          ThemeMode
 	Actions        SettingsActions
 
-	langIdx   int
-	timeIdx   int
-	inited    bool
-	busy      string
-	busyMode  string
-	progress  string
-	cancel    func()
-	err       string
-	loginErr  string
-	exportErr string
-	notice    string
-	exportDir string
-	oldRoot   string
-	exported  string
+	signals *settingsSignals
+}
+
+type settingsSignals struct {
+	theme          *ui.Signal[ThemeMode]
+	langIdx        *ui.Signal[int]
+	timeIdx        *ui.Signal[int]
+	openAtLogin    *ui.Signal[bool]
+	library        *ui.Signal[string]
+	lastExport     *ui.Signal[time.Time]
+	unexportedDays *ui.Signal[int]
+	busy           *ui.Signal[string]
+	busyMode       *ui.Signal[string]
+	progress       *ui.Signal[string]
+	hasCancel      *ui.Signal[bool]
+	cancel         func()
+	err            *ui.Signal[string]
+	loginErr       *ui.Signal[string]
+	exportErr      *ui.Signal[string]
+	notice         *ui.Signal[string]
+	exportDir      *ui.Signal[string]
+	oldRoot        *ui.Signal[string]
+}
+
+func (s *SettingsState) sig() *settingsSignals {
+	if s.signals != nil {
+		return s.signals
+	}
+	langIdx := 0
+	switch s.Locale {
+	case "zh-Hans":
+		langIdx = 1
+	case "en":
+		langIdx = 2
+	}
+	timeIdx := 0
+	if s.Clock != nil && s.Clock.Peek() == TimeFormat12 {
+		timeIdx = 1
+	}
+	s.signals = &settingsSignals{
+		theme:          ui.NewSignal(s.Theme),
+		langIdx:        ui.NewSignal(langIdx),
+		timeIdx:        ui.NewSignal(timeIdx),
+		openAtLogin:    ui.NewSignal(s.OpenAtLogin),
+		library:        ui.NewSignal(s.Library),
+		lastExport:     ui.NewSignal(s.LastExport),
+		unexportedDays: ui.NewSignal(s.UnexportedDays),
+		busy:           ui.NewSignal(""),
+		busyMode:       ui.NewSignal(""),
+		progress:       ui.NewSignal(""),
+		hasCancel:      ui.NewSignal(false),
+		err:            ui.NewSignal(""),
+		loginErr:       ui.NewSignal(""),
+		exportErr:      ui.NewSignal(""),
+		notice:         ui.NewSignal(""),
+		exportDir:      ui.NewSignal(""),
+		oldRoot:        ui.NewSignal(""),
+	}
+	return s.signals
+}
+
+// SetTheme 更新设置窗口主题模式。
+func (s *SettingsState) SetTheme(mode ThemeMode) {
+	s.Theme = mode
+	if s.signals != nil {
+		s.signals.theme.Set(mode)
+	}
+}
+
+// SetExportDone 更新设置窗口的最近导出时间与未导出天数。
+func (s *SettingsState) SetExportDone(at time.Time, unexported int) {
+	s.LastExport = at
+	s.UnexportedDays = unexported
+	if s.signals != nil {
+		s.signals.lastExport.Set(at)
+		s.signals.unexportedDays.Set(unexported)
+	}
+}
+
+// SetUnexportedDays 更新设置窗口的未导出天数。
+func (s *SettingsState) SetUnexportedDays(n int) {
+	s.UnexportedDays = n
+	if s.signals != nil {
+		s.signals.unexportedDays.Set(n)
+	}
+}
+
+// SetLibraryInfo 在切换数据库后更新设置窗口展示的路径与导出摘要。
+func (s *SettingsState) SetLibraryInfo(lib string, unexported int, lastExport time.Time) {
+	s.Library = lib
+	s.UnexportedDays = unexported
+	s.LastExport = lastExport
+	if s.signals != nil {
+		s.signals.library.Set(lib)
+		s.signals.unexportedDays.Set(unexported)
+		s.signals.lastExport.Set(lastExport)
+	}
 }
 
 const settingsLabelW = float32(132)
 
-// Settings 画设置窗口。
-func (s *SettingsState) View(c *ui.Context) {
-	if !s.inited {
-		s.inited = true
-		switch s.Locale {
-		case "zh-Hans":
-			s.langIdx = 1
-		case "en":
-			s.langIdx = 2
-		default:
-			s.langIdx = 0
-		}
-		if s.Clock != nil && s.Clock.Format == TimeFormat12 {
-			s.timeIdx = 1
-		}
-	}
-	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
-	pal := PaletteFor(dark)
-	c.SetTheme(pal.Theme())
-	t := textFor(Lang(c.Locale()))
-	w, _ := c.Size()
-	if w <= 0 {
-		w = 520
-	}
-	inner := w - 40
-	if inner < 400 {
-		inner = 400
-	}
+// View 画设置窗口。
+func (s *SettingsState) View() {
+	c := ui.Current()
+	sig := s.sig()
+	applyWindowTheme(c, sig.theme)
+	texts := textsMemoForLocale(c, nil)
 
-	canvasBg := pal.Surface
-	cardBg := pal.Paper
-	if pal.Dark {
-		canvasBg = pal.Paper
-		cardBg = pal.Surface
-	}
+	innerW := ui.NewMemo(func() float32 {
+		w := c.Size().Get().Width
+		if w <= 0 {
+			w = 520
+		}
+		inner := w - 40
+		if inner < 400 {
+			return 400
+		}
+		return inner
+	})
 
-	ui.Column(c).Fill().Background(canvasBg).Children(func() {
-		ui.Scroll(c).Fill().Padding(20).Children(func() {
-			s.section(c, pal, inner, t.general, cardBg, func() {
-				s.languageRow(c, t, pal, inner)
-				s.rowDivider(c, pal, inner)
-				s.timeRow(c, t, pal, inner)
-				s.rowDivider(c, pal, inner)
-				s.loginRow(c, t, pal, inner)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(colSettingsCanvas)).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
+			s.section(innerW, func() string { return texts.Get().general }, func() {
+				s.languageRow(texts, innerW)
+				s.rowDivider(innerW)
+				s.timeRow(texts, innerW)
+				s.rowDivider(innerW)
+				s.loginRow(texts, innerW)
 			})
-			s.section(c, pal, inner, t.librarySection, cardBg, func() {
-				s.libraryRows(c, t, pal, inner)
+			s.section(innerW, func() string { return texts.Get().librarySection }, func() {
+				s.libraryRows(texts, innerW)
 			})
-			s.section(c, pal, inner, t.exportSection, cardBg, func() {
-				s.exportRows(c, t, pal, inner)
+			s.section(innerW, func() string { return texts.Get().exportSection }, func() {
+				s.exportRows(c, texts, innerW)
 			})
-			s.section(c, pal, inner, t.about, cardBg, func() {
-				ui.Row(c).Width(inner).Padding(11, 14).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, t.versionLabel).Width(settingsLabelW).FontSize(13).TextColor(pal.Ink)
-					ui.Text(c, s.Version).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+			s.section(innerW, func() string { return texts.Get().about }, func() {
+				ui.Row().Style(style.Width(innerW), style.Padding(11, 14), style.Align(style.Center)).Children(func() {
+					ui.Text(func() string { return texts.Get().versionLabel }).
+						Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text))
+					ui.Text(s.Version).
+						Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})
 	})
 }
 
-func (s *SettingsState) section(c *ui.Context, pal Palette, width float32, title string, cardBg ui.Color, body func()) {
-	ui.Column(c).Width(width).Padding(0, 0, 16, 0).Children(func() {
-		ui.Text(c, title).Padding(0, 0, 6, 4).
-			FontSize(sizeMeta).FontWeight(500).TextColor(pal.Muted).Role(ui.RoleHeading)
-		ui.Column(c).Width(width).Radius(radiusCard).Background(cardBg).Border(1, pal.Border).Children(body)
+func (s *SettingsState) section(width *ui.Memo[float32], title func() string, body func()) {
+	ui.Column().Style(style.Width(width), style.Padding(0, 0, 16, 0)).Children(func() {
+		ui.Text(title).Style(style.Padding(0, 0, 6, 4), style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleHeading)
+		ui.Column().Style(style.Width(width), style.Radius(radiusCard), style.Background(colSettingsCard), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(body)
 	})
 }
 
-func (s *SettingsState) rowDivider(c *ui.Context, pal Palette, width float32) {
-	ui.Box(c).Width(width).Padding(0, 14).Children(func() {
-		ui.Box(c).Width(width - 28).Height(1).Background(pal.Border)
+func (s *SettingsState) rowDivider(width *ui.Memo[float32]) {
+	ui.Box().Style(style.Width(width), style.Padding(0, 14)).Children(func() {
+		ui.Box().Style(style.Width(func() float32 { return width.Get() - 28 }), style.Height(1), style.Background(style.Palette.Border))
 	})
 }
 
-func (s *SettingsState) languageRow(c *ui.Context, t text, pal Palette, width float32) {
-	ui.Row(c).Width(width).Padding(10, 14).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, t.language).Width(settingsLabelW).FontSize(13).TextColor(pal.Ink)
-		if paperSegmented(c, pal, &s.langIdx, t.systemLanguage, t.simplifiedChinese, t.english) {
-			tag := []string{"", "zh-Hans", "en"}[s.langIdx]
+func (s *SettingsState) languageRow(texts *ui.Memo[text], width *ui.Memo[float32]) {
+	sig := s.sig()
+	ui.Row().Style(style.Width(width), style.Padding(10, 14), style.Align(style.Center)).Children(func() {
+		ui.Text(func() string { return texts.Get().language }).
+			Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text))
+		paperSegmented(sig.langIdx, func(idx int) {
+			tag := []string{"", "zh-Hans", "en"}[idx]
 			s.Locale = tag
-			if err := s.Actions.SetLocale(tag); err != nil {
-				s.err = t.settingsLoadFailed
+			if s.Actions != nil {
+				if err := s.Actions.SetLocale(tag); err != nil {
+					sig.err.Set(texts.Peek().settingsLoadFailed)
+				}
 			}
-		}
+		},
+			func() string { return texts.Get().systemLanguage },
+			func() string { return texts.Get().simplifiedChinese },
+			func() string { return texts.Get().english },
+		)
 	})
 }
 
-func (s *SettingsState) timeRow(c *ui.Context, t text, pal Palette, width float32) {
-	ui.Row(c).Width(width).Padding(10, 14).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, t.timeFormat).Width(settingsLabelW).FontSize(13).TextColor(pal.Ink)
-		if paperSegmented(c, pal, &s.timeIdx, t.hour24, t.hour12) {
+func (s *SettingsState) timeRow(texts *ui.Memo[text], width *ui.Memo[float32]) {
+	sig := s.sig()
+	ui.Row().Style(style.Width(width), style.Padding(10, 14), style.Align(style.Center)).Children(func() {
+		ui.Text(func() string { return texts.Get().timeFormat }).
+			Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text))
+		paperSegmented(sig.timeIdx, func(idx int) {
 			f := TimeFormat24
-			if s.timeIdx == 1 {
+			if idx == 1 {
 				f = TimeFormat12
 			}
 			if s.Clock != nil {
-				s.Clock.Format = f
+				s.Clock.Set(f)
 			}
-			if err := s.Actions.SetTimeFormat(f); err != nil {
-				s.err = t.settingsLoadFailed
-			}
-		}
-	})
-}
-
-func (s *SettingsState) loginRow(c *ui.Context, t text, pal Palette, width float32) {
-	ui.Column(c).Width(width).Padding(10, 14).Children(func() {
-		ui.Row(c).Width(width - 28).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, t.openAtLogin).Width(settingsLabelW).FontSize(13).TextColor(pal.Ink).AccessHidden(true)
-			if paperSwitch(c, pal, &s.OpenAtLogin, t.openAtLogin) && s.Actions != nil {
-				s.loginErr = ""
-				if err := s.Actions.SetOpenAtLogin(s.OpenAtLogin); err != nil {
-					s.OpenAtLogin = !s.OpenAtLogin
-					s.loginErr = t.openAtLoginFailed
+			if s.Actions != nil {
+				if err := s.Actions.SetTimeFormat(f); err != nil {
+					sig.err.Set(texts.Peek().settingsLoadFailed)
 				}
 			}
-		})
-		if s.loginErr != "" {
-			ui.Text(c, s.loginErr).Width(width - 28).Padding(6, 0, 0, settingsLabelW).FontSize(sizeMeta).
-				LineHeight(1.4).TextColor(pal.Danger)
-		}
+		},
+			func() string { return texts.Get().hour24 },
+			func() string { return texts.Get().hour12 },
+		)
 	})
 }
 
-func (s *SettingsState) libraryRows(c *ui.Context, t text, pal Palette, width float32) {
-	innerW := width - 28
-	valW := innerW - settingsLabelW
-	ui.Column(c).Width(width).Padding(11, 14).Children(func() {
-		ui.Row(c).Width(innerW).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, t.libraryLocation).Width(settingsLabelW).Padding(2, 0, 0, 0).FontSize(13).TextColor(pal.Ink)
-			ui.Column(c).Width(valW).Gap(8).Children(func() {
-				ui.Text(c, s.Library).Width(valW).Font(fontMono).FontSize(sizeMeta).
-					LineHeight(1.45).TextColor(pal.Muted)
-				ui.Row(c).Width(valW).AlignItems(ui.Center).Children(func() {
-					s.plainLink(c, t.showInFinder, pal, func() { revealPath(c, s.Library) })
-					ui.Box(c).Grow(1)
-					if s.busy == "" {
-						s.linkButton(c, t.change, pal, func() {
+func (s *SettingsState) loginRow(texts *ui.Memo[text], width *ui.Memo[float32]) {
+	sig := s.sig()
+	ui.Column().Style(style.Width(width), style.Padding(10, 14)).Children(func() {
+		ui.Row().Style(style.Width(func() float32 { return width.Get() - 28 }), style.Align(style.Center)).Children(func() {
+			ui.Text(func() string { return texts.Get().openAtLogin }).
+				Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text)).AccessHidden(true)
+			paperSwitch(sig.openAtLogin, func() string { return texts.Get().openAtLogin }, func(on bool) {
+				s.OpenAtLogin = on
+				if s.Actions == nil {
+					return
+				}
+				sig.loginErr.Set("")
+				if err := s.Actions.SetOpenAtLogin(on); err != nil {
+					s.OpenAtLogin = !on
+					sig.openAtLogin.Set(!on)
+					sig.loginErr.Set(texts.Peek().openAtLoginFailed)
+				}
+			})
+		})
+		ui.Show(func() bool { return sig.loginErr.Get() != "" }, func() {
+			ui.Text(sig.loginErr).Style(
+				style.Width(func() float32 { return width.Get() - 28 }),
+				style.Padding(6, 0, 0, settingsLabelW),
+				style.FontSize(sizeMeta), style.LineHeight(1.4),
+				style.TextColor(style.Palette.Danger),
+			)
+		})
+	})
+}
+
+func (s *SettingsState) libraryRows(texts *ui.Memo[text], width *ui.Memo[float32]) {
+	sig := s.sig()
+	innerW := func() float32 { return width.Get() - 28 }
+	valW := func() float32 { return innerW() - settingsLabelW }
+
+	ui.Column().Style(style.Width(width), style.Padding(11, 14)).Children(func() {
+		ui.Row().Style(style.Width(innerW), style.Align(style.Start)).Children(func() {
+			ui.Text(func() string { return texts.Get().libraryLocation }).
+				Style(style.Width(settingsLabelW), style.Padding(2, 0, 0, 0), style.FontSize(13), style.TextColor(style.Palette.Text))
+			ui.Column().Style(style.Width(valW), style.Gap(8)).Children(func() {
+				ui.Text(sig.library).Style(style.Width(valW), style.Font(fontMono), style.FontSize(sizeMeta), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted))
+				ui.Row().Style(style.Width(valW), style.Align(style.Center)).Children(func() {
+					s.plainLink(func() string { return texts.Get().showInFinder }, func() { revealPath(sig.library.Peek()) })
+					ui.Box().Style(style.Grow(1))
+					ui.Show(func() bool { return sig.busy.Get() == "" }, func() {
+						s.linkButton(func() string { return texts.Get().change }, func() {
+							if s.Actions == nil {
+								return
+							}
+							t := texts.Peek()
 							s.Actions.PickFolder(t.chooseLibraryFolder, "", func(path string, err error) {
 								if err != nil || path == "" {
 									return
 								}
-								s.startLibraryChange(c, path)
+								s.startLibraryChange(path)
 							})
 						})
-					}
+					})
 				})
 			})
 		})
-		if s.busyMode == "copy" {
-			s.progressRow(c, t, pal, innerW)
-		}
-		if s.err != "" {
-			ui.Text(c, s.err).Width(innerW).Padding(8, 0, 0, settingsLabelW).FontSize(sizeMeta).
-				LineHeight(1.4).TextColor(pal.Danger)
-		}
-		if s.oldRoot != "" {
-			ui.Column(c).Width(innerW).Padding(10, 0, 0, settingsLabelW).Gap(4).Children(func() {
-				ui.Text(c, t.oldLibraryRemains(s.oldRoot)).Width(valW).Font(fontMono).
-					FontSize(sizeMeta).LineHeight(1.4).TextColor(pal.Muted)
-				s.plainLink(c, t.showInFinder, pal, func() { revealPath(c, s.oldRoot) })
+
+		ui.Show(func() bool { return sig.busyMode.Get() == "copy" }, func() {
+			s.progressRow(texts, innerW)
+		})
+
+		ui.Show(func() bool { return sig.err.Get() != "" }, func() {
+			ui.Text(sig.err).Style(
+				style.Width(innerW), style.Padding(8, 0, 0, settingsLabelW),
+				style.FontSize(sizeMeta), style.LineHeight(1.4), style.TextColor(style.Palette.Danger),
+			)
+		})
+
+		ui.Show(func() bool { return sig.oldRoot.Get() != "" }, func() {
+			ui.Column().Style(style.Width(innerW), style.Padding(10, 0, 0, settingsLabelW), style.Gap(4)).Children(func() {
+				ui.Text(func() string { return texts.Get().oldLibraryRemains(sig.oldRoot.Get()) }).
+					Style(style.Width(valW), style.Font(fontMono), style.FontSize(sizeMeta), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted))
+				s.plainLink(func() string { return texts.Get().showInFinder }, func() { revealPath(sig.oldRoot.Peek()) })
 			})
-		}
+		})
 	})
 }
 
-func (s *SettingsState) exportRows(c *ui.Context, t text, pal Palette, width float32) {
-	innerW := width - 28
-	ui.Column(c).Width(width).Padding(10, 14).Children(func() {
-		ui.Row(c).Width(innerW).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, t.lastExport).Width(settingsLabelW).FontSize(13).TextColor(pal.Ink)
-			last := t.never
-			if !s.LastExport.IsZero() {
-				lang := string(Lang(c.Locale()))
-				f := TimeFormat24
-				if s.Clock != nil && s.Clock.Format != "" {
-					f = s.Clock.Format
+func (s *SettingsState) exportRows(c *ui.Context, texts *ui.Memo[text], width *ui.Memo[float32]) {
+	sig := s.sig()
+	innerW := func() float32 { return width.Get() - 28 }
+
+	ui.Column().Style(style.Width(width), style.Padding(10, 14)).Children(func() {
+		ui.Row().Style(style.Width(innerW), style.Align(style.Center)).Children(func() {
+			ui.Text(func() string { return texts.Get().lastExport }).
+				Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text))
+
+			ui.Text(func() string {
+				t := texts.Get()
+				lastAt := sig.lastExport.Get()
+				if lastAt.IsZero() {
+					return t.never
 				}
-				last = i18n.FormatDate(lang, s.LastExport, i18n.DateOptions{Skeleton: "yMMMd"}) +
-					" " + formatClock(s.LastExport, f, lang)
-			}
-			ui.Text(c, last).Grow(1).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-			if s.busy == "" {
-				s.linkButton(c, t.exportAction, pal, func() {
+				lang := string(t.lang)
+				if loc := c.Locale(); loc != "" {
+					lang = loc
+				}
+				f := TimeFormat24
+				if s.Clock != nil {
+					if cur := s.Clock.Get(); cur != "" {
+						f = cur
+					}
+				}
+				return i18n.FormatDate(lang, lastAt, i18n.DateOptions{Skeleton: "yMMMd"}) +
+					" " + formatClock(lastAt, f, lang)
+			}).Style(style.Grow(1), style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+
+			ui.Show(func() bool { return sig.busy.Get() == "" }, func() {
+				s.linkButton(func() string { return texts.Get().exportAction }, func() {
+					if s.Actions == nil {
+						return
+					}
+					t := texts.Peek()
 					s.Actions.PickFolder(t.chooseExportFolder, t.exportNote, func(path string, err error) {
 						if err != nil || path == "" {
 							return
 						}
-						s.startExport(c, path)
+						s.startExport(path)
 					})
 				})
-			}
-		})
-		if s.busyMode == "export" {
-			s.progressRow(c, t, pal, innerW)
-		}
-		if s.UnexportedDays > 0 && s.busy == "" {
-			ui.Text(c, t.unexportedDays(s.UnexportedDays)).Width(innerW).Padding(6, 0, 0, settingsLabelW).
-				FontSize(sizeMeta).TextColor(pal.Muted)
-		}
-		if s.notice != "" {
-			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(12).Padding(8, 0, 0, settingsLabelW).Children(func() {
-				ui.Text(c, s.notice).Grow(1).FontSize(sizeMeta).LineHeight(1.4).TextColor(pal.Muted)
-				if s.exportDir != "" {
-					s.linkButton(c, t.showInFinder, pal, func() { revealPath(c, s.exportDir) })
-				}
 			})
-		}
-		if s.exportErr != "" {
-			ui.Text(c, s.exportErr).Width(innerW).Padding(8, 0, 0, settingsLabelW).FontSize(sizeMeta).
-				LineHeight(1.4).TextColor(pal.Danger)
-		}
+		})
+
+		ui.Show(func() bool { return sig.busyMode.Get() == "export" }, func() {
+			s.progressRow(texts, innerW)
+		})
+
+		ui.Show(func() bool { return sig.unexportedDays.Get() > 0 && sig.busy.Get() == "" }, func() {
+			ui.Text(func() string {
+				return texts.Get().unexportedDays(sig.unexportedDays.Get())
+			}).Style(style.Width(innerW), style.Padding(6, 0, 0, settingsLabelW), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+		})
+
+		ui.Show(func() bool { return sig.notice.Get() != "" }, func() {
+			ui.Row().Style(style.Width(innerW), style.Align(style.Center), style.Gap(12), style.Padding(8, 0, 0, settingsLabelW)).Children(func() {
+				ui.Text(sig.notice).Style(style.Grow(1), style.FontSize(sizeMeta), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted))
+				ui.Show(func() bool { return sig.exportDir.Get() != "" }, func() {
+					s.linkButton(func() string { return texts.Get().showInFinder }, func() { revealPath(sig.exportDir.Peek()) })
+				})
+			})
+		})
+
+		ui.Show(func() bool { return sig.exportErr.Get() != "" }, func() {
+			ui.Text(sig.exportErr).Style(
+				style.Width(innerW), style.Padding(8, 0, 0, settingsLabelW),
+				style.FontSize(sizeMeta), style.LineHeight(1.4), style.TextColor(style.Palette.Danger),
+			)
+		})
 	})
 }
 
 // progressRow 是复制/导出的进度与取消。
-func (s *SettingsState) progressRow(c *ui.Context, t text, pal Palette, width float32) {
-	ui.Row(c).Width(width).AlignItems(ui.Center).Padding(8, 0, 0, settingsLabelW).Gap(8).Children(func() {
-		ui.Text(c, s.busy).FontSize(sizeMeta).TextColor(pal.Muted)
-		if s.progress != "" {
-			ui.Text(c, s.progress).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-		}
-		if s.cancel != nil {
-			s.linkButton(c, t.cancel, pal, func() {
-				s.cancel()
-				s.cancel = nil
+func (s *SettingsState) progressRow(texts *ui.Memo[text], width func() float32) {
+	sig := s.sig()
+	ui.Row().Style(style.Width(width), style.Align(style.Center), style.Padding(8, 0, 0, settingsLabelW), style.Gap(8)).Children(func() {
+		ui.Text(sig.busy).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+		ui.Show(func() bool { return sig.progress.Get() != "" }, func() {
+			ui.Text(sig.progress).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+		})
+		ui.Show(sig.hasCancel, func() {
+			s.linkButton(func() string { return texts.Get().cancel }, func() {
+				if sig.cancel != nil {
+					sig.cancel()
+					sig.cancel = nil
+				}
+				sig.hasCancel.Set(false)
 			})
-		}
+		})
 	})
 }
 
 // plainLink 是设置页里的文字链接：没有边框，hover 时清晰高亮并下划线。
-func (s *SettingsState) plainLink(c *ui.Context, label string, pal Palette, fn func()) ui.Element {
-	b := ui.ButtonBase(c).Height(controlHit).Padding(0, 2).Label(label).Cursor(ui.CursorPointer)
-	hover := b.Hovered()
-	pressed := b.Pressed()
-	targetColor := pal.Muted
-	if pressed {
-		targetColor = pal.Accent
-	} else if hover {
-		targetColor = pal.Ink
-	}
-	color := b.AnimateColor("plain-link", targetColor, hoverAnim)
-	b = pressFeedback(b)
-	b.Children(func() {
-		txt := ui.Text(c, label).FontSize(sizeSmall).TextColor(color)
-		if hover || pressed {
-			txt.Underline()
-		}
-	})
-	if b.Clicked() {
-		fn()
-	}
-	return b
+func (s *SettingsState) plainLink[V ui.StringValue](label V, fn func()) ui.Element {
+	return textButton(label, label).OnClick(fn)
 }
 
 // linkButton 是设置页里的柔和圆角按钮。
-func (s *SettingsState) linkButton(c *ui.Context, label string, pal Palette, fn func()) {
-	b := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).
-		Label(label)
-	b = filledButtonHover(b, pal, true)
-	b = paperFocus(b, pal)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(sizeSmall).FontWeight(500).TextColor(pal.Ink)
-	})
-	if b.Clicked() {
-		fn()
-	}
+func (s *SettingsState) linkButton[V ui.StringValue](label V, fn func()) {
+	ui.ButtonBase().
+		Style(style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl), styleFilledButtonHover).
+		FocusRingOffset(-1).
+		Label(label).
+		OnClick(fn).
+		Children(func() {
+			ui.Text(label).Style(style.FontSize(sizeSmall), style.FontWeight(500), style.TextColor(style.Palette.Text))
+		})
 }
 
-func (s *SettingsState) startExport(c *ui.Context, parent string) {
-	if s.Actions == nil || s.busy != "" {
+func (s *SettingsState) startExport(parent string) {
+	sig := s.sig()
+	if s.Actions == nil || sig.busy.Peek() != "" {
 		return
 	}
-	s.busy = s.textFor(c).exportAction
-	s.busyMode = "export"
-	s.exportErr = ""
-	s.notice = ""
-	s.progress = ""
-	s.cancel = s.Actions.Export(parent, func(d, total int) {
-		s.progress = fmt.Sprintf("%d / %d", d, total)
-		c.Invalidate()
+	sig.busy.Set(s.textFor().exportAction)
+	sig.busyMode.Set("export")
+	sig.exportErr.Set("")
+	sig.notice.Set("")
+	sig.progress.Set("")
+	sig.cancel = s.Actions.Export(parent, func(d, total int) {
+		sig.progress.Set(fmt.Sprintf("%d / %d", d, total))
 	}, func(res app.ExportResult, err error) {
-		s.busy = ""
-		s.busyMode = ""
-		s.cancel = nil
-		s.progress = ""
+		sig.busy.Set("")
+		sig.busyMode.Set("")
+		sig.cancel = nil
+		sig.hasCancel.Set(false)
+		sig.progress.Set("")
 		if err != nil {
 			if !errors.Is(err, context.Canceled) {
-				s.exportErr = s.textFor(c).exportFailed
+				sig.exportErr.Set(s.textFor().exportFailed)
 			}
-			c.Invalidate()
 			return
 		}
-		s.LastExport = time.Now()
-		s.UnexportedDays = 0
-		s.exportDir = res.Dir
-		s.notice = s.textFor(c).exportSuccess(res.Days, res.Entries)
-		c.Invalidate()
+		s.SetExportDone(time.Now(), 0)
+		sig.exportDir.Set(res.Dir)
+		sig.notice.Set(s.textFor().exportSuccess(res.Days, res.Entries))
 	})
+	sig.hasCancel.Set(sig.cancel != nil)
 }
 
-func (s *SettingsState) startLibraryChange(c *ui.Context, target string) {
-	if s.Actions == nil || s.busy != "" {
+func (s *SettingsState) startLibraryChange(target string) {
+	sig := s.sig()
+	if s.Actions == nil || sig.busy.Peek() != "" {
 		return
 	}
-	s.busy = s.textFor(c).copyingLibrary
-	s.busyMode = "copy"
-	s.err = ""
-	s.notice = ""
-	s.oldRoot = ""
-	s.progress = ""
-	s.cancel = s.Actions.ChangeLibrary(target, func(copied, total int64) {
-		s.progress = sizeLabel(copied) + " / " + sizeLabel(total)
-		c.Invalidate()
+	sig.busy.Set(s.textFor().copyingLibrary)
+	sig.busyMode.Set("copy")
+	sig.err.Set("")
+	sig.notice.Set("")
+	sig.oldRoot.Set("")
+	sig.progress.Set("")
+	sig.cancel = s.Actions.ChangeLibrary(target, func(copied, total int64) {
+		sig.progress.Set(sizeLabel(copied) + " / " + sizeLabel(total))
 	}, func(res LibraryChange, err error) {
-		s.busy = ""
-		s.busyMode = ""
-		s.cancel = nil
-		s.progress = ""
+		sig.busy.Set("")
+		sig.busyMode.Set("")
+		sig.cancel = nil
+		sig.hasCancel.Set(false)
+		sig.progress.Set("")
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
-				c.Invalidate()
 				return
 			}
-			s.err = s.copyError(c, err)
-			c.Invalidate()
+			sig.err.Set(s.copyError(err))
 			return
 		}
 		s.Library = target
+		sig.library.Set(target)
 		if res.OldRoot != "" {
-			s.oldRoot = res.OldRoot
+			sig.oldRoot.Set(res.OldRoot)
 		}
-		c.Invalidate()
 	})
+	sig.hasCancel.Set(sig.cancel != nil)
 }
 
-func (s *SettingsState) copyError(c *ui.Context, err error) string {
-	t := s.textFor(c)
+func (s *SettingsState) copyError(err error) string {
+	t := s.textFor()
 	switch {
 	case errors.Is(err, app.ErrUnsafeLocation):
 		return t.unsafePath
@@ -413,10 +523,18 @@ func (s *SettingsState) copyError(c *ui.Context, err error) string {
 	return t.libraryCopyGeneric
 }
 
-func (s *SettingsState) textFor(c *ui.Context) text { return textFor(Lang(c.Locale())) }
+func (s *SettingsState) textFor() text {
+	if c := ui.Current(); c != nil {
+		if loc := c.Locale(); loc != "" {
+			return textFor(Lang(loc))
+		}
+	}
+	return textFor(Lang(i18n.Locale()))
+}
 
-func revealPath(c *ui.Context, path string) {
-	if path == "" {
+func revealPath(path string) {
+	c := ui.Current()
+	if path == "" || c == nil {
 		return
 	}
 	c.OpenURL((&url.URL{Scheme: "file", Path: path}).String())

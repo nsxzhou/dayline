@@ -1,6 +1,9 @@
 package view
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // 视觉 token（v3 现代极简 / macOS 原生精致感）。
 // 字号、间距、圆角与控件尺寸只从这里取，绘制代码里不再散落魔法数字。
@@ -40,113 +43,151 @@ const (
 	EdgePanelW     = 340
 )
 
-// Palette 是 v3「现代极简 / macOS 原生」的颜色与主题。
-//
-// 98% 纯净中性黑白灰精确分层 + 2% 跟随系统 Accent 的克制状态点。
+// Dayline 语义配色与派生透明色（所有颜色统一在 theme.go 定义，随窗口 Theme 自动解析）。
+var (
+	colSurface2       = style.LightDark(style.Hex("#F8F8FA"), style.Hex("#26262B"))
+	colRowHover       = style.LightDark(style.Hex("#F5F5F7"), style.Hex("#1E1E22"))
+	colSealFrame      = style.LightDark(style.RGBA(255, 255, 255, 0.24), style.RGBA(255, 255, 255, 0.20))
+	colCheckbox       = style.Hex("#8E8E93")
+	colScrim          = style.LightDark(style.RGBA(0, 0, 0, 0.36), style.RGBA(0, 0, 0, 0.45))
+	colScrimStrong    = style.LightDark(style.RGBA(0, 0, 0, 0.68), style.RGBA(0, 0, 0, 0.72))
+	colPopoverShadow  = style.LightDark(style.RGBA(0, 0, 0, 0.14), style.RGBA(0, 0, 0, 0.45))
+	colModalShadow    = style.LightDark(style.RGBA(0, 0, 0, 0.22), style.RGBA(0, 0, 0, 0.56))
+	colSegTrack       = style.LightDark(style.Hex("#F5F5F7"), style.Hex("#161618"))
+	colSegActive      = style.LightDark(style.Hex("#FFFFFF"), style.Hex("#26262B"))
+	colSegActiveHover = style.LightDark(style.RGBA(255, 255, 255, 0.65), style.RGBA(38, 38, 43, 0.65))
+	colSettingsCanvas = colSegTrack
+	colSettingsCard   = style.LightDark(style.Hex("#FFFFFF"), style.Hex("#202024"))
+
+	colPlaceholder     = style.Palette.TextMuted.Alpha(0.65)
+	colTagPlaceholder  = style.Palette.TextMuted.Alpha(0.62)
+	colFilterMutedIcon = style.Palette.TextMuted.Alpha(0.55)
+	colFilterMutedHint = style.Palette.TextMuted.Alpha(0.78)
+	colInlineCodeBg    = style.Palette.Text.Alpha(0.06)
+	colAccentBorder    = style.Palette.Accent.Alpha(0.25)
+	colAccentLine      = style.Palette.Accent.Alpha(0.22)
+	colSealFaint       = style.Palette.Accent.Alpha(0.20)
+	colKeyboardRing    = style.Palette.Accent.Alpha(0.45)
+	colDisabledArrow   = style.Palette.TextMuted.Alpha(0.38)
+	colDisabledDay     = style.Palette.TextMuted.Alpha(0.35)
+	colDisabledArrow2  = style.Palette.TextMuted.Alpha(0.30)
+	colEdgeInkMuted    = style.Palette.Text.Alpha(0.78)
+	colRailBg          = style.LightDark(style.Hex("#F5F5F7"), style.Hex("#26262B"))
+	colRailHoverBg     = style.LightDark(style.Hex("#FFFFFF"), style.Hex("#2E2E35"))
+	colRailInk         = style.Palette.Text.Alpha(0.72)
+	colRailDot         = style.Palette.Accent.Alpha(0.78)
+)
+
+// Palette 是 v3「现代极简 / macOS 原生」的实体色板，供构造 *ui.Theme 与测试比对使用。
 type Palette struct {
-	Paper          ui.Color
-	Surface        ui.Color
-	Surface2       ui.Color
-	RowHover       ui.Color
-	SurfaceHover   ui.Color
-	SurfacePressed ui.Color
-	Selection      ui.Color
-	Ink            ui.Color
-	Muted          ui.Color
-	Border         ui.Color
-	BorderStrong   ui.Color
-	Accent         ui.Color
-	AccentHover    ui.Color
-	Seal           ui.Color
-	SealText       ui.Color
-	SealFrame      ui.Color
-	SealFaint      ui.Color
-	Focus          ui.Color
-	AccentLine     ui.Color
-	Checkbox       ui.Color
-	Danger         ui.Color
-	Warning        ui.Color
-	Success        ui.Color
-	Scrim          ui.Color
-	ScrimStrong    ui.Color
+	Paper          style.Color
+	Surface        style.Color
+	Surface2       style.Color
+	RowHover       style.Color
+	SurfaceHover   style.Color
+	SurfacePressed style.Color
+	Selection      style.Color
+	Ink            style.Color
+	Muted          style.Color
+	Border         style.Color
+	BorderStrong   style.Color
+	Accent         style.Color
+	AccentHover    style.Color
+	Seal           style.Color
+	SealText       style.Color
+	SealFrame      style.Color
+	SealFaint      style.Color
+	Focus          style.Color
+	AccentLine     style.Color
+	Checkbox       style.Color
+	Danger         style.Color
+	Warning        style.Color
+	Success        style.Color
+	Scrim          style.Color
+	ScrimStrong    style.Color
 	Dark           bool
 }
 
 // PaletteFor 返回浅色或深色的调色板。
 func PaletteFor(dark bool) Palette {
+	return paletteWithAccent(dark, style.Color{})
+}
+
+func paletteWithAccent(dark bool, prefAccent style.Color) Palette {
 	if dark {
-		accent := ui.DarkTheme().Accent
-		if accent.A == 0 {
-			accent = ui.Hex("#0A84FF")
+		accent := prefAccent
+		if !accent.IsSet() {
+			accent = ui.DarkTheme().Accent
+		}
+		if !accent.IsSet() {
+			accent = style.Hex("#0A84FF")
 		}
 		return Palette{
-			Paper:          ui.Hex("#161618"),
-			Surface:        ui.Hex("#202024"),
-			Surface2:       ui.Hex("#26262B"),
-			RowHover:       ui.Hex("#1E1E22"),
-			SurfaceHover:   ui.Hex("#2E2E35"),
-			SurfacePressed: ui.Hex("#383841"),
-			Selection:      withAlpha(accent, 0.20),
-			Ink:            ui.Hex("#F5F5F7"),
-			Muted:          ui.Hex("#98989D"),
-			Border:         ui.RGBA(255, 255, 255, 0.09),
-			BorderStrong:   ui.RGBA(255, 255, 255, 0.18),
+			Paper:          style.Hex("#161618"),
+			Surface:        style.Hex("#202024"),
+			Surface2:       style.Hex("#26262B"),
+			RowHover:       style.Hex("#1E1E22"),
+			SurfaceHover:   style.Hex("#2E2E35"),
+			SurfacePressed: style.Hex("#383841"),
+			Selection:      accent.Alpha(0.20),
+			Ink:            style.Hex("#F5F5F7"),
+			Muted:          style.Hex("#98989D"),
+			Border:         style.RGBA(255, 255, 255, 0.09),
+			BorderStrong:   style.RGBA(255, 255, 255, 0.18),
 			Accent:         accent,
-			AccentHover:    withAlpha(accent, 0.86),
+			AccentHover:    accent.Alpha(0.86),
 			Seal:           accent,
-			SealText:       ui.Hex("#FFFFFF"),
-			SealFrame:      ui.RGBA(255, 255, 255, 0.20),
-			SealFaint:      withAlpha(accent, 0.24),
-			Focus:          withAlpha(accent, 0.55),
-			AccentLine:     withAlpha(accent, 0.26),
-			Checkbox:       ui.Hex("#8E8E93"),
-			Danger:         ui.Hex("#FF453A"),
-			Warning:        ui.Hex("#FF9F0A"),
-			Success:        ui.Hex("#30D158"),
-			Scrim:          ui.RGBA(0, 0, 0, 0.45),
-			ScrimStrong:    ui.RGBA(0, 0, 0, 0.72),
+			SealText:       style.Hex("#FFFFFF"),
+			SealFrame:      style.RGBA(255, 255, 255, 0.20),
+			SealFaint:      accent.Alpha(0.24),
+			Focus:          accent.Alpha(0.55),
+			AccentLine:     accent.Alpha(0.26),
+			Checkbox:       style.Hex("#8E8E93"),
+			Danger:         style.Hex("#FF453A"),
+			Warning:        style.Hex("#FF9F0A"),
+			Success:        style.Hex("#30D158"),
+			Scrim:          style.RGBA(0, 0, 0, 0.45),
+			ScrimStrong:    style.RGBA(0, 0, 0, 0.72),
 			Dark:           true,
 		}
 	}
-	accent := ui.LightTheme().Accent
-	if accent.A == 0 {
-		accent = ui.Hex("#007AFF")
+	accent := prefAccent
+	if !accent.IsSet() {
+		accent = ui.LightTheme().Accent
+	}
+	if !accent.IsSet() {
+		accent = style.Hex("#007AFF")
 	}
 	return Palette{
-		Paper:          ui.Hex("#FFFFFF"),
-		Surface:        ui.Hex("#F5F5F7"),
-		Surface2:       ui.Hex("#F8F8FA"),
-		RowHover:       ui.Hex("#F5F5F7"),
-		SurfaceHover:   ui.Hex("#EAEAEF"),
-		SurfacePressed: ui.Hex("#DFDFE6"),
-		Selection:      withAlpha(accent, 0.12),
-		Ink:            ui.Hex("#1D1D1F"),
-		Muted:          ui.Hex("#6E6E73"),
-		Border:         ui.RGBA(0, 0, 0, 0.08),
-		BorderStrong:   ui.RGBA(0, 0, 0, 0.16),
+		Paper:          style.Hex("#FFFFFF"),
+		Surface:        style.Hex("#F5F5F7"),
+		Surface2:       style.Hex("#F8F8FA"),
+		RowHover:       style.Hex("#F5F5F7"),
+		SurfaceHover:   style.Hex("#EAEAEF"),
+		SurfacePressed: style.Hex("#DFDFE6"),
+		Selection:      accent.Alpha(0.12),
+		Ink:            style.Hex("#1D1D1F"),
+		Muted:          style.Hex("#6E6E73"),
+		Border:         style.RGBA(0, 0, 0, 0.08),
+		BorderStrong:   style.RGBA(0, 0, 0, 0.16),
 		Accent:         accent,
-		AccentHover:    withAlpha(accent, 0.88),
+		AccentHover:    accent.Alpha(0.88),
 		Seal:           accent,
-		SealText:       ui.Hex("#FFFFFF"),
-		SealFrame:      ui.RGBA(255, 255, 255, 0.24),
-		SealFaint:      withAlpha(accent, 0.18),
-		Focus:          withAlpha(accent, 0.45),
-		AccentLine:     withAlpha(accent, 0.20),
-		Checkbox:       ui.Hex("#8E8E93"),
-		Danger:         ui.Hex("#D70015"),
-		Warning:        ui.Hex("#B45309"),
-		Success:        ui.Hex("#248A3D"),
-		Scrim:          ui.RGBA(0, 0, 0, 0.36),
-		ScrimStrong:    ui.RGBA(0, 0, 0, 0.68),
+		SealText:       style.Hex("#FFFFFF"),
+		SealFrame:      style.RGBA(255, 255, 255, 0.24),
+		SealFaint:      accent.Alpha(0.18),
+		Focus:          accent.Alpha(0.45),
+		AccentLine:     accent.Alpha(0.20),
+		Checkbox:       style.Hex("#8E8E93"),
+		Danger:         style.Hex("#D70015"),
+		Warning:        style.Hex("#B45309"),
+		Success:        style.Hex("#248A3D"),
+		Scrim:          style.RGBA(0, 0, 0, 0.36),
+		ScrimStrong:    style.RGBA(0, 0, 0, 0.68),
 	}
 }
 
-// withAlpha 保留颜色的 RGB，换一个不透明度。
-func withAlpha(c ui.Color, a float32) ui.Color { return ui.RGBA(c.R, c.G, c.B, a) }
-
 // Theme 把调色板变成 MyGo 的主题。
-//
-// 颜色与字号都从这里取，控件里不硬编码色值；这也是换主题的唯一入口。
 func (p Palette) Theme() *ui.Theme {
 	var t *ui.Theme
 	if p.Dark {
@@ -156,21 +197,47 @@ func (p Palette) Theme() *ui.Theme {
 	}
 	t.Background = p.Paper
 	t.Surface = p.Surface
-	t.SurfacePressed = p.SurfaceHover
+	t.SurfaceHover = p.SurfaceHover
+	t.SurfacePressed = p.SurfacePressed
 	t.Border = p.Border
+	t.BorderStrong = p.BorderStrong
 	t.Text = p.Ink
 	t.TextMuted = p.Muted
 	t.Accent = p.Accent
+	t.AccentHover = p.AccentHover
+	t.AccentPressed = p.Accent.Alpha(0.78)
 	t.AccentText = p.SealText
 	t.InactiveAccent = p.Muted
 	t.Danger = p.Danger
 	t.Warning = p.Warning
 	t.Success = p.Success
 	t.Selection = p.Selection
+	t.Focus = p.Focus
+	t.FocusRingWidth = 2
+	t.FocusRingOffset = -1
 	t.Radius = radiusControl
 	t.Spacing = spaceXS
 	t.FontSize = sizeBody
 	return t
+}
+
+// applyWindowTheme 在视图挂载时绑定 ThemeMode 与系统无障碍偏好，随系统自动或强制切换主题。
+func applyWindowTheme(c *ui.Context, mode *ui.Signal[ThemeMode]) {
+	apply := func(m ThemeMode, pref ui.Preferences) {
+		light := paletteWithAccent(false, pref.Accent).Theme().WithPreferences(pref)
+		dark := paletteWithAccent(true, pref.Accent).Theme().WithPreferences(pref)
+		switch m {
+		case ThemeLight:
+			c.SetTheme(light)
+		case ThemeDark:
+			c.SetTheme(dark)
+		default:
+			c.SetThemes(light, dark)
+		}
+	}
+	ui.Effect(func() {
+		apply(mode.Get(), c.Preferences())
+	})
 }
 
 const (

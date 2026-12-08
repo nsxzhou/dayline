@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/app"
@@ -28,13 +28,6 @@ const (
 	previewEdge = 2048
 )
 
-type imageState struct {
-	bitmap  *ui.Bitmap
-	missing bool
-	failed  bool
-	touched int64
-}
-
 // attachmentDraft 是还没有归属 Entry 的附件：先占位，落盘完成后换成 Staged。
 type attachmentDraft struct {
 	path   string // 暂存中的源路径；已暂存后为空
@@ -47,62 +40,58 @@ type previewState struct {
 	index int
 }
 
-// imageFor 取一张图的缓存位图，必要时向用例层请求。
-//
-// 解码与缩放都在后台完成；这里只等结果并重绘。缓存按「附件 + 边长」
-// 区分，同一张图在托盘和正文里各用各的尺寸。
-func (s *State) imageFor(c *ui.Context, att model.Attachment, maxEdge int) *imageState {
-	if s.images == nil {
-		s.images = make(map[string]*imageState)
+// fetchSignal 统一处理「可在构建期同步完成，也可异步回到 UI 线程」的缓存信号；
+// 同步完成时把初值放进 ui.NewSignal，避免在视图构建阶段写入信号。
+func fetchSignal[T comparable](cache map[string]*ui.Signal[T], key string, fetch func(done func(T))) *ui.Signal[T] {
+	if sig, ok := cache[key]; ok {
+		return sig
 	}
-	key := att.ID + ":" + strconv.Itoa(maxEdge)
-	st := s.images[key]
-	if st == nil {
-		st = &imageState{}
-		s.images[key] = st
-		if s.Actions != nil {
-			s.Actions.Thumb(att, maxEdge, func(r ImageResult) {
-				st.bitmap = r.Bitmap
-				st.missing = r.Missing
-				st.failed = r.Failed
-				c.Invalidate()
-			})
-		} else {
-			st.failed = true
+	var mu sync.Mutex
+	var syncVal *T
+	var sig *ui.Signal[T]
+	ready := false
+	c := ui.Current()
+	fetch(func(v T) {
+		mu.Lock()
+		if !ready {
+			cp := v
+			syncVal = &cp
+			mu.Unlock()
+			return
 		}
+		target := sig
+		mu.Unlock()
+		if cur := ui.Current(); cur != nil {
+			target.Set(v)
+		} else if c != nil {
+			c.Post(func() { target.Set(v) })
+		} else {
+			target.Set(v)
+		}
+	})
+	mu.Lock()
+	var init T
+	if syncVal != nil {
+		init = *syncVal
 	}
-	s.imageTick++
-	st.touched = s.imageTick
-	return st
+	sig = ui.NewSignal(init)
+	cache[key] = sig
+	ready = true
+	mu.Unlock()
+	return sig
 }
 
-// trimImages 释放长时间没被画到的位图。位图仍可从缓存数据恢复，
-// 磁盘上的缩略图也还在；这里只是不把整库照片都常驻内存。
-func (s *State) trimImages() {
-	const keep = 48
-	if len(s.images) <= keep*2 {
-		return
-	}
-	type entry struct {
-		key string
-		at  int64
-	}
-	all := make([]entry, 0, len(s.images))
-	for k, st := range s.images {
-		all = append(all, entry{k, st.touched})
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].at < all[j].at })
-	for i := 0; i < len(all)-keep; i++ {
-		st := s.images[all[i].key]
-		// 最近两帧还画到的不要动，避免下一帧又请求一遍。
-		if st == nil || st.touched >= s.imageTick-2 {
-			continue
+// imageForSig 取一张图的响应信号，必要时向用例层请求缩略图。
+func (s *State) imageForSig(att model.Attachment, maxEdge int) *ui.Signal[ImageResult] {
+	key := fmt.Sprintf("%s:%d", att.ID, maxEdge)
+	cache := s.sig().images
+	return fetchSignal(cache, key, func(done func(ImageResult)) {
+		if s.Actions == nil {
+			done(ImageResult{Failed: true})
+			return
 		}
-		if st.bitmap != nil {
-			st.bitmap.ReleasePixels()
-		}
-		delete(s.images, all[i].key)
-	}
+		s.Actions.Thumb(att, maxEdge, done)
+	})
 }
 
 func stagedAttachment(st app.Staged) model.Attachment {
@@ -137,7 +126,7 @@ func pendingStaged(list []attachmentDraft) int {
 	return n
 }
 
-func (s *State) pendingStaging(list []attachmentDraft) bool {
+func pendingStaging(list []attachmentDraft) bool {
 	for _, d := range list {
 		if d.staged == nil {
 			return true
@@ -147,38 +136,41 @@ func (s *State) pendingStaging(list []attachmentDraft) bool {
 }
 
 // addPendingFiles 先把选中的文件放进托盘占位，再在后台落盘。
-func (s *State) addPendingFiles(c *ui.Context, files []string, target *[]attachmentDraft) {
+func (s *State) addPendingFiles(files []string, target *ui.Signal[[]attachmentDraft]) {
 	if s.Actions == nil || len(files) == 0 {
 		return
 	}
 	paths := append([]string(nil), files...)
-	for _, p := range paths {
-		*target = append(*target, attachmentDraft{path: p, name: filepath.Base(p)})
+	cur := target.Peek()
+	next := make([]attachmentDraft, len(cur)+len(paths))
+	copy(next, cur)
+	for i, p := range paths {
+		next[len(cur)+i] = attachmentDraft{path: p, name: filepath.Base(p)}
 	}
-	c.Invalidate()
+	target.Set(next)
+
 	s.Actions.Stage(paths, func(list []app.Staged, err error) {
-		// 占位可能已经被用户移除；只清掉这一批还在的。
-		*target = dropPendingPaths(*target, paths)
+		after := dropPendingPaths(target.Peek(), paths)
 		if err != nil {
+			target.Set(after)
 			s.showError(s.text().attachFailed, nil)
-			c.Invalidate()
 			return
 		}
 		for i := range list {
 			st := list[i]
-			*target = append(*target, attachmentDraft{staged: &st})
+			after = append(after, attachmentDraft{staged: &st})
 		}
-		c.Invalidate()
+		target.Set(after)
 	})
 }
 
-// dropPendingPaths 去掉仍处于暂存中的这一批占位；已完成的保留。
+// dropPendingPaths 去掉仍处于暂存中的这一批占位；已完成的保留（返回新切片）。
 func dropPendingPaths(list []attachmentDraft, paths []string) []attachmentDraft {
 	want := make(map[string]int, len(paths))
 	for _, p := range paths {
 		want[p]++
 	}
-	out := list[:0]
+	out := make([]attachmentDraft, 0, len(list))
 	for _, d := range list {
 		if d.staged == nil && want[d.path] > 0 {
 			want[d.path]--
@@ -189,9 +181,9 @@ func dropPendingPaths(list []attachmentDraft, paths []string) []attachmentDraft 
 	return out
 }
 
-// removePendingDraft 按「暂存中的源路径」或「已暂存的附件 id」移除一项。
+// removePendingDraft 按「暂存中的源路径」或「已暂存的附件 id」移除一项（返回新切片）。
 func removePendingDraft(list []attachmentDraft, key string) []attachmentDraft {
-	out := list[:0]
+	out := make([]attachmentDraft, 0, len(list))
 	for _, d := range list {
 		k := d.path
 		if d.staged != nil {
@@ -212,137 +204,18 @@ func pendingKey(d attachmentDraft) string {
 	return d.path
 }
 
-func editAttachmentCount(e *editState) int {
-	if e == nil {
+func (s *State) editAttachmentCount() int {
+	sig := s.sig()
+	if sig.editingID.Peek() == "" {
 		return 0
 	}
-	n := pendingStaged(e.pending)
-	for _, a := range e.existing {
-		if !e.removed[a.ID] {
+	n := pendingStaged(sig.editPending.Peek())
+	for _, a := range sig.editExisting {
+		if !sig.editRemoved[a.ID] {
 			n++
 		}
 	}
 	return n
-}
-
-// composerTray 画速记行尚未提交的附件。
-func (s *State) composerTray(c *ui.Context, t text, pal Palette, g geometry) {
-	if len(s.composer.pending) == 0 {
-		return
-	}
-	items := make([]trayItem, 0, len(s.composer.pending))
-	for i := range s.composer.pending {
-		d := s.composer.pending[i]
-		key := pendingKey(d)
-		remove := func() { s.composer.pending = removePendingDraft(s.composer.pending, key) }
-		if d.staged == nil {
-			items = append(items, trayItem{name: d.name, staging: true, remove: remove})
-			continue
-		}
-		att := stagedAttachment(*d.staged)
-		items = append(items, trayItem{
-			name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
-		})
-	}
-	s.tray(c, t, pal, g.bodyW, items)
-}
-
-// editTray 画编辑器里的已有附件与新增附件；移除只删引用，不删文件。
-func (s *State) editTray(c *ui.Context, t text, pal Palette, g geometry) {
-	e := s.edit
-	if e == nil {
-		return
-	}
-	items := make([]trayItem, 0, len(e.existing)+len(e.pending))
-	for _, a := range e.existing {
-		if e.removed[a.ID] {
-			continue
-		}
-		att := a
-		id := a.ID
-		items = append(items, trayItem{
-			name: a.OriginalName, kind: a.Kind, att: &att,
-			remove: func() { e.removed[id] = true },
-		})
-	}
-	for i := range e.pending {
-		d := e.pending[i]
-		key := pendingKey(d)
-		remove := func() { e.pending = removePendingDraft(e.pending, key) }
-		if d.staged == nil {
-			items = append(items, trayItem{name: d.name, staging: true, remove: remove})
-			continue
-		}
-		att := stagedAttachment(*d.staged)
-		items = append(items, trayItem{
-			name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
-		})
-	}
-	s.tray(c, t, pal, g.bodyW-24, items)
-}
-
-func (s *State) pickFiles(c *ui.Context, apply func([]string)) {
-	if s.Actions == nil {
-		return
-	}
-	s.Actions.PickFiles(func(paths []string) {
-		if len(paths) > 0 {
-			apply(paths)
-			c.Invalidate()
-		}
-	})
-}
-
-// attachButton 是操作行里的回形针。
-func (s *State) attachButton(c *ui.Context, t text, pal Palette, label string, onPick func()) {
-	b := iconButtonSized(c, pal, iconPaperclip, label, label, controlIcon, 16)
-	if b.Clicked() {
-		onPick()
-	}
-}
-
-// drawDropHint 在写作带/编辑器上盖一条「松开以添加附件」。
-//
-// 拖入时整块显示虚线边框与 Surface 底；虚线由元素样式给出，文案在
-// 绘制时读取状态，所以和拖入同帧出现。
-func (s *State) drawDropHint(p *ui.Painter, box ui.Rect, drag bool, t text, pal Palette, fromX float32) {
-	if !drag {
-		return
-	}
-	span := ui.Span{Text: t.dropToAdd, Size: 12, Color: pal.Muted}
-	w, h := p.MeasureText(box.W, span)
-	if w <= 0 {
-		return
-	}
-	start := box.X + fromX
-	x := start + (box.W-fromX-w)/2
-	p.RichText(x, box.Y+(box.H-h)/2, box.W, span)
-}
-
-// tray 是写作行与编辑器的附件托盘。
-func (s *State) tray(c *ui.Context, t text, pal Palette, width float32, items []trayItem) {
-	if len(items) == 0 {
-		return
-	}
-	ui.Row(c).Width(width).Wrap().GapX(8).GapY(6).AlignItems(ui.Start).Children(func() {
-		for i := range items {
-			it := items[i]
-			ui.Row(c).AlignItems(ui.Start).Gap(2).Children(func() {
-				s.trayCell(c, t, pal, it)
-				// 暂存中的格子先不给移除：复制还在后台跑，移除后结果回来
-				// 又会把附件追加进去。
-				if it.staging {
-					return
-				}
-				x := iconButtonSized(c, pal, iconClose, t.removeAttachment(it.name),
-					t.removeAttachment(it.name), 20, 12)
-				if x.Clicked() {
-					it.remove()
-					c.Invalidate()
-				}
-			})
-		}
-	})
 }
 
 type trayItem struct {
@@ -353,45 +226,177 @@ type trayItem struct {
 	remove  func()
 }
 
-func (s *State) trayCell(c *ui.Context, t text, pal Palette, it trayItem) {
-	box := ui.Box(c).Width(48).Height(48).Radius(4).Background(pal.Surface).
-		Border(1, pal.Border).Clip()
+// composerTray 画速记行尚未提交的附件。
+func (s *State) composerTray(texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	sig := s.sig()
+	ui.Dynamic(func() {
+		pending := sig.composerPending.Get()
+		if len(pending) == 0 {
+			return
+		}
+		items := make([]trayItem, 0, len(pending))
+		for i := range pending {
+			d := pending[i]
+			key := pendingKey(d)
+			remove := func() {
+				sig.composerPending.Set(removePendingDraft(sig.composerPending.Peek(), key))
+			}
+			if d.staged == nil {
+				items = append(items, trayItem{name: d.name, staging: true, remove: remove})
+				continue
+			}
+			att := stagedAttachment(*d.staged)
+			items = append(items, trayItem{
+				name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
+			})
+		}
+		s.tray(texts, func() float32 { return g.Get().bodyW }, items)
+	})
+}
+
+// editTray 画编辑器里的已有附件与新增附件；移除只删引用，不删文件。
+func (s *State) editTray(texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	sig := s.sig()
+	ui.Dynamic(func() {
+		if sig.editingID.Get() == "" {
+			return
+		}
+		_ = sig.editRemovedVer.Get()
+		pending := sig.editPending.Get()
+		items := make([]trayItem, 0, len(sig.editExisting)+len(pending))
+		for _, a := range sig.editExisting {
+			if sig.editRemoved[a.ID] {
+				continue
+			}
+			att := a
+			id := a.ID
+			items = append(items, trayItem{
+				name: a.OriginalName, kind: a.Kind, att: &att,
+				remove: func() {
+					sig.editRemoved[id] = true
+					sig.editRemovedVer.Update(func(v int) int { return v + 1 })
+				},
+			})
+		}
+		for i := range pending {
+			d := pending[i]
+			key := pendingKey(d)
+			remove := func() {
+				sig.editPending.Set(removePendingDraft(sig.editPending.Peek(), key))
+			}
+			if d.staged == nil {
+				items = append(items, trayItem{name: d.name, staging: true, remove: remove})
+				continue
+			}
+			att := stagedAttachment(*d.staged)
+			items = append(items, trayItem{
+				name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
+			})
+		}
+		s.tray(texts, func() float32 { return g.Get().bodyW - 24 }, items)
+	})
+}
+
+func (s *State) pickFiles(apply func([]string)) {
+	if s.Actions == nil {
+		return
+	}
+	s.Actions.PickFiles(func(paths []string) {
+		if len(paths) > 0 {
+			apply(paths)
+		}
+	})
+}
+
+// attachButton 是操作行里的回形针。
+func (s *State) attachButton(label func() string, onPick func()) {
+	iconButtonSized(iconPaperclip, label, label, controlIcon, 16).OnClick(onPick)
+}
+
+// drawDropHint 在写作带/编辑器上盖一条「松开以添加附件」。
+func (s *State) drawDropHint(p *ui.Painter, box ui.Rect, drag bool, t text, fromX float32) {
+	if !drag {
+		return
+	}
+	layout := p.ShapeText(t.dropToAdd, style.Of(style.FontSize(12)), box.W)
+	if layout.Width <= 0 {
+		return
+	}
+	start := box.X + fromX
+	x := start + (box.W-fromX-layout.Width)/2
+	p.Text(layout, x, box.Y+(box.H-layout.Height)/2, style.Palette.TextMuted)
+}
+
+// tray 是写作行与编辑器的附件托盘。
+func (s *State) tray[W style.NumberValue](texts *ui.Memo[text], width W, items []trayItem) {
+	if len(items) == 0 {
+		return
+	}
+	ui.Row().Style(style.Width(width), style.Wrap(true), style.GapX(8), style.GapY(6), style.Align(style.Start)).Children(func() {
+		for i := range items {
+			it := items[i]
+			ui.Row().Style(style.Align(style.Start), style.Gap(2)).Children(func() {
+				s.trayCell(texts, it)
+				if it.staging {
+					return
+				}
+				iconButtonSized(
+					iconClose,
+					func() string { return texts.Get().removeAttachment(it.name) },
+					func() string { return texts.Get().removeAttachment(it.name) },
+					20, 12,
+				).OnClick(it.remove)
+			})
+		}
+	})
+}
+
+func (s *State) trayCell(texts *ui.Memo[text], it trayItem) {
+	box := ui.Box().Style(
+		style.Width(48), style.Height(48), style.Radius(4),
+		style.Background(style.Palette.Surface),
+		style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Overflow(style.Clip),
+	)
 	box.Children(func() {
 		switch {
 		case it.staging:
-			ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Gap(2).Children(func() {
-				ui.Text(c, "…").FontSize(sizeSmall).TextColor(pal.Muted)
-				ui.Text(c, extLabel(it.name)).Font(fontMono).FontSize(8).TextColor(pal.Muted)
+			ui.Column().Style(style.Width(48), style.Height(48), style.Align(style.Center), style.Justify(style.Center), style.Gap(2)).Children(func() {
+				ui.Text("…").Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+				ui.Text(extLabel(it.name)).Style(style.Font(fontMono), style.FontSize(8), style.TextColor(style.Palette.TextMuted))
 			})
 		case it.kind == model.KindImage && it.att != nil:
-			st := s.imageFor(c, *it.att, trayEdge)
-			switch {
-			case st.bitmap != nil:
-				ui.Image(c, st.bitmap).Width(48).Height(48).AspectRatio(1).Fit(ui.Cover)
-			case st.missing:
-				ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, t.fileMissing).FontSize(9).TextColor(pal.Muted)
-				})
-			case st.failed:
-				ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, t.imageFailed).FontSize(9).TextColor(pal.Muted)
-				})
-			default:
-				ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, "…").FontSize(sizeSmall).TextColor(pal.Muted)
-				})
-			}
+			imgSig := s.imageForSig(*it.att, trayEdge)
+			ui.Dynamic(func() {
+				st := imgSig.Get()
+				switch {
+				case st.Bitmap != nil:
+					ui.Image(st.Bitmap).Fit(ui.Cover).Style(style.Width(48), style.Height(48), style.AspectRatio(1))
+				case st.Missing:
+					ui.Column().Style(style.Width(48), style.Height(48), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Text(func() string { return texts.Get().fileMissing }).Style(style.FontSize(9), style.TextColor(style.Palette.TextMuted))
+					})
+				case st.Failed:
+					ui.Column().Style(style.Width(48), style.Height(48), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Text(func() string { return texts.Get().imageFailed }).Style(style.FontSize(9), style.TextColor(style.Palette.TextMuted))
+					})
+				default:
+					ui.Column().Style(style.Width(48), style.Height(48), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Text("…").Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+					})
+				}
+			})
 		default:
-			ui.Column(c).Width(48).Height(48).AlignItems(ui.Center).Justify(ui.Center).Gap(2).Children(func() {
-				fileGlyph(c, pal)
-				ui.Text(c, extLabel(it.name)).Font(fontMono).FontSize(8).TextColor(pal.Muted)
+			ui.Column().Style(style.Width(48), style.Height(48), style.Align(style.Center), style.Justify(style.Center), style.Gap(2)).Children(func() {
+				fileGlyph()
+				ui.Text(extLabel(it.name)).Style(style.Font(fontMono), style.FontSize(8), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 	})
 }
 
 // entryAttachments 画正文下方的图片与文件行。
-func (s *State) entryAttachments(c *ui.Context, ev app.EntryView, t text, pal Palette, g geometry) {
+func (s *State) entryAttachments(ev app.EntryView, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	var imgs, files []model.Attachment
 	for _, a := range ev.Attachments {
 		if a.IsImage() {
@@ -401,117 +406,151 @@ func (s *State) entryAttachments(c *ui.Context, ev app.EntryView, t text, pal Pa
 		}
 	}
 	if len(imgs) > 0 {
-		s.imageGrid(c, imgs, t, pal, g)
+		s.imageGrid(imgs, texts, g)
 	}
 	for _, a := range files {
-		s.fileRow(c, a, t, pal, g)
+		s.fileRow(a, texts, g)
 	}
 }
 
-func (s *State) imageGrid(c *ui.Context, imgs []model.Attachment, t text, pal Palette, g geometry) {
+func (s *State) imageGrid(imgs []model.Attachment, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	if len(imgs) == 1 {
-		s.singleImage(c, imgs, t, pal, g)
+		s.singleImage(imgs, texts, g)
 		return
-	}
-	cellW := (g.bodyW - 8) / 2
-	cellH := float32(200)
-	if g.preview {
-		cellH = 108
 	}
 	shown := len(imgs)
 	if shown > 4 {
 		shown = 4
 	}
-	ui.Row(c).Width(g.bodyW).Wrap().Gap(8).Children(func() {
+	ui.Row().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Wrap(true), style.Gap(8)).Children(func() {
 		for i := 0; i < shown; i++ {
 			i := i
 			att := imgs[i]
-			st := s.imageFor(c, att, inlineEdge)
-			if st.missing || st.failed {
-				msg := t.fileMissing
-				if st.failed {
-					msg = t.imageFailed
+			imgSig := s.imageForSig(att, inlineEdge)
+			cellW := func() float32 { return (g.Get().bodyW - 8) / 2 }
+			cellH := func() float32 {
+				if g.Get().preview {
+					return 108
 				}
-				s.imagePlaceholder(c, msg, pal, cellW, cellH)
-				continue
+				return 200
 			}
 			renderCell := func() {
-				if st.bitmap != nil {
-					ui.Image(c, st.bitmap).Width(cellW).Height(cellH).AspectRatio(cellW / cellH).Fit(ui.Cover)
-				} else {
-					s.imagePlaceholder(c, t.loadingImage, pal, cellW, cellH)
-				}
-				if i == 3 && len(imgs) > 4 {
-					ui.Column(c).Absolute().Width(cellW).Height(cellH).
-						Background(pal.Scrim).
-						AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, fmt.Sprintf("+%d", len(imgs)-3)).FontSize(20).FontWeight(600).
-							TextColor(pal.SealText)
-					})
-				}
+				ui.Dynamic(func() {
+					t := texts.Get()
+					st := imgSig.Get()
+					cw, ch := cellW(), cellH()
+					if st.Missing || st.Failed {
+						msg := t.fileMissing
+						if st.Failed {
+							msg = t.imageFailed
+						}
+						s.imagePlaceholder(msg, cw, ch)
+						return
+					}
+					if st.Bitmap != nil {
+						ui.Image(st.Bitmap).Fit(ui.Cover).Style(style.Width(cw), style.Height(ch), style.AspectRatio(cw/ch))
+					} else {
+						s.imagePlaceholder(t.loadingImage, cw, ch)
+					}
+					if i == 3 && len(imgs) > 4 {
+						ui.Column().Style(
+							style.Position(style.Absolute),
+							style.Width(cw), style.Height(ch),
+							style.Background(colScrim),
+							style.Align(style.Center), style.Justify(style.Center),
+						).Children(func() {
+							ui.Textf("+%d", len(imgs)-3).Style(style.FontSize(20), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+						})
+					}
+				})
 			}
-			if g.preview {
-				ui.Box(c).Width(cellW).Height(cellH).Radius(radiusSmall).Border(1, pal.Border).Clip().Children(renderCell)
+
+			if g.Peek().preview {
+				ui.Box().Style(
+					style.Width(cellW), style.Height(cellH), style.Radius(radiusSmall),
+					style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
+				).Children(renderCell)
 				continue
 			}
-			cell := ui.ButtonBase(c).Width(cellW).Height(cellH).Radius(radiusSmall).
-				Border(1, pal.Border).Clip().Cursor(ui.CursorPointer).Label(t.previewImage(att.OriginalName))
-			cell.Children(renderCell)
-			if cell.Clicked() {
-				s.openPreview(c, imgs, i)
-			}
+
+			ui.ButtonBase().
+				Style(
+					style.Width(cellW), style.Height(cellH), style.Radius(radiusSmall),
+					style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
+					style.Cursor(style.CursorPointer),
+				).
+				Label(func() string { return texts.Get().previewImage(att.OriginalName) }).
+				OnClick(func() { s.openPreview(imgs, i) }).
+				Children(renderCell)
 		}
 	})
 }
 
-func (s *State) singleImage(c *ui.Context, imgs []model.Attachment, t text, pal Palette, g geometry) {
+func (s *State) singleImage(imgs []model.Attachment, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	att := imgs[0]
-	st := s.imageFor(c, att, inlineEdge)
-	placeholderH := float32(120)
-	loadingH := float32(160)
-	maxH := float32(320)
-	if g.preview {
-		placeholderH = 84
-		loadingH = 110
-		maxH = 160
-	}
-	switch {
-	case st.missing:
-		s.imagePlaceholder(c, t.fileMissing, pal, g.bodyW, placeholderH)
-		return
-	case st.failed:
-		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, placeholderH)
-		return
-	case st.bitmap == nil:
-		s.imagePlaceholder(c, t.loadingImage, pal, g.bodyW, loadingH)
-		return
-	}
-	nw, nh := ui.ImageSize(st.bitmap)
-	w, h := fitImage(nw, nh, g.bodyW, maxH)
-	if w <= 0 || h <= 0 {
-		s.imagePlaceholder(c, t.imageFailed, pal, g.bodyW, placeholderH)
-		return
-	}
-	if g.preview {
-		ui.Box(c).Width(w).Height(h).Radius(radiusSmall).Border(1, pal.Border).Clip().Children(func() {
-			ui.Image(c, st.bitmap).Width(w).Height(h).Fit(ui.Contain)
-		})
-		return
-	}
-	b := ui.ButtonBase(c).Width(w).Height(h).Radius(radiusSmall).Border(1, pal.Border).
-		Clip().Cursor(ui.CursorPointer).Label(t.previewImage(att.OriginalName))
-	b.Children(func() {
-		ui.Image(c, st.bitmap).Width(w).Height(h).Fit(ui.Contain)
+	imgSig := s.imageForSig(att, inlineEdge)
+	isPreview := g.Peek().preview
+
+	ui.Dynamic(func() {
+		t := texts.Get()
+		curG := g.Get()
+		st := imgSig.Get()
+		placeholderH := float32(120)
+		loadingH := float32(160)
+		maxH := float32(320)
+		if curG.preview {
+			placeholderH = 84
+			loadingH = 110
+			maxH = 160
+		}
+		switch {
+		case st.Missing:
+			s.imagePlaceholder(t.fileMissing, curG.bodyW, placeholderH)
+			return
+		case st.Failed:
+			s.imagePlaceholder(t.imageFailed, curG.bodyW, placeholderH)
+			return
+		case st.Bitmap == nil:
+			s.imagePlaceholder(t.loadingImage, curG.bodyW, loadingH)
+			return
+		}
+		nw, nh := ui.ImageSize(st.Bitmap)
+		w, h := fitImage(nw, nh, curG.bodyW, maxH)
+		if w <= 0 || h <= 0 {
+			s.imagePlaceholder(t.imageFailed, curG.bodyW, placeholderH)
+			return
+		}
+		if isPreview {
+			ui.Box().Style(
+				style.Width(w), style.Height(h), style.Radius(radiusSmall),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
+			).Children(func() {
+				ui.Image(st.Bitmap).Fit(ui.Contain).Style(style.Width(w), style.Height(h))
+			})
+			return
+		}
+		ui.ButtonBase().
+			Style(
+				style.Width(w), style.Height(h), style.Radius(radiusSmall),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
+				style.Cursor(style.CursorPointer),
+			).
+			Label(t.previewImage(att.OriginalName)).
+			OnClick(func() { s.openPreview(imgs, 0) }).
+			Children(func() {
+				ui.Image(st.Bitmap).Fit(ui.Contain).Style(style.Width(w), style.Height(h))
+			})
 	})
-	if b.Clicked() {
-		s.openPreview(c, imgs, 0)
-	}
 }
 
-func (s *State) imagePlaceholder(c *ui.Context, msg string, pal Palette, w, h float32) {
-	ui.Row(c).Width(w).Height(h).Radius(4).Background(pal.Surface2).
-		Border(1, pal.Border).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, msg).FontSize(sizeMeta).TextColor(pal.Muted)
+func (s *State) imagePlaceholder(msg string, w, h float32) {
+	ui.Row().Style(
+		style.Width(w), style.Height(h), style.Radius(4),
+		style.Background(colSurface2),
+		style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Align(style.Center), style.Justify(style.Center),
+	).Children(func() {
+		ui.Text(msg).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -530,89 +569,83 @@ func fitImage(w, h, maxW, maxH float32) (float32, float32) {
 	return w, h
 }
 
-func (s *State) fileRow(c *ui.Context, att model.Attachment, t text, pal Palette, g geometry) {
-	missing := s.probeMissing(c, att)
+func (s *State) fileRow(att model.Attachment, texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	missingSig := s.probeMissingSig(att)
+	isPreview := g.Peek().preview
 	rowH := float32(40)
-	if g.preview {
+	if isPreview {
 		rowH = 36
 	}
-	if missing {
-		ui.Row(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
-			Radius(radiusControl).Background(pal.Surface2).Border(1, pal.Border).
-			AlignItems(ui.Center).Children(func() {
-			fileGlyph(c, pal)
-			ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Muted).
-				SingleLine().TruncateMiddle()
-			ui.Text(c, t.fileMissing).FontSize(sizeMeta).TextColor(pal.Muted)
+	bodyW := func() float32 { return g.Get().bodyW }
+
+	ui.Show(missingSig, func() {
+		ui.Row().Style(
+			style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8),
+			style.Radius(radiusControl), style.Background(colSurface2),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center),
+		).Children(func() {
+			fileGlyph()
+			ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TruncateMiddle()
+			ui.Text(func() string { return texts.Get().fileMissing }).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 		})
-		return
-	}
-	if g.preview {
-		ui.Row(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
-			Radius(radiusControl).Background(pal.Surface).Border(1, pal.Border).
-			AlignItems(ui.Center).Children(func() {
-			fileGlyph(c, pal)
-			ui.Text(c, att.OriginalName).Grow(1).FontSize(12.5).TextColor(pal.Ink).
-				SingleLine().TruncateMiddle()
-			ui.Text(c, sizeLabel(att.SizeBytes)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-		})
-		return
-	}
-	b := ui.ButtonBase(c).Width(g.bodyW).Height(rowH).Padding(0, 10).Gap(8).
-		Radius(radiusControl).AlignItems(ui.Center).Label(t.openFile(att.OriginalName))
-	b = filledButtonHover(b, pal, true)
-	b.Children(func() {
-		fileGlyph(c, pal)
-		ui.Text(c, att.OriginalName).Grow(1).FontSize(13).TextColor(pal.Ink).
-			SingleLine().TruncateMiddle()
-		ui.Text(c, sizeLabel(att.SizeBytes)).Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+	}, func() {
+		if isPreview {
+			ui.Row().Style(
+				style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8),
+				style.Radius(radiusControl), style.Background(style.Palette.Surface),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center),
+			).Children(func() {
+				fileGlyph()
+				ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(12.5), style.TextColor(style.Palette.Text), style.SingleLine(true)).TruncateMiddle()
+				ui.Text(sizeLabel(att.SizeBytes)).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+			})
+			return
+		}
+		ui.ButtonBase().
+			Style(style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8), style.Radius(radiusControl), style.Align(style.Center), styleFilledButtonHover).
+			FocusRingOffset(-1).
+			Label(func() string { return texts.Get().openFile(att.OriginalName) }).
+			OnClick(func() { s.openAttachment(att) }).
+			Children(func() {
+				fileGlyph()
+				ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(13), style.TextColor(style.Palette.Text), style.SingleLine(true)).TruncateMiddle()
+				ui.Text(sizeLabel(att.SizeBytes)).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+			})
 	})
-	if b.Clicked() {
-		s.openAttachment(c, att)
-	}
 }
 
-// probeMissing 异步检查文件行对应的文件是否还在；结果回来前按存在处理。
-func (s *State) probeMissing(c *ui.Context, att model.Attachment) bool {
-	if s.missingFiles == nil {
-		s.missingFiles = make(map[string]bool)
-		s.probedFiles = make(map[string]bool)
-	}
-	if missing, ok := s.missingFiles[att.ID]; ok {
-		return missing
-	}
-	if s.probedFiles[att.ID] {
-		return false
-	}
-	s.probedFiles[att.ID] = true
-	if s.Actions != nil {
-		s.Actions.Exists(att, func(missing bool) {
-			s.missingFiles[att.ID] = missing
-			c.Invalidate()
-		})
-	}
-	return false
+// probeMissingSig 异步检查文件行对应的文件是否还在；结果回来前按存在处理。
+func (s *State) probeMissingSig(att model.Attachment) *ui.Signal[bool] {
+	cache := s.sig().missingFiles
+	return fetchSignal(cache, att.ID, func(done func(bool)) {
+		if s.Actions == nil {
+			return
+		}
+		s.Actions.Exists(att, done)
+	})
 }
 
-func (s *State) openAttachment(c *ui.Context, att model.Attachment) {
+func (s *State) openAttachment(att model.Attachment) {
+	c := ui.Current()
 	if s.Actions == nil {
 		return
 	}
 	path, err := s.Actions.AttachmentPath(att)
 	if err != nil {
 		s.showError(s.text().openFailed, nil)
-		c.Invalidate()
 		return
 	}
-	c.OpenURL((&url.URL{Scheme: "file", Path: path}).String())
+	if c != nil {
+		c.OpenURL((&url.URL{Scheme: "file", Path: path}).String())
+	}
 }
 
-func fileGlyph(c *ui.Context, pal Palette) {
-	ui.Box(c).Width(14).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(r, pal.Muted, 2, 1)
+func fileGlyph() {
+	ui.Box().Style(style.Width(14), style.Height(18)).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Border(r, style.Palette.TextMuted, 1, 2)
 		for i := 0; i < 3; i++ {
 			y := r.Y + 5 + float32(i)*3
-			p.Fill(ui.Rect{X: r.X + 4, Y: y, W: 6, H: 1}, pal.Muted, 0)
+			p.Fill(ui.Rect{X: r.X + 4, Y: y, W: 6, H: 1}, style.Palette.TextMuted, 0)
 		}
 	})
 }
@@ -640,7 +673,7 @@ func sizeLabel(n int64) string {
 	return fmt.Sprintf("%.1f GB", float64(n)/(1024*1024*1024))
 }
 
-func (s *State) openPreview(c *ui.Context, atts []model.Attachment, index int) {
+func (s *State) openPreview(atts []model.Attachment, index int) {
 	if len(atts) == 0 {
 		return
 	}
@@ -650,110 +683,173 @@ func (s *State) openPreview(c *ui.Context, atts []model.Attachment, index int) {
 	if index >= len(atts) {
 		index = len(atts) - 1
 	}
-	s.preview = &previewState{atts: atts, index: index}
-	c.Invalidate()
+	sig := s.sig()
+	sig.previewAtts.Set(append([]model.Attachment(nil), atts...))
+	sig.previewIndex.Set(index)
+	sig.previewOpen.Set(true)
 }
 
 // previewLayer 是窗口内的灯箱：深色背板、居中图片、上一张/下一张。
-func (s *State) previewLayer(c *ui.Context, t text, pal Palette, w, h float32) {
-	p := s.preview
-	if p == nil {
-		return
-	}
-	maxW := w - 64
-	if maxW > 960 {
-		maxW = 960
-	}
-	if maxW < 320 {
-		maxW = 320
-	}
-	innerW := maxW - 32
-	imageH := h - 220
-	if imageH < 200 {
-		imageH = 200
-	}
-	open := true
-	dlg := ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.ScrimStrong)
-		modalPanel(panel, pal).Width(maxW).Padding(16).Gap(10).
-			Label(t.imagePreview).Children(func() {
-			att := p.atts[p.index]
-			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, att.OriginalName).Grow(1).FontSize(sizeSmall).TextColor(pal.Muted).
-					SingleLine().TruncateMiddle()
-				ui.Text(c, fmt.Sprintf("%d / %d", p.index+1, len(p.atts))).
-					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
-				close := iconButtonSized(c, pal, iconClose, t.closePreview, t.closePreview, controlHit, 12)
-				if close.Clicked() {
-					open = false
-				}
-			})
-			st := s.imageFor(c, att, previewEdge)
-			areaH := float32(240)
-			var dw, dh float32
-			if st.bitmap != nil {
-				nw, nh := ui.ImageSize(st.bitmap)
-				dw, dh = fitImage(nw, nh, innerW, imageH)
-				areaH = dh
+func (s *State) previewLayer(texts *ui.Memo[text]) {
+	c := ui.Current()
+	sig := s.sig()
+
+	ui.DialogBase(sig.previewOpen, func(backdrop, panel ui.Element) {
+		ui.Shortcut(0, ui.KeyLeft, func() {
+			if sig.previewIndex.Peek() > 0 {
+				sig.previewIndex.Update(func(i int) int { return i - 1 })
 			}
-			ui.Column(c).Width(innerW).Height(areaH).AlignItems(ui.Center).
-				Justify(ui.Center).Children(func() {
-				switch {
-				case st.bitmap != nil:
-					ui.Image(c, st.bitmap).Width(dw).Height(dh).Fit(ui.Contain)
-				case st.missing:
-					ui.Text(c, t.fileMissing).FontSize(sizeSmall).TextColor(pal.Muted)
-				case st.failed:
-					ui.Text(c, t.imageFailed).FontSize(sizeSmall).TextColor(pal.Muted)
-				default:
-					ui.Text(c, t.loadingImage).FontSize(sizeSmall).TextColor(pal.Muted)
-				}
-			})
-			ui.Row(c).Width(innerW).Justify(ui.Center).AlignItems(ui.Center).Gap(12).Children(func() {
-				canPrev := p.index > 0
-				prev := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.prevImage)
-				prevFg := pal.Ink
-				if !canPrev {
-					prev = prev.Disabled(true)
-					prevFg = withAlpha(pal.Muted, 0.38)
-				} else {
-					prev = paperHover(prev, pal, true)
-				}
-				prev.Children(func() {
-					ui.Text(c, t.prevImage).FontSize(sizeSmall).FontWeight(500).TextColor(prevFg)
-				})
-				if prev.Clicked() && canPrev {
-					p.index--
-					c.Invalidate()
-				}
-				canNext := p.index < len(p.atts)-1
-				next := ui.ButtonBase(c).Height(controlButton).Padding(0, 12).Radius(radiusControl).Label(t.nextImage)
-				nextFg := pal.Ink
-				if !canNext {
-					next = next.Disabled(true)
-					nextFg = withAlpha(pal.Muted, 0.38)
-				} else {
-					next = paperHover(next, pal, true)
-				}
-				next.Children(func() {
-					ui.Text(c, t.nextImage).FontSize(sizeSmall).FontWeight(500).TextColor(nextFg)
-				})
-				if next.Clicked() && canNext {
-					p.index++
-					c.Invalidate()
-				}
-			})
 		})
+		ui.Shortcut(0, ui.KeyRight, func() {
+			if sig.previewIndex.Peek() < len(sig.previewAtts.Peek())-1 {
+				sig.previewIndex.Update(func(i int) int { return i + 1 })
+			}
+		})
+
+		type previewDims struct {
+			maxW, innerW, imageH float32
+		}
+		dims := ui.NewMemo(func() previewDims {
+			sz := c.Size().Get()
+			w, h := sz.Width, sz.Height
+			if w <= 0 {
+				w = 760
+			}
+			if h <= 0 {
+				h = 820
+			}
+			maxW := w - 64
+			if maxW > 960 {
+				maxW = 960
+			}
+			if maxW < 320 {
+				maxW = 320
+			}
+			return previewDims{
+				maxW:   maxW,
+				innerW: maxW - 32,
+				imageH: max(float32(200), h-220),
+			}
+		})
+		maxWFn := func() float32 { return dims.Get().maxW }
+		innerWFn := func() float32 { return dims.Get().innerW }
+
+		backdrop.Style(style.Background(colScrimStrong))
+		panel.Style(styleModalPanel, style.Width(maxWFn), style.Padding(16), style.Gap(10)).
+			Label(func() string { return texts.Get().imagePreview }).
+			Children(func() {
+				ui.Row().Style(style.Width(innerWFn), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Text(func() string {
+						atts := sig.previewAtts.Get()
+						idx := sig.previewIndex.Get()
+						if idx < 0 || idx >= len(atts) {
+							return ""
+						}
+						return atts[idx].OriginalName
+					}).Style(style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TruncateMiddle()
+
+					ui.Text(func() string {
+						return fmt.Sprintf("%d / %d", sig.previewIndex.Get()+1, len(sig.previewAtts.Get()))
+					}).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+
+					iconButtonSized(
+						iconClose,
+						func() string { return texts.Get().closePreview },
+						func() string { return texts.Get().closePreview },
+						controlHit, 12,
+					).OnClick(func() {
+						sig.previewOpen.Set(false)
+					})
+				})
+
+				ui.Dynamic(func() {
+					t := texts.Get()
+					atts := sig.previewAtts.Get()
+					idx := sig.previewIndex.Get()
+					if idx < 0 || idx >= len(atts) {
+						return
+					}
+					d := dims.Get()
+					att := atts[idx]
+					imgSig := s.imageForSig(att, previewEdge)
+					st := imgSig.Get()
+					areaH := float32(240)
+					var dw, dh float32
+					if st.Bitmap != nil {
+						nw, nh := ui.ImageSize(st.Bitmap)
+						dw, dh = fitImage(nw, nh, d.innerW, d.imageH)
+						areaH = dh
+					}
+					ui.Column().Style(style.Width(d.innerW), style.Height(areaH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						switch {
+						case st.Bitmap != nil:
+							ui.Image(st.Bitmap).Fit(ui.Contain).Style(style.Width(dw), style.Height(dh))
+						case st.Missing:
+							ui.Text(t.fileMissing).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+						case st.Failed:
+							ui.Text(t.imageFailed).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+						default:
+							ui.Text(t.loadingImage).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+						}
+					})
+				})
+
+				ui.Row().Style(style.Width(innerWFn), style.Justify(style.Center), style.Align(style.Center), style.Gap(12)).Children(func() {
+					prevDisabled := func() bool { return sig.previewIndex.Get() <= 0 }
+					nextDisabled := func() bool { return sig.previewIndex.Get() >= len(sig.previewAtts.Get())-1 }
+
+					ui.ButtonBase().
+						Style(
+							style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
+							style.When(func() bool { return !prevDisabled() }, stylePaperHover),
+						).
+						FocusRingOffset(-1).
+						Label(func() string { return texts.Get().prevImage }).
+						Disabled(prevDisabled).
+						OnClick(func() {
+							if sig.previewIndex.Peek() > 0 {
+								sig.previewIndex.Update(func(i int) int { return i - 1 })
+							}
+						}).
+						Children(func() {
+							ui.Text(func() string { return texts.Get().prevImage }).
+								Style(
+									style.FontSize(sizeSmall), style.FontWeight(500),
+									style.TextColor(func() style.Color {
+										if prevDisabled() {
+											return colDisabledArrow2
+										}
+										return style.Palette.Text
+									}),
+								)
+						})
+
+					ui.ButtonBase().
+						Style(
+							style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
+							style.When(func() bool { return !nextDisabled() }, stylePaperHover),
+						).
+						FocusRingOffset(-1).
+						Label(func() string { return texts.Get().nextImage }).
+						Disabled(nextDisabled).
+						OnClick(func() {
+							if sig.previewIndex.Peek() < len(sig.previewAtts.Peek())-1 {
+								sig.previewIndex.Update(func(i int) int { return i + 1 })
+							}
+						}).
+						Children(func() {
+							ui.Text(func() string { return texts.Get().nextImage }).
+								Style(
+									style.FontSize(sizeSmall), style.FontWeight(500),
+									style.TextColor(func() style.Color {
+										if nextDisabled() {
+											return colDisabledArrow2
+										}
+										return style.Palette.Text
+									}),
+								)
+						})
+				})
+			})
 	})
-	if dlg.OverlayShortcut(0, ui.KeyLeft) && p.index > 0 {
-		p.index--
-		c.Invalidate()
-	}
-	if dlg.OverlayShortcut(0, ui.KeyRight) && p.index < len(p.atts)-1 {
-		p.index++
-		c.Invalidate()
-	}
-	if dlg.Dismissed() || !open {
-		s.preview = nil
-	}
 }

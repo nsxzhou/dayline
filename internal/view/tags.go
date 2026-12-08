@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/model"
@@ -34,7 +35,12 @@ func TagNames(tags []model.TagKey) []string {
 }
 
 // DraftTags 是当前草稿标签的展示名。
-func (s *State) DraftTags() []string { return TagNames(s.ComposerTags) }
+func (s *State) DraftTags() []string {
+	if s.signals != nil {
+		return TagNames(s.signals.composerTags.Peek())
+	}
+	return TagNames(s.ComposerTags)
+}
 
 func cloneTagKeys(tags []model.TagKey) []model.TagKey {
 	if len(tags) == 0 {
@@ -60,135 +66,196 @@ func (s *State) mergeTags(tags []model.Tag) {
 	if len(tags) == 0 {
 		return
 	}
-	seen := make(map[string]bool, len(s.Tags))
-	for _, t := range s.Tags {
+	cur := s.Tags
+	if s.signals != nil {
+		cur = s.signals.tags.Peek()
+	}
+	seen := make(map[string]bool, len(cur))
+	for _, t := range cur {
 		seen[t.Key] = true
 	}
+	merged := append([]model.Tag(nil), cur...)
+	added := false
 	for _, t := range tags {
 		if !seen[t.Key] {
 			seen[t.Key] = true
-			s.Tags = append(s.Tags, t)
+			merged = append(merged, t)
+			added = true
 		}
 	}
-	sort.SliceStable(s.Tags, func(i, j int) bool { return s.Tags[i].Key < s.Tags[j].Key })
+	if !added {
+		return
+	}
+	sort.SliceStable(merged, func(i, j int) bool { return merged[i].Key < merged[j].Key })
+	s.setTags(merged)
 }
 
 // tagRow 是写作行与编辑器的标签行：标签文字 + ×，末尾是补全输入。
 //
 // 标签是独立字段；正文里的 # 仍由 Markdown 处理。
-func (s *State) tagRow(c *ui.Context, t text, pal Palette, width float32, tags *[]model.TagKey, input *string, focused *bool, onChange func()) {
-	ui.Row(c).Width(width).Wrap().GapX(6).GapY(4).AlignItems(ui.Center).Children(func() {
-		for i := range *tags {
-			i := i
-			tag := (*tags)[i]
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2, 4, 2, 7).
-				Radius(radiusPill).Background(pal.Surface).Border(1, pal.Border).Children(func() {
-				ui.Text(c, "#"+tag.Name).FontSize(11).TextColor(pal.Muted)
-				x := iconButtonSized(c, pal, iconClose, t.removeTag(tag.Name),
-					t.removeTag(tag.Name), 16, 9)
-				if x.Clicked() {
-					*tags = append((*tags)[:i], (*tags)[i+1:]...)
+func (s *State) tagRow[W style.NumberValue](texts *ui.Memo[text], width W, tags *ui.Signal[[]model.TagKey], input *ui.Signal[string], focused *ui.Signal[bool], onChange func()) {
+	ui.Row().Style(style.Width(width), style.Wrap(true), style.GapX(6), style.GapY(4), style.Align(style.Center)).Children(func() {
+		ui.For(tags, func(tag model.TagKey) string { return tag.Key }, func(tag model.TagKey) {
+			key := tag.Key
+			ui.Row().Style(
+				style.Align(style.Center),
+				style.Gap(2),
+				style.Padding(2, 4, 2, 7),
+				style.Radius(radiusPill),
+				style.Background(style.Palette.Surface),
+				style.BorderWidth(1),
+				style.BorderColor(style.Palette.Border),
+			).Children(func() {
+				ui.Text("#"+tag.Name).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				iconButtonSized(
+					iconClose,
+					func() string { return texts.Get().removeTag(tag.Name) },
+					func() string { return texts.Get().removeTag(tag.Name) },
+					16, 9,
+				).OnClick(func() {
+					cur := tags.Peek()
+					next := make([]model.TagKey, 0, len(cur))
+					for _, k := range cur {
+						if k.Key != key {
+							next = append(next, k)
+						}
+					}
+					tags.Set(next)
 					onChange()
-					c.Invalidate()
-				}
+				})
 			})
-		}
-		s.tagInput(c, t, pal, tags, input, focused, onChange)
+		})
+		s.tagInput(texts, tags, input, focused, onChange)
 	})
 }
 
-func (s *State) tagInput(c *ui.Context, t text, pal Palette, tags *[]model.TagKey, input *string, focused *bool, onChange func()) {
-	c.Key("tag-input")
-	parts := ui.ComboboxBase(c, input)
-	in := parts.Input.Width(110).FontSize(sizeMeta).TextColor(pal.Ink).
-		Placeholder(t.tagPlaceholder).PlaceholderColor(withAlpha(pal.Muted, 0.62)).
-		Label(t.addTag)
+func (s *State) tagInput(texts *ui.Memo[text], tags *ui.Signal[[]model.TagKey], input *ui.Signal[string], focused *ui.Signal[bool], onChange func()) {
+	sig := s.sig()
+	parts := ui.ComboboxBase(input)
 
-	in.OnChange(func() {
-		if name := strings.TrimSuffix(*input, ","); name != *input {
-			*input = ""
-			if s.addTag(tags, name) {
+	in := parts.Input.
+		Placeholder(func() string { return texts.Get().tagPlaceholder }).
+		OnChange(func() {
+			v := input.Peek()
+			if name := strings.TrimSuffix(v, ","); name != v {
+				input.Set("")
+				if s.addTagToSig(tags, name) {
+					parts.SetOpen(false)
+					onChange()
+				}
+			}
+		}).
+		OnSubmit(func() {
+			if s.addTagToSig(tags, input.Peek()) {
+				input.Set("")
 				parts.SetOpen(false)
 				onChange()
 			}
-			c.Invalidate()
-		}
-	})
-
-	*focused = in.Focused()
-
-	q := strings.TrimSpace(strings.TrimPrefix(*input, "#"))
-	matches := s.matchTags(q, *tags)
-	newName := ""
-	if q != "" {
-		if k, err := model.NormalizeTag(q); err == nil && !hasTagKey(*tags, k.Key) {
-			exists := false
-			for _, tag := range s.Tags {
-				if tag.Key == k.Key {
-					exists = true
-					break
+		}).
+		OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyBackspace && input.Peek() == "" {
+				cur := tags.Peek()
+				if len(cur) > 0 {
+					tags.Set(cloneTagKeys(cur[:len(cur)-1]))
+					onChange()
+					return true
 				}
 			}
-			if !exists {
-				newName = k.Name
-			}
-		}
-	}
-	parts.Popup(func(panel ui.Element) {
-		popoverShadow(panel.Margin(4, 0, 0, 0).Padding(4).Background(pal.Paper).Border(1, pal.Border).Radius(radiusControl), pal)
-		for _, tag := range matches {
-			item := parts.Item(tag.Name).Padding(6, 10).Radius(4).Cursor(ui.CursorPointer)
-			targetBg := ui.Transparent
-			if item.Highlighted() {
-				targetBg = pal.SurfaceHover
-			}
-			if bg := item.AnimateColor("tag-item-bg", targetBg, hoverAnim); bg.A > 0 {
-				item.Background(bg)
-			}
-			item.Children(func() {
-				ui.Text(c, "#"+tag.Name).FontSize(sizeMeta).TextColor(pal.Ink)
-			})
-		}
-		if newName != "" {
-			item := parts.Item(newName).Padding(6, 10).Radius(4).Cursor(ui.CursorPointer)
-			targetBg := ui.Transparent
-			if item.Highlighted() {
-				targetBg = pal.SurfaceHover
-			}
-			if bg := item.AnimateColor("tag-new-bg", targetBg, hoverAnim); bg.A > 0 {
-				item.Background(bg)
-			}
-			item.Children(func() {
-				ui.Text(c, t.newTag(newName)).FontSize(sizeMeta).TextColor(pal.Muted)
-			})
-		}
-		if q != "" && len(matches) == 0 && newName == "" {
-			ui.Text(c, t.noTagMatch).Padding(6, 10).FontSize(sizeMeta).TextColor(pal.Muted)
-		}
-	})
+			return false
+		}).
+		Style(
+			style.Width(110),
+			style.FontSize(sizeMeta),
+			style.TextColor(style.Palette.Text),
+			style.PlaceholderColor(colTagPlaceholder),
+		).
+		Label(func() string { return texts.Get().addTag }).
+		OnFocus(func(f bool) {
+			focused.Set(f)
+		})
+	_ = in
 
-	if name, ok := parts.Chosen(); ok {
-		if s.addTag(tags, name) {
-			*input = ""
-			parts.SetOpen(false)
-			onChange()
-			c.Invalidate()
-		}
-	} else if in.Submitted() {
-		if s.addTag(tags, *input) {
-			*input = ""
-			parts.SetOpen(false)
-			onChange()
-			c.Invalidate()
+	itemStyle := style.Of(
+		style.Padding(6, 10),
+		style.Radius(4),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Checked(style.Background(style.Palette.SurfaceHover)),
+		ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+	)
+
+	parts.Popup(func(panel ui.Element) {
+		panel.Style(stylePopoverPanel, style.Margin(4, 0, 0, 0), style.Padding(4), style.Radius(radiusControl))
+		ui.Dynamic(func() {
+			q := strings.TrimSpace(strings.TrimPrefix(parts.Filter(), "#"))
+			chosen := tags.Get()
+			allTags := sig.tags.Get()
+			matches := matchTags(allTags, q, chosen)
+			newName := newTagCandidate(allTags, q, chosen)
+
+			for _, tag := range matches {
+				tagName := tag.Name
+				parts.Item(tagName).
+					Style(itemStyle).
+					OnClick(func() {
+						if s.addTagToSig(tags, tagName) {
+							input.Set("")
+							parts.SetOpen(false)
+							onChange()
+						}
+					}).
+					Children(func() {
+						ui.Text("#"+tagName).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.Text))
+					})
+			}
+			if newName != "" {
+				parts.Item(newName).
+					Style(itemStyle).
+					OnClick(func() {
+						if s.addTagToSig(tags, newName) {
+							input.Set("")
+							parts.SetOpen(false)
+							onChange()
+						}
+					}).
+					Children(func() {
+						ui.Text(func() string { return texts.Get().newTag(newName) }).
+							Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+					})
+			}
+		})
+		parts.Empty(func() {
+			ui.Show(func() bool {
+				return strings.TrimSpace(strings.TrimPrefix(parts.Filter(), "#")) != ""
+			}, func() {
+				ui.Text(func() string { return texts.Get().noTagMatch }).
+					Style(style.Padding(6, 10), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+			})
+		})
+	})
+}
+
+func newTagCandidate(allTags []model.Tag, q string, chosen []model.TagKey) string {
+	if q == "" {
+		return ""
+	}
+	k, err := model.NormalizeTag(q)
+	if err != nil || hasTagKey(chosen, k.Key) {
+		return ""
+	}
+	for _, tag := range allTags {
+		if tag.Key == k.Key {
+			return ""
 		}
 	}
+	return k.Name
 }
 
 // matchTags 返回包含 query 的标签，前缀匹配优先，最多 8 个。
-func (s *State) matchTags(query string, chosen []model.TagKey) []model.Tag {
+func matchTags(allTags []model.Tag, query string, chosen []model.TagKey) []model.Tag {
 	q := strings.ToLower(strings.TrimSpace(query))
-	out := make([]model.Tag, 0, len(s.Tags))
-	for _, tag := range s.Tags {
+	out := make([]model.Tag, 0, len(allTags))
+	for _, tag := range allTags {
 		if hasTagKey(chosen, tag.Key) {
 			continue
 		}
@@ -219,19 +286,24 @@ func hasTagKey(tags []model.TagKey, key string) bool {
 	return false
 }
 
-// addTag 归一化并追加；重复或非法返回 false。
-func (s *State) addTag(tags *[]model.TagKey, raw string) bool {
+// addTagToSig 归一化并追加；重复或非法返回 false。
+func (s *State) addTagToSig(tags *ui.Signal[[]model.TagKey], raw string) bool {
 	k, err := model.NormalizeTag(raw)
-	if err != nil || hasTagKey(*tags, k.Key) {
+	cur := tags.Peek()
+	if err != nil || hasTagKey(cur, k.Key) {
 		return false
 	}
 	name := k.Name
-	for _, tag := range s.Tags {
+	allTags := s.sig().tags.Peek()
+	for _, tag := range allTags {
 		if tag.Key == k.Key {
 			name = tag.Name
 			break
 		}
 	}
-	*tags = append(*tags, model.TagKey{Key: k.Key, Name: name})
+	next := make([]model.TagKey, len(cur)+1)
+	copy(next, cur)
+	next[len(cur)] = model.TagKey{Key: k.Key, Name: name}
+	tags.Set(next)
 	return true
 }

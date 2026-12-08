@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -12,23 +13,9 @@ import (
 	"github.com/nsxzhou/dayline/internal/model"
 )
 
-// chrome 解析这一帧的主题、语言与调色板，三个边缘视图共用。
-func (s *State) chrome(c *ui.Context) (Palette, text) {
-	dark := s.Theme == ThemeDark || (s.Theme == ThemeAuto && c.Theme().Dark)
-	pal := PaletteFor(dark)
-	s.uiTheme = pal.Theme()
-	c.SetTheme(s.uiTheme)
-	lang := s.Lang
-	if lang == LangAuto {
-		lang = Lang(c.Locale())
-	}
-	s.uiLang = lang
-	return pal, textFor(lang)
-}
-
-func (s *State) todayEntries(today model.Day) []app.EntryView {
+func todayEntriesFrom(entries []app.EntryView, today model.Day) []app.EntryView {
 	var out []app.EntryView
-	for _, ev := range s.Entries {
+	for _, ev := range entries {
 		if ev.Entry.Day != today {
 			if len(out) > 0 {
 				break
@@ -56,15 +43,19 @@ func (s *State) maxPreviewH() float32 {
 
 // PreviewHeight 返回悬停预览卡的初始估算高度；真实渲染后若内容高度不同会再经 OnPreviewHeight 校准。
 func (s *State) PreviewHeight() int {
-	now := s.nowAt(nil)
-	entries := s.todayEntries(model.DayOf(now))
-	if len(entries) == 0 {
+	now := s.nowAt()
+	entries := s.Entries
+	if s.signals != nil {
+		entries = s.signals.entries.Peek()
+	}
+	todayEntries := todayEntriesFrom(entries, model.DayOf(now))
+	if len(todayEntries) == 0 {
 		return int(previewEmptyH)
 	}
 	maxH := s.maxPreviewH()
 	h := previewHeaderH + previewFooterH + 10
-	for i := range entries {
-		ev := entries[i]
+	for i := range todayEntries {
+		ev := todayEntries[i]
 		lines := estimatePreviewLines(ev.Entry.Body)
 		h += 16 + float32(lines)*13.5*1.55
 		var hasImg, hasFile bool
@@ -127,436 +118,581 @@ func estimatePreviewLines(body string) int {
 
 // RailView 画贴边极简书签（30×68）：常态低对比静谧收敛，仅保留 5px 系统 Accent 状态点与今日日期；
 // 悬停时位置保持稳定，仅做平滑的底色、中性描边与状态点提亮过渡。
-// 窗口是 Panel + ShowInactive，不拿键盘；窗口不开系统阴影，圆角与 1px 细描边由这里自绘，
-// 否则系统会给内容描一圈离开底板约 2pt 的浅色 hairline，小尺寸上像多叠了一层边框。
-func (s *State) RailView(c *ui.Context) {
-	w, h := c.Size()
-	if w <= 0 {
-		w = EdgeRailW
+func (s *State) RailView() {
+	c := ui.Current()
+	sig := s.sig()
+	applyWindowTheme(c, sig.theme)
+	texts := s.textsMemo(c)
+	s.startLiveClock(c)
+
+	wFn := func() float32 {
+		w := c.Size().Get().Width
+		if w <= 0 {
+			return EdgeRailW
+		}
+		return w
 	}
-	if h <= 0 {
-		h = EdgeRailH
-	}
-	pal, t := s.chrome(c)
-	now := s.nowAt(c)
-	today := model.DayOf(now)
-	if s.Live {
-		c.After(time.Minute)
+	hFn := func() float32 {
+		h := c.Size().Get().Height
+		if h <= 0 {
+			return EdgeRailH
+		}
+		return h
 	}
 
-	b := ui.ButtonBase(c).Width(w).Height(h).Label(t.railLabel).Cursor(ui.CursorPointer)
-	hover := b.Hovered()
-	pressed := b.Pressed()
-
-	restBg := pal.Surface
-	hoverBg := pal.Paper
-	if pal.Dark {
-		restBg = pal.Surface2
-		hoverBg = pal.SurfaceHover
-	}
-	targetBg := restBg
-	targetBorder := pal.Border
-	targetInk := withAlpha(pal.Ink, 0.72)
-	targetDot := withAlpha(pal.Accent, 0.78)
-	scaleTarget := float32(1)
-	if pressed {
-		targetBg = pal.SurfacePressed
-		targetBorder = pal.BorderStrong
-		targetInk = pal.Ink
-		targetDot = pal.AccentHover
-		scaleTarget = 0.94
-	} else if hover {
-		targetBg = hoverBg
-		targetBorder = pal.BorderStrong
-		targetInk = pal.Ink
-		targetDot = pal.Accent
-	}
-
-	bg := b.AnimateColor("rail-bg", targetBg, hoverAnim)
-	border := b.AnimateColor("rail-border", targetBorder, hoverAnim)
-	ink := b.AnimateColor("rail-ink", targetInk, hoverAnim)
-	dot := b.AnimateColor("rail-dot", targetDot, hoverAnim)
-	contentScale := b.AnimateTo("rail-scale", scaleTarget, hoverAnim)
-
-	b = b.Background(bg)
-	b = b.Radius(EdgeRailRadius).Border(1, border)
+	b := ui.ButtonBase().Group().
+		Style(
+			style.Width(wFn), style.Height(hFn),
+			style.Cursor(style.CursorPointer),
+			style.Radius(EdgeRailRadius),
+			style.BorderWidth(1),
+			style.BorderColor(style.Palette.Border),
+			style.Background(colRailBg),
+			style.Hover(style.Background(colRailHoverBg), style.BorderColor(style.Palette.BorderStrong)),
+			style.Pressed(style.Background(style.Palette.SurfacePressed), style.BorderColor(style.Palette.BorderStrong)),
+			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+		).
+		FocusRingOffset(-1).
+		Label(func() string { return texts.Get().railLabel }).
+		OnHover(func(in bool) {
+			if s.OnRailHover != nil {
+				s.OnRailHover(in && !sig.railDragging.Peek())
+			}
+		}).
+		OnPointer(func(ev ui.PointerEvent) {
+			var next *bool
+			switch ev.Kind {
+			case ui.PointerPress:
+				v := true
+				next = &v
+			case ui.PointerRelease, ui.PointerCancel:
+				v := false
+				next = &v
+			}
+			if next != nil && *next != sig.railPressed.Peek() {
+				sig.railPressed.Set(*next)
+				if s.OnRailPress != nil {
+					s.OnRailPress(*next)
+				}
+			}
+		}).
+		OnClick(func() {
+			if s.RailSuppressClick {
+				s.RailSuppressClick = false
+				return
+			}
+			if s.OnOpenPanel != nil {
+				s.OnOpenPanel()
+			}
+		})
 
 	b.Children(func() {
-		ui.Column(c).Width(w).Height(h).
-			AlignItems(ui.Center).Justify(ui.Center).Gap(6).
-			Scale(contentScale, contentScale).Children(func() {
-			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(dot)
-			ui.Text(c, dayNumber(today)).FontSize(15).FontWeight(600).TextColor(ink)
+		ui.Column().Style(
+			style.Width(wFn), style.Height(hFn),
+			style.Align(style.Center), style.Justify(style.Center), style.Gap(6),
+			style.Scale(1),
+			style.GroupPressed(style.Scale(0.94)),
+			ui.Animate(&ui.Transition{Pose: true, Animation: hoverAnim}),
+		).Children(func() {
+			ui.Box().Style(
+				style.Width(5), style.Height(5), style.Radius(2.5),
+				style.Background(colRailDot),
+				style.GroupHover(style.Background(style.Palette.Accent)),
+				style.GroupPressed(style.Background(style.Palette.AccentHover)),
+				ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+			)
+			ui.Text(func() string {
+				return dayNumber(s.todayModelSig())
+			}).Style(
+				style.FontSize(15), style.FontWeight(600),
+				style.TextColor(colRailInk),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.GroupPressed(style.TextColor(style.Palette.Text)),
+				ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+			)
 		})
 	})
-
-	if s.OnRailPress != nil && pressed != s.railPressed {
-		s.railPressed = pressed
-		s.OnRailPress(pressed)
-	}
-	if hover && !s.RailDragging {
-		if s.OnRailHover != nil {
-			s.OnRailHover(true)
-		}
-	} else if s.OnRailHover != nil {
-		s.OnRailHover(false)
-	}
-	if b.Clicked() {
-		if s.RailSuppressClick {
-			s.RailSuppressClick = false
-			return
-		}
-		if s.OnOpenPanel != nil {
-			s.OnOpenPanel()
-		}
-	}
 }
 
 // PreviewView 画 340px 悬停预览卡：完整只读展示今天全部记录，超出安全高度时中间区域可内滚动。
-func (s *State) PreviewView(c *ui.Context) {
-	w, h := c.Size()
-	if w <= 0 {
-		w = EdgePreviewW
-	}
-	if h <= 0 {
-		h = float32(s.PreviewHeight())
-	}
-	g := previewGeometry()
-	g.contentW = w
-	g.bandWidth = w - 32
-	g.bodyW = w - g.bodyX - 16
-	pal, t := s.chrome(c)
-	now := s.nowAt(c)
-	today := model.DayOf(now)
-	entries := s.todayEntries(today)
+func (s *State) PreviewView() {
+	c := ui.Current()
+	sig := s.sig()
+	applyWindowTheme(c, sig.theme)
+	texts := s.textsMemo(c)
+	s.startLiveClock(c)
 
-	root := ui.Column(c).Width(w).Height(h).Background(pal.Paper).Clip()
-	if !s.NativeChrome {
-		root = root.Radius(radiusWindow).Border(1, pal.Border)
+	gMemo := ui.NewMemo(func() geometry {
+		w := c.Size().Get().Width
+		if w <= 0 {
+			w = EdgePreviewW
+		}
+		f := TimeFormat("")
+		if s.Clock != nil {
+			f = s.Clock.Get()
+		}
+		g := geometryFor(w, f)
+		pg := previewGeometry()
+		g.panel = pg.panel
+		g.preview = pg.preview
+		g.contentW = w
+		g.bandWidth = w - 32
+		g.timePadL = pg.timePadL
+		g.timeSlot = pg.timeSlot
+		g.spineX = pg.spineX
+		g.bodyX = pg.bodyX
+		g.bodyW = w - pg.bodyX - 16
+		g.bodySize = pg.bodySize
+		g.bodyLH = pg.bodyLH
+		g.rowPadY = pg.rowPadY
+		return g
+	})
+
+	wFn := func() float32 {
+		w := c.Size().Get().Width
+		if w <= 0 {
+			return EdgePreviewW
+		}
+		return w
 	}
-	var contentCol ui.Element
+	hFn := func() float32 {
+		h := c.Size().Get().Height
+		if h <= 0 {
+			return float32(s.PreviewHeight())
+		}
+		return h
+	}
+
+	todayEntries := ui.NewMemoFunc(func() []app.EntryView {
+		return todayEntriesFrom(sig.entries.Get(), s.todayModelSig())
+	}, nil)
+
+	rootStyle := []style.Attr{
+		style.Width(wFn), style.Height(hFn),
+		style.Background(style.Palette.Background),
+		style.Overflow(style.Clip),
+	}
+	if !s.NativeChrome {
+		rootStyle = append(rootStyle, style.Radius(radiusWindow), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+	}
+
+	root := ui.Column().Style(rootStyle...)
+	if s.OnPreviewHover != nil {
+		root.OnHover(s.OnPreviewHover)
+	}
+
+	type previewItem struct {
+		ev    app.EntryView
+		idx   int
+		total int
+	}
+
 	root.Children(func() {
-		if len(entries) == 0 {
-			emptyBtn := ui.ButtonBase(c).Width(w).Height(h).Label(t.railPreview).Cursor(ui.CursorPointer)
-			targetBg := pal.Paper
-			targetFooter := pal.Muted
-			if emptyBtn.Pressed() {
-				targetBg = pal.SurfacePressed
-				targetFooter = pal.Accent
-			} else if emptyBtn.Hovered() {
-				targetBg = pal.Surface2
-				targetFooter = pal.Ink
-			}
-			emptyBtn = emptyBtn.Background(emptyBtn.AnimateColor("prev-empty-bg", targetBg, hoverAnim))
-			footerColor := emptyBtn.AnimateColor("prev-empty-ft", targetFooter, hoverAnim)
+		ui.Show(func() bool { return len(todayEntries.Get()) == 0 }, func() {
+			emptyBtn := ui.ButtonBase().Group().
+				Style(
+					style.Width(wFn), style.Height(hFn), style.Cursor(style.CursorPointer),
+					style.Background(style.Palette.Background),
+					style.Hover(style.Background(colSurface2)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed)),
+					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+				).
+				Label(func() string { return texts.Get().railPreview }).
+				OnClick(func() {
+					if s.OnOpenPanel != nil {
+						s.OnOpenPanel()
+					}
+				})
+
+			footerStyle := style.Of(
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.GroupPressed(style.TextColor(style.Palette.Accent)),
+				ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+			)
 			emptyBtn.Children(func() {
-				ui.Column(c).Width(w).Height(h).Children(func() {
-					ui.Row(c).Width(w).Height(previewHeaderH).Padding(0, 16).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Width(6).Height(6).Radius(3).Background(pal.Accent).MarginEnd(8)
-						ui.Text(c, t.dayLabel(today, today)).FontSize(13.5).FontWeight(600).TextColor(pal.Ink)
-						ui.Box(c).Grow(1)
-						ui.Text(c, t.daySub(today, today)).FontSize(11).TextColor(pal.Muted)
+				ui.Column().Style(style.Width(wFn), style.Height(hFn)).Children(func() {
+					ui.Row().Style(style.Width(wFn), style.Height(previewHeaderH), style.Padding(0, 16), style.Align(style.Center)).Children(func() {
+						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Accent), style.MarginEnd(8))
+						ui.Text(func() string {
+							today := s.todayModelSig()
+							return texts.Get().dayLabel(today, today)
+						}).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Box().Style(style.Grow(1))
+						ui.Text(func() string {
+							today := s.todayModelSig()
+							return texts.Get().daySub(today, today)
+						}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					})
-					ui.Box(c).Width(w).Height(1).Background(pal.Border)
-					ui.Column(c).Width(w).Grow(1).Padding(12, 16).Justify(ui.Center).Children(func() {
-						ui.Text(c, t.emptyToday).Width(w - 32).FontSize(12.5).LineHeight(1.45).TextColor(pal.Muted)
+					ui.Box().Style(style.Width(wFn), style.Height(1), style.Background(style.Palette.Border))
+					ui.Column().Style(style.Width(wFn), style.Grow(1), style.Padding(12, 16), style.Justify(style.Center)).Children(func() {
+						ui.Text(func() string { return texts.Get().emptyToday }).
+							Style(style.Width(func() float32 { return wFn() - 32 }), style.FontSize(12.5), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted))
 					})
-					ui.Box(c).Width(w).Height(1).Background(pal.Border)
-					ui.Row(c).Width(w).Height(previewFooterH).Padding(0, 16).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, t.previewEmptyOpen).FontSize(11).TextColor(footerColor)
-						ui.Box(c).Grow(1)
-						ui.Icon(c, iconChevronR).Size(10, 10).TextColor(footerColor)
+					ui.Box().Style(style.Width(wFn), style.Height(1), style.Background(style.Palette.Border))
+					ui.Row().Style(style.Width(wFn), style.Height(previewFooterH), style.Padding(0, 16), style.Align(style.Center)).Children(func() {
+						ui.Text(func() string { return texts.Get().previewEmptyOpen }).Style(style.FontSize(11), footerStyle)
+						ui.Box().Style(style.Grow(1))
+						ui.Icon(iconChevronR).Style(style.Width(10), style.Height(10), footerStyle)
 					})
 				})
 			})
-			if emptyBtn.Clicked() && s.OnOpenPanel != nil {
-				s.OnOpenPanel()
+		}, func() {
+			// 固定头部：点击展开 Edge panel。
+			ui.ButtonBase().
+				Style(
+					style.Width(wFn), style.Height(previewHeaderH), style.Padding(0, 16), style.Cursor(style.CursorPointer),
+					style.Background(style.Palette.Background),
+					style.Hover(style.Background(colRowHover)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed)),
+					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+				).
+				Label(func() string { return texts.Get().railPreviewOpen }).
+				OnClick(func() {
+					if s.OnOpenPanel != nil {
+						s.OnOpenPanel()
+					}
+				}).
+				Children(func() {
+					ui.Row().Style(style.Width(func() float32 { return wFn() - 32 }), style.Height(previewHeaderH), style.Align(style.Center)).Children(func() {
+						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Accent), style.MarginEnd(8))
+						ui.Text(func() string {
+							today := s.todayModelSig()
+							return texts.Get().dayLabel(today, today)
+						}).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Box().Style(style.Grow(1))
+						ui.Text(func() string {
+							today := s.todayModelSig()
+							return texts.Get().daySub(today, today)
+						}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					})
+				})
+
+			ui.Box().Style(style.Width(wFn), style.Height(1), style.Background(style.Palette.Border))
+
+			scrollH := func() float32 {
+				sh := hFn() - previewHeaderH - previewFooterH - 2
+				if sh < 0 {
+					return 0
+				}
+				return sh
 			}
-			return
-		}
 
-		// 固定头部：点击展开 Edge panel。
-		hdr := ui.ButtonBase(c).Width(w).Height(previewHeaderH).Padding(0, 16).
-			Label(t.railPreviewOpen).Cursor(ui.CursorPointer)
-		hdrBg := pal.Paper
-		if hdr.Pressed() {
-			hdrBg = pal.SurfacePressed
-		} else if hdr.Hovered() {
-			hdrBg = pal.RowHover
-		}
-		hdr = hdr.Background(hdr.AnimateColor("prev-hdr-bg", hdrBg, hoverAnim))
-		hdr.Children(func() {
-			ui.Row(c).Width(w - 32).Height(previewHeaderH).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Width(6).Height(6).Radius(3).Background(pal.Accent).MarginEnd(8)
-				ui.Text(c, t.dayLabel(today, today)).FontSize(13.5).FontWeight(600).TextColor(pal.Ink)
-				ui.Box(c).Grow(1)
-				ui.Text(c, t.daySub(today, today)).FontSize(11).TextColor(pal.Muted)
+			var contentCol ui.Element
+			ui.ScrollView().Style(style.Width(wFn), style.Height(scrollH)).Children(func() {
+				itemsMemo := ui.NewMemoFunc(func() []previewItem {
+					list := todayEntries.Get()
+					out := make([]previewItem, len(list))
+					for i, ev := range list {
+						out[i] = previewItem{ev: ev, idx: i, total: len(list)}
+					}
+					return out
+				}, nil)
+
+				contentCol = ui.Column().Style(style.Width(wFn), style.Padding(4, 0)).Children(func() {
+					ui.For(itemsMemo, func(it previewItem) string { return it.ev.Entry.ID }, func(it previewItem) {
+						s.previewEntryRow(c, it.ev, it.idx, it.total, texts, gMemo)
+					})
+				})
 			})
-		})
-		if hdr.Clicked() && s.OnOpenPanel != nil {
-			s.OnOpenPanel()
-		}
-		ui.Box(c).Width(w).Height(1).Background(pal.Border)
 
-		// 中部可滚动完整今日记录区：固定头尾 74px + 两条 1px 分隔线。
-		scrollH := h - previewHeaderH - previewFooterH - 2
-		if scrollH < 0 {
-			scrollH = 0
-		}
-		ui.Scroll(c).Width(w).Height(scrollH).Children(func() {
-			contentCol = ui.Column(c).Width(w).Padding(4, 0).Children(func() {
-				for i := range entries {
-					s.previewEntryRow(c, entries[i], i, len(entries), t, pal, g)
+			contentSize := contentCol.Size()
+			ui.Effect(func() {
+				bh := contentSize.Get().Height
+				if bh <= 0 || s.OnPreviewHeight == nil {
+					return
+				}
+				desired := int(bh + previewHeaderH + previewFooterH + 2 + 0.5)
+				maxH := int(s.maxPreviewH())
+				if desired > maxH {
+					desired = maxH
+				}
+				if desired < int(previewEmptyH) {
+					desired = int(previewEmptyH)
+				}
+				cur := int(c.Size().Get().Height + 0.5)
+				if (desired-cur > 2 || cur-desired > 2) && desired != sig.lastPreviewH {
+					sig.lastPreviewH = desired
+					s.OnPreviewHeight(desired)
 				}
 			})
-		})
 
-		// 固定底栏：显示今日总条数与面板入口。
-		ui.Box(c).Width(w).Height(1).Background(pal.Border)
-		ftr := ui.ButtonBase(c).Width(w).Height(previewFooterH).Padding(0, 16).
-			Label(t.previewCountOpen(len(entries))).Cursor(ui.CursorPointer)
-		ftrBg := pal.Paper
-		ftrFg := pal.Muted
-		if ftr.Pressed() {
-			ftrBg = pal.SurfacePressed
-			ftrFg = pal.Accent
-		} else if ftr.Hovered() {
-			ftrBg = pal.RowHover
-			ftrFg = pal.Ink
-		}
-		ftr = ftr.Background(ftr.AnimateColor("prev-ftr-bg", ftrBg, hoverAnim))
-		fgColor := ftr.AnimateColor("prev-ftr-fg", ftrFg, hoverAnim)
-		ftr.Children(func() {
-			ui.Row(c).Width(w - 32).Height(previewFooterH).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, t.previewCountOpen(len(entries))).FontSize(11).TextColor(fgColor)
-				ui.Box(c).Grow(1)
-				ui.Icon(c, iconChevronR).Size(10, 10).TextColor(fgColor)
-			})
+			ui.Box().Style(style.Width(wFn), style.Height(1), style.Background(style.Palette.Border))
+
+			ftrStyle := style.Of(
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.GroupPressed(style.TextColor(style.Palette.Accent)),
+				ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+			)
+			ui.ButtonBase().Group().
+				Style(
+					style.Width(wFn), style.Height(previewFooterH), style.Padding(0, 16), style.Cursor(style.CursorPointer),
+					style.Background(style.Palette.Background),
+					style.Hover(style.Background(colRowHover)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed)),
+					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+				).
+				Label(func() string { return texts.Get().previewCountOpen(len(todayEntries.Get())) }).
+				OnClick(func() {
+					if s.OnOpenPanel != nil {
+						s.OnOpenPanel()
+					}
+				}).
+				Children(func() {
+					ui.Row().Style(style.Width(func() float32 { return wFn() - 32 }), style.Height(previewFooterH), style.Align(style.Center)).Children(func() {
+						ui.Text(func() string {
+							return texts.Get().previewCountOpen(len(todayEntries.Get()))
+						}).Style(style.FontSize(11), ftrStyle)
+						ui.Box().Style(style.Grow(1))
+						ui.Icon(iconChevronR).Style(style.Width(10), style.Height(10), ftrStyle)
+					})
+				})
 		})
-		if ftr.Clicked() && s.OnOpenPanel != nil {
-			s.OnOpenPanel()
-		}
 	})
-
-	if contentCol.Valid() && s.OnPreviewHeight != nil {
-		if bh := contentCol.Bounds().H; bh > 0 {
-			s.previewProbeSent = s.previewProbeSeq
-			desired := int(bh + previewHeaderH + previewFooterH + 2 + 0.5)
-			maxH := int(s.maxPreviewH())
-			if desired > maxH {
-				desired = maxH
-			}
-			if desired < int(previewEmptyH) {
-				desired = int(previewEmptyH)
-			}
-			cur := int(h + 0.5)
-			if desired-cur > 2 || cur-desired > 2 {
-				s.OnPreviewHeight(desired)
-			}
-		} else if s.previewProbeSent == s.previewProbeSeq {
-			s.previewProbeSeq++
-			c.Invalidate()
-		}
-	}
-
-	if root.Hovered() {
-		if s.OnPreviewHover != nil {
-			s.OnPreviewHover(true)
-		}
-	} else if s.OnPreviewHover != nil {
-		s.OnPreviewHover(false)
-	}
 }
 
-func (s *State) previewEntryRow(c *ui.Context, ev app.EntryView, idx, total int, t text, pal Palette, g geometry) {
-	label := s.clock(ev.Entry) + " " + ev.Entry.Body
-	if strings.TrimSpace(ev.Entry.Body) == "" && len(ev.Attachments) > 0 {
-		label = s.clock(ev.Entry) + " " + t.attachments(len(ev.Attachments))
-	}
-	var rowBg, dotColor ui.Color
-	b := ui.ButtonBase(c).Width(g.contentW).Padding(g.rowPadY, 0, g.rowPadY, 0).
-		AlignItems(ui.Start).Cursor(ui.CursorPointer).Label(label).
-		Draw(func(p *ui.Painter, box ui.Rect) {
-			if rowBg.A > 0 {
-				p.Fill(rowHighlightRect(box, g), rowBg, radiusCard)
+func (s *State) previewEntryRow(c *ui.Context, ev app.EntryView, idx, total int, texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+
+	rowBg := ui.AnimateColorTo(func() style.Color {
+		if pressed.Get() {
+			return style.Palette.SurfacePressed
+		}
+		if hovered.Get() {
+			return colRowHover
+		}
+		return style.Transparent
+	}, rowHoverAnim)
+	dotColor := ui.AnimateColorTo(func() style.Color {
+		if pressed.Get() || hovered.Get() {
+			return style.Palette.Accent
+		}
+		return style.Palette.BorderStrong
+	}, hoverAnim)
+
+	b := ui.ButtonBase().
+		Style(
+			style.Width(func() float32 { return g.Get().contentW }),
+			style.Padding(func() style.Edges { return style.Pad(g.Get().rowPadY, 0) }),
+			style.Align(style.Start),
+			style.Cursor(style.CursorPointer),
+		).
+		FocusRingOffset(-1).
+		Label(func() string {
+			t := texts.Get()
+			if s.Clock != nil {
+				_ = s.Clock.Get()
 			}
-			x := box.X + g.spineX
-			y := box.Y + g.rowPadY + g.bodyLineH()/2
+			label := s.clock(ev.Entry) + " " + ev.Entry.Body
+			if strings.TrimSpace(ev.Entry.Body) == "" && len(ev.Attachments) > 0 {
+				label = s.clock(ev.Entry) + " " + t.attachments(len(ev.Attachments))
+			}
+			return label
+		}).
+		Draw(func(p *ui.Painter, box ui.Rect) {
+			curG := g.Peek()
+			if bg := rowBg.Peek(); bg.A > 0 {
+				p.Fill(rowHighlightRect(box, curG), bg, radiusCard)
+			}
+			x := box.X + curG.spineX
+			y := box.Y + curG.rowPadY + curG.bodyLineH()/2
 			if total >= 2 {
 				if idx > 0 {
-					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, pal.Border, 0)
+					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, style.Palette.Border, 0)
 				}
 				if idx < total-1 {
-					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, pal.Border, 0)
+					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, style.Palette.Border, 0)
 				}
 			}
-			p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor, 2.5)
+			p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor.Peek(), 2.5)
+		}).
+		OnHover(hovered.Set).
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				pressed.Set(true)
+			case ui.PointerRelease, ui.PointerCancel:
+				pressed.Set(false)
+			}
+		}).
+		OnClick(func() {
+			if s.OnOpenEntry != nil {
+				s.OnOpenEntry(ev.Entry.Day, ev.Entry.ID)
+			} else if s.OnOpenPanel != nil {
+				s.OnOpenPanel()
+			}
 		})
-	hover := b.Hovered()
-	pressed := b.Pressed()
-	targetBg := ui.Color{}
-	targetDot := pal.BorderStrong
-	switch {
-	case pressed:
-		targetBg = pal.SurfacePressed
-		targetDot = pal.Accent
-	case hover:
-		targetBg = pal.RowHover
-		targetDot = pal.Accent
-	}
-	rowBg = b.AnimateColor("prev-row-bg", targetBg, rowHoverAnim)
-	dotColor = b.AnimateColor("prev-row-dot", targetDot, hoverAnim)
+
+	ui.Effect(func() {
+		rowBg.Get()
+		dotColor.Get()
+		g.Get()
+		b.Repaint()
+	})
 
 	b.Children(func() {
-		ui.Row(c).Width(g.contentW).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Width(g.timePadL)
-			ui.Column(c).Width(g.timeSlot).Padding((g.bodyLineH()-sizeMeta)/2, 0, 0, 0).Children(func() {
-				ui.Text(c, s.clock(ev.Entry)).Width(g.timeSlot).TextAlign(ui.End).NoWrap().
-					Font(fontMono).FontSize(sizeMeta).TextColor(pal.Muted)
+		ui.Row().Style(style.Width(func() float32 { return g.Get().contentW }), style.Align(style.Start)).Children(func() {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
+			ui.Column().Style(
+				style.Width(func() float32 { return g.Get().timeSlot }),
+				style.Padding(func() style.Edges { return style.Pad((g.Get().bodyLineH()-sizeMeta)/2, 0, 0, 0) }),
+			).Children(func() {
+				ui.Text(func() string {
+					if s.Clock != nil {
+						_ = s.Clock.Get()
+					}
+					_ = texts.Get()
+					return s.clock(ev.Entry)
+				}).Style(
+					style.Width(func() float32 { return g.Get().timeSlot }),
+					style.TextAlign(style.End), style.NoWrap(true),
+					style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
+				)
 			})
-			ui.Box(c).Width(g.bodyX - g.timePadL - g.timeSlot)
-			ui.Column(c).Width(g.bodyW).Gap(5).Children(func() {
+			ui.Box().Style(style.Width(func() float32 {
+				curG := g.Get()
+				return curG.bodyX - curG.timePadL - curG.timeSlot
+			}))
+			ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(5)).Children(func() {
 				if ev.Entry.Body != "" {
 					src := ev.Entry.Body
 					if utf8.RuneCountInString(src) > longBodyRunes {
 						src = truncateMarkdownPrefix(src, 40, longBodyRunes)
 					}
-					opts := s.markdownOptions(c, ev.Entry.ID, pal, g)
-					markdown.View(c, src, opts).Width(g.bodyW)
+					opts := s.markdownOptions(ev.Entry.ID, c, g.Peek())
+					markdown.View(src, opts).Style(style.Width(func() float32 { return g.Get().bodyW }))
 				}
 				if len(ev.Attachments) > 0 {
-					s.entryAttachments(c, ev, t, pal, g)
+					s.entryAttachments(ev, texts, g)
 				}
 				if len(ev.Tags) > 0 {
-					s.metaRow(c, ev, t, pal)
+					s.metaRow(ev, texts)
 				}
 			})
-			ui.Box(c).Width(g.rightGutter())
+			ui.Box().Style(style.Width(func() float32 { return g.Get().rightGutter() }))
 		})
 	})
-	if b.Clicked() {
-		if s.OnOpenEntry != nil {
-			s.OnOpenEntry(ev.Entry.Day, ev.Entry.ID)
-		} else if s.OnOpenPanel != nil {
-			s.OnOpenPanel()
-		}
-	}
 }
 
 // PanelView 画 340px 边缘悬浮面板：顶部 40px 轻量栏、速记卡与只读时间线。
-func (s *State) PanelView(c *ui.Context) {
-	w, h := c.Size()
-	if w <= 0 {
-		w = 340
-	}
-	if h <= 0 {
-		h = 800
-	}
-	g := panelGeometry()
-	pal, t := s.chrome(c)
-	now := s.nowAt(c)
-	today := model.DayOf(now)
-	s.viewportH = h
-	s.initComposer()
-	s.initSelection()
-	s.armDraft(c)
-	s.armLoading(c)
-	s.bindPanelKeys(c)
-	if s.Live {
-		c.After(time.Minute)
-	}
+func (s *State) PanelView() {
+	c := ui.Current()
+	sig := s.sig()
+	applyWindowTheme(c, sig.theme)
+	texts := s.textsMemo(c)
+	s.startLiveClock(c)
 
-	rows := s.rows(today)
-	s.visible = rows
-	s.list.Selected = &s.selected
-	s.list.MoveAnimation = &ui.Animation{Duration: 180 * time.Millisecond}
-	s.list.NearEnd = 8
-	s.list.EndReached = func(int) { s.loadMore(c) }
-	s.list.Header = nil
-	s.list.Key = func(i int) any {
-		switch r := rows[i]; r.kind {
-		case rowHeader:
-			return "day:" + string(r.day)
-		case rowComposer:
-			return "composer"
-		case rowEmptyToday:
-			return "empty:" + string(r.day)
-		case rowBottomSpacer:
-			return "bottom-spacer"
-		default:
-			return r.entry.Entry.ID
+	gMemo := ui.NewMemo(func() geometry {
+		if s.Clock != nil {
+			_ = s.Clock.Get()
 		}
-	}
-	s.list.Label = func(i int) string {
-		switch r := rows[i]; r.kind {
-		case rowHeader:
-			return t.dayLabel(r.day, today) + " " + t.daySub(r.day, today)
-		case rowComposer:
-			return t.composerName
-		case rowEmptyToday:
-			return t.emptyToday
-		case rowBottomSpacer:
-			return ""
-		default:
-			return s.clock(r.entry.Entry) + " " + r.entry.Entry.Body
-		}
-	}
-	s.hoverSet = false
-
-	if s.composer.scrollTop {
-		s.list.ScrollTo(0, ui.Start)
-		s.composer.scrollTop = false
-	}
-
-	listH := h - 40
-	if listH < 0 {
-		listH = 0
-	}
-	var listEl ui.Element
-	root := ui.Column(c).Fill().Background(pal.Paper)
-	if !s.NativeChrome {
-		root = root.Border(1, pal.Border).Radius(16)
-	}
-	root = root.ObserveInput(s.armComposerCollapse)
-	root.Children(func() {
-		s.panelTop(c, t, pal, w)
-		listEl = ui.List(c, &s.list, len(rows), func(i int) {
-			switch r := rows[i]; r.kind {
-			case rowHeader:
-				s.headerRow(c, r, today, t, pal, g, nil)
-			case rowComposer:
-				s.composerBlock(c, t, pal, g)
-			case rowEmptyToday:
-				s.emptyTodayRow(c, t, pal, g)
-			case rowLoading:
-				s.loadingRow(c, t, pal, g)
-			case rowBottomSpacer:
-				s.bottomSpacerRow(c, pal, g)
-			default:
-				s.entryRow(c, r, today, t, pal, g, i)
-			}
-		}).Width(w).Height(listH)
+		return panelGeometry()
 	})
-	s.finishList(c, listEl, rows)
-	if !s.hoverSet && s.hoverRow != -1 {
-		s.hoverRow = -1
-		c.Invalidate()
+
+	sig.rows = ui.NewMemoFunc(func() []row {
+		return annotateSpine(s.timelineRows(s.todayModelSig()))
+	}, nil)
+	sel := ui.NewSelector(sig.selectedID)
+
+	s.bindPanelKeys()
+
+	wFn := func() float32 {
+		w := c.Size().Get().Width
+		if w <= 0 {
+			return 340
+		}
+		return w
 	}
-	s.trimImages()
-	s.applyComposerCollapse(c)
+	listHFn := func() float32 {
+		h := c.Size().Get().Height
+		if h <= 0 {
+			h = 800
+		}
+		lh := h - 40
+		if lh < 0 {
+			return 0
+		}
+		return lh
+	}
+
+	rootStyle := []style.Attr{
+		style.Width(style.Fill),
+		style.Height(style.Fill),
+		style.Background(style.Palette.Background),
+	}
+	if !s.NativeChrome {
+		rootStyle = append(rootStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(16))
+	}
+
+	var listEl *ui.ListElement[row, string]
+	ui.Column().
+		Style(rootStyle...).
+		ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				sig.composerCollapseArm = false
+			} else if ev.Kind == ui.InputPointerUp {
+				if sig.composerExpanded.Peek() && s.composerCollapsible() {
+					sig.composerCollapseArm = true
+					c.Post(func() {
+						if sig.composerCollapseArm && sig.composerExpanded.Peek() && s.composerCollapsible() {
+							sig.composerCollapseArm = false
+							sig.composerExpanded.Set(false)
+							sig.composerRing.Set(false)
+						}
+					})
+				}
+			}
+		}).
+		Children(func() {
+			s.panelTop(texts, wFn)
+
+			listEl = ui.List(sig.rows, (row).key, func(r row, lr ui.ListRow) {
+				lr.Element().Label(func() string { return s.rowAccessLabel(r, texts.Get()) })
+				switch r.kind {
+				case rowHeader:
+					s.headerRow(c, r, texts, gMemo, nil, lr)
+				case rowComposer:
+					s.composerBlock(c, texts, gMemo)
+				case rowEmptyToday:
+					s.emptyTodayRow(texts, gMemo)
+				case rowLoading:
+					s.loadingRow(texts, gMemo)
+				case rowBottomSpacer:
+					s.bottomSpacerRow(gMemo)
+				default:
+					s.entryRow(c, r, texts, gMemo, sel, listEl)
+				}
+			}).
+				MoveAnimation(ui.Animation{Duration: 180 * time.Millisecond}).
+				NearEnd(8).
+				EndReached(func(int) { s.loadMore() }).
+				RowLabel(func(r row) string { return s.rowAccessLabel(r, texts.Peek()) }).
+				Style(style.Width(wFn), style.Height(listHFn))
+		})
+
+	s.listEl = listEl
+	ui.Watch(sig.scrollToTop.Get, func(seq, prev uint64) {
+		if seq > 0 && seq != prev && s.listEl != nil {
+			ui.Flush()
+			s.listEl.ScrollTo(0, style.Start)
+		}
+	})
 }
 
-func (s *State) bindPanelKeys(c *ui.Context) {
-	c.OnWindowShortcut(ui.Cmd, ui.KeyN, func() { s.focusComposer(c) })
-	c.OnWindowShortcut(ui.Cmd, ui.KeyEnter, func() {
-		if !s.composer.composing {
-			s.submit(c)
+func (s *State) bindPanelKeys() {
+	sig := s.sig()
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() { s.focusComposer() })
+	ui.Shortcut(ui.Cmd, ui.KeyEnter, func() {
+		if !sig.composerComposing {
+			s.submit()
 		}
 	})
-	c.OnWindowShortcut(0, ui.KeyEscape, func() {
-		if s.composer.expanded {
-			s.composer.expanded = false
-			c.Invalidate()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if sig.composerExpanded.Peek() {
+			sig.composerExpanded.Set(false)
+			sig.composerRing.Set(false)
 			return
 		}
 		if s.OnClosePanel != nil {
@@ -566,32 +702,53 @@ func (s *State) bindPanelKeys(c *ui.Context) {
 }
 
 // panelTop 是面板的 40px 极简顶栏：Dayline 字标、钉住、在主窗口打开、收起。
-// 左侧 16px 与下方日期头/输入卡严格同缘，右侧留白与面板内容右缘对齐。
-func (s *State) panelTop(c *ui.Context, t text, pal Palette, w float32) {
-	ui.Column(c).Width(w).Background(pal.Paper).Children(func() {
-		ui.Row(c).Width(w).Height(39).Padding(0, 10, 0, 16).AlignItems(ui.Center).Gap(2).Children(func() {
-			ui.Text(c, "Dayline").FontSize(13).FontWeight(600).TextColor(withAlpha(pal.Ink, 0.78))
-			ui.Box(c).Grow(1)
+func (s *State) panelTop(texts *ui.Memo[text], wFn func() float32) {
+	sig := s.sig()
+	ui.Column().Style(style.Width(wFn), style.Background(style.Palette.Background)).Children(func() {
+		ui.Row().Style(style.Width(wFn), style.Height(39), style.Padding(0, 10, 0, 16), style.Align(style.Center), style.Gap(2)).Children(func() {
+			ui.Text("Dayline").Style(style.FontSize(13), style.FontWeight(600), style.TextColor(colEdgeInkMuted))
+			ui.Box().Style(style.Grow(1))
 
-			tint := pal.Muted
-			if s.Pinned {
-				tint = pal.Accent
-			}
-			pin := iconButtonTint(c, pal, iconPin, t.pinPanel, t.pinPanel, controlHit, 14, tint)
-			if pin.Clicked() && s.OnPin != nil {
-				s.OnPin()
-			}
+			iconButtonTint(
+				iconPin,
+				func() string { return texts.Get().pinPanel },
+				func() string { return texts.Get().pinPanel },
+				controlHit, 14,
+				func() style.Color {
+					if sig.pinned.Get() {
+						return style.Palette.Accent
+					}
+					return style.Palette.TextMuted
+				},
+			).OnClick(func() {
+				if s.OnPin != nil {
+					s.OnPin()
+				}
+			})
 
-			open := iconButtonSized(c, pal, iconOpen, t.openInMain, t.openInMain, controlHit, 14)
-			if open.Clicked() && s.OnOpenMain != nil {
-				s.OnOpenMain()
-			}
-			close := iconButtonSized(c, pal, iconClose, t.closePanel, t.closePanel, controlHit, 12)
-			if close.Clicked() && s.OnClosePanel != nil {
-				s.OnClosePanel()
-			}
+			iconButtonSized(
+				iconOpen,
+				func() string { return texts.Get().openInMain },
+				func() string { return texts.Get().openInMain },
+				controlHit, 14,
+			).OnClick(func() {
+				if s.OnOpenMain != nil {
+					s.OnOpenMain()
+				}
+			})
+
+			iconButtonSized(
+				iconClose,
+				func() string { return texts.Get().closePanel },
+				func() string { return texts.Get().closePanel },
+				controlHit, 12,
+			).OnClick(func() {
+				if s.OnClosePanel != nil {
+					s.OnClosePanel()
+				}
+			})
 		})
-		ui.Box(c).Width(340).Height(1).Background(pal.Border)
+		ui.Box().Style(style.Width(wFn), style.Height(1), style.Background(style.Palette.Border))
 	})
 }
 
@@ -599,40 +756,61 @@ func (s *State) panelTop(c *ui.Context, t text, pal Palette, w float32) {
 // 不继承选择、搜索、回收站、编辑或列表状态。
 func NewEdgeState(base *State) *State {
 	if base == nil {
-		return &State{Host: HostEdge, selected: -1}
+		return &State{Host: HostEdge}
+	}
+	entries := base.Entries
+	next := base.Next
+	draft := base.Draft
+	ct := base.ComposerTags
+	tags := base.Tags
+	theme := base.Theme
+	lang := base.Lang
+	unexp := base.UnexportedDays
+	if base.signals != nil {
+		entries = base.signals.entries.Peek()
+		next = base.signals.next.Peek()
+		draft = base.signals.draft.Peek()
+		ct = base.signals.composerTags.Peek()
+		tags = base.signals.tags.Peek()
+		theme = base.signals.theme.Peek()
+		lang = base.signals.lang.Peek()
+		unexp = base.signals.unexportedDays.Peek()
 	}
 	return &State{
-		Entries:      append([]app.EntryView(nil), base.Entries...),
-		Next:         base.Next,
-		Draft:        base.Draft,
-		ComposerTags: append([]model.TagKey(nil), base.ComposerTags...),
-		Tags:         append([]model.Tag(nil), base.Tags...),
-		Now:          base.Now,
-		Theme:        base.Theme,
-		Lang:         base.Lang,
-		Live:         base.Live,
-		Clock:        base.Clock,
-		Actions:      base.Actions,
-		Host:         HostEdge,
-		NativeChrome: base.NativeChrome,
-		selected:     -1,
+		Entries:        append([]app.EntryView(nil), entries...),
+		Next:           next,
+		Draft:          draft,
+		ComposerTags:   append([]model.TagKey(nil), ct...),
+		Tags:           append([]model.Tag(nil), tags...),
+		Now:            base.Now,
+		Theme:          theme,
+		Lang:           lang,
+		Live:           base.Live,
+		Clock:          base.Clock,
+		Actions:        base.Actions,
+		Host:           HostEdge,
+		NativeChrome:   base.NativeChrome,
+		UnexportedDays: unexp,
 	}
 }
 
 // Reload 用一页新数据替换边缘宿主的列表。
 func (s *State) Reload(page app.TimelinePage) {
-	s.Entries = page.Entries
-	s.Next = page.Next
-	s.selected = -1
+	s.setEntries(page.Entries, page.Next)
+	if s.signals != nil {
+		s.signals.selectedID.Set("")
+		s.signals.keyboardNav.Set(false)
+	}
 }
 
 // CanAutoReload 报告当前是否处于常规时间线态，适合静默刷新首屏而不打断用户操作。
 func (s *State) CanAutoReload() bool {
-	return s.edit == nil &&
-		s.trash == nil &&
+	sig := s.sig()
+	return sig.editingID.Peek() == "" &&
+		!sig.trashActive.Peek() &&
 		!s.searchActive() &&
-		!s.search.open &&
-		s.jumpedDay == ""
+		!sig.searchOpen.Peek() &&
+		sig.jumpedDay.Peek() == ""
 }
 
 // ReloadMain 在处于常规时间线态时用最新首屏替换主窗口条目列表。
@@ -640,15 +818,21 @@ func (s *State) ReloadMain(page app.TimelinePage) bool {
 	if !s.CanAutoReload() {
 		return false
 	}
-	s.Entries = page.Entries
-	s.Next = page.Next
-	s.tagsLoaded = false
-	s.daysLoaded = false
-	if !s.keyboardNav {
-		s.selected = -1
+	sig := s.sig()
+	s.setEntries(page.Entries, page.Next)
+	sig.tagsLoaded.Set(false)
+	sig.daysLoaded.Set(false)
+	if !sig.keyboardNav.Peek() {
+		sig.selectedID.Set("")
 	}
 	return true
 }
 
-// FocusComposer 让下一次渲染聚焦速记行；面板打开时用。
-func (s *State) FocusComposer() { s.composer.focusNow = true; s.composer.ring = false }
+// FocusComposer 让边缘速记面板聚焦速记行；面板打开时用。
+func (s *State) FocusComposer() {
+	sig := s.sig()
+	sig.composerExpanded.Set(true)
+	sig.composerRing.Set(false)
+	sig.composerPendingFocus = true
+	sig.composerFocusSeq.Update(func(n uint64) uint64 { return n + 1 })
+}

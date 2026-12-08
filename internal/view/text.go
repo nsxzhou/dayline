@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/model"
 	"github.com/nsxzhou/dayline/locales"
@@ -416,10 +417,64 @@ func prevDay(d model.Day) model.Day {
 	return model.Day(d.Time(time.Local).AddDate(0, 0, -1).Format("2006-01-02"))
 }
 
-// text 返回上一帧解析出的语言文案；回调没有 Context 时也能用。
+// text 返回当前语言对应的文案快照（仅在回调或非响应式逻辑中使用）。
 func (s *State) text() text {
-	if s.uiLang != LangAuto {
-		return textFor(s.uiLang)
+	if s.signals != nil && s.signals.texts != nil {
+		return s.signals.texts.Peek()
 	}
-	return textFor(s.Lang)
+	return textFor(s.currentLang())
+}
+
+func (s *State) currentLang() Lang {
+	if s.signals != nil {
+		if l := s.signals.lang.Peek(); l != LangAuto {
+			return l
+		}
+	} else if s.Lang != LangAuto {
+		return s.Lang
+	}
+	if s.uiLang != LangAuto {
+		return s.uiLang
+	}
+	if c := ui.Current(); c != nil {
+		if loc := c.Locale(); loc != "" {
+			return Lang(loc)
+		}
+	}
+	return Lang(i18n.Locale())
+}
+
+func (s *State) textsMemo(c *ui.Context) *ui.Memo[text] {
+	sig := s.sig()
+	if sig.texts == nil {
+		sig.texts = ui.NewMemoFunc(func() text {
+			l := sig.lang.Get()
+			if l == LangAuto {
+				if loc := c.Locale(); loc != "" {
+					l = Lang(loc)
+				} else {
+					l = Lang(i18n.Locale())
+				}
+			}
+			return textFor(l)
+		}, func(a, b text) bool { return a.lang == b.lang })
+	}
+	return sig.texts
+}
+
+func textsMemoForLocale(c *ui.Context, langOverride *ui.Signal[Lang]) *ui.Memo[text] {
+	return ui.NewMemoFunc(func() text {
+		var l Lang
+		if langOverride != nil {
+			l = langOverride.Get()
+		}
+		if l == LangAuto {
+			if loc := c.Locale(); loc != "" {
+				l = Lang(loc)
+			} else {
+				l = Lang(i18n.Locale())
+			}
+		}
+		return textFor(l)
+	}, func(a, b text) bool { return a.lang == b.lang })
 }

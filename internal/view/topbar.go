@@ -3,8 +3,8 @@ package view
 import (
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nsxzhou/dayline/internal/app"
@@ -12,39 +12,38 @@ import (
 )
 
 type tagEditState struct {
-	tag   model.Tag
-	input string
-	focus bool
-	busy  bool
-	err   string
+	tag model.Tag
 }
 
 type tagMergeState struct {
 	from model.Tag
-	busy bool
 }
 
 func (s *State) topBarHeight(c *ui.Context) float32 {
-	if bar := c.TitleBar(); bar.Height > 0 {
+	if bar := c.TitleBar().Get(); bar.Height > 0 {
 		return bar.Height
 	}
 	return 44
 }
 
-// topBar 是自定义顶栏：左红绿灯留白、严格居中的纯搜索区、右对称三图标（标签筛选 / 日历 / 更多）。
-//
-// 窗口用 hiddenInset，红绿灯由系统画在左侧；内容行直接占满 TitleBar().Height 并垂直居中，
-// 与红绿灯中心线对齐。
-func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32) {
-	if s.trash != nil {
-		s.trashTopBar(c, t, pal, g, w)
-		return
-	}
-	bar := c.TitleBar()
-	barH := s.topBarHeight(c)
-	leftPad := bar.Left + 12
-	if leftPad < 16 {
-		leftPad = 16
+// topBar 是自定义顶栏：在普通时间线/搜索与回收站顶栏之间切换。
+func (s *State) topBar(texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	c := ui.Current()
+	sig := s.sig()
+	ui.Show(sig.trashActive, func() {
+		s.trashTopBar(c, texts, g)
+	}, func() {
+		s.mainTopBar(c, texts, g)
+	})
+}
+
+func (s *State) mainTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
+	sig := s.sig()
+
+	type topLayout struct {
+		barH      float32
+		leftSlotW float32
+		rightW    float32
 	}
 	const (
 		rightPad    = float32(16)
@@ -52,92 +51,74 @@ func (s *State) topBar(c *ui.Context, t text, pal Palette, g geometry, w float32
 		rightIconsW = float32(controlIcon*3) + rightGap*2
 		rightSlotW  = rightIconsW + rightPad
 	)
-	leftSlotW := leftPad
-	rightW := rightSlotW
-	if !g.narrow {
-		sideW := leftPad
-		if rightSlotW > sideW {
-			sideW = rightSlotW
+	slots := ui.NewMemo(func() topLayout {
+		bar := c.TitleBar().Get()
+		barH := bar.Height
+		if barH <= 0 {
+			barH = 44
 		}
-		leftSlotW = sideW
-		rightW = sideW
-	}
-
-	ui.Row(c).Width(w).Height(barH).Background(pal.Paper).DragWindow().
-		AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(leftSlotW).Shrink(0)
-
-		ui.Row(c).Grow(1).Height(barH).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			s.searchTop(c, t, pal, w, leftSlotW, rightW)
-		})
-
-		var filterAnchor, calAnchor ui.Element
-		ui.Row(c).Width(rightW).Height(barH).Shrink(0).Padding(0, rightPad, 0, 0).
-			Justify(ui.End).AlignItems(ui.Center).Gap(rightGap).Children(func() {
-			filterAnchor = s.filterButton(c, t, pal)
-			calAnchor = s.calendarButton(c, t, pal)
-			s.moreButton(c, t, pal)
-		})
-		if s.calendarOpen {
-			s.calendarPopover(c, calAnchor, t, pal)
+		leftPad := bar.Left + 12
+		if leftPad < 16 {
+			leftPad = 16
 		}
-		if s.filterOpen {
-			s.tagPopover(c, filterAnchor, t, pal)
-		} else if s.tagEdit != nil || s.tagMerge != nil {
-			s.tagEdit = nil
-			s.tagMerge = nil
-		}
-	})
-}
-
-// searchTop 是顶栏居中的纯搜索区：可选标签筛选 chip + 搜索框。
-func (s *State) searchTop(c *ui.Context, t text, pal Palette, w, leftW, rightW float32) {
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		chipW := float32(0)
-		if s.filterTag != nil {
-			chipW = s.filterChip(c, t, pal)
-		}
-		avail := w - leftW - rightW - 24
-		base := float32(280)
-		if avail < base {
-			base = avail
-		}
-		if base < 140 {
-			base = 140
-		}
-		fieldW := base - chipW
-		if fieldW < 100 {
-			fieldW = 100
-		}
-		f := ui.SearchField(c, &s.search.input).Width(fieldW).Height(28).FontSize(sizeSmall).
-			Placeholder(t.searchPlaceholder).Label(t.searchLabel)
-		if s.search.focusNow {
-			f.Focus()
-			s.search.focusNow = false
-		}
-		if f.Changed() {
-			if strings.TrimSpace(s.search.input) == "" && s.filterTag == nil {
-				s.clearQuery(c)
-			} else {
-				if !s.search.open {
-					s.search.anchorID = s.firstVisibleEntryID()
-					s.search.open = true
-				}
-				s.search.due = c.Now().Add(searchDelay)
+		leftSlotW := leftPad
+		rightW := rightSlotW
+		if !g.Get().narrow {
+			sideW := leftPad
+			if rightSlotW > sideW {
+				sideW = rightSlotW
 			}
+			leftSlotW = sideW
+			rightW = sideW
 		}
-		s.search.composing = f.Composing()
-		if f.Submitted() && !f.Composing() {
-			s.search.open = true
-			s.search.due = time.Time{}
-			s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
+		return topLayout{barH: barH, leftSlotW: leftSlotW, rightW: rightW}
+	})
+	barH := func() float32 { return slots.Get().barH }
+	leftSlotW := func() float32 { return slots.Get().leftSlotW }
+	rightW := func() float32 { return slots.Get().rightW }
+
+	ui.Watch(sig.filterOpen.Get, func(open, prev bool) {
+		if prev && !open {
+			sig.tagEdit.Set(nil)
+			sig.tagMerge.Set(nil)
 		}
 	})
+
+	ui.Row().
+		Style(
+			style.Width(func() float32 { return g.Get().contentW }),
+			style.Height(barH),
+			style.Background(style.Palette.Background),
+			style.Align(style.Center),
+		).
+		DragWindow().
+		Children(func() {
+			ui.Box().Style(style.Width(leftSlotW), style.NoShrink(true))
+
+			ui.Row().Style(style.Grow(1), style.Height(barH), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+				s.searchTop(c, texts, leftSlotW, rightW)
+			})
+
+			var filterAnchor, calAnchor ui.Element
+			ui.Row().Style(
+				style.Width(rightW),
+				style.Height(barH),
+				style.NoShrink(true),
+				style.Padding(0, rightPad, 0, 0),
+				style.Justify(style.End),
+				style.Align(style.Center),
+				style.Gap(rightGap),
+			).Children(func() {
+				filterAnchor = s.filterButton(texts)
+				calAnchor = s.calendarButton(texts)
+				s.moreButton(texts)
+			})
+			s.calendarPopover(calAnchor, texts)
+			s.tagPopover(filterAnchor, texts)
+		})
 }
 
-// filterChip 是「#标签 ×」；返回它占的宽度。
-func (s *State) filterChip(c *ui.Context, t text, pal Palette) float32 {
-	name := s.filterTag.Name
+func chipDisplayWidth(name string) float32 {
 	w := float32(42)
 	for _, r := range name {
 		if r < 0x80 {
@@ -149,398 +130,575 @@ func (s *State) filterChip(c *ui.Context, t text, pal Palette) float32 {
 	if w > 104 {
 		w = 104
 	}
-	ui.Row(c).Width(w).Height(24).Shrink(0).Clip().Padding(0, 4, 0, 8).MarginEnd(8).Gap(3).Radius(radiusControl).
-		Background(pal.Selection).Border(1, withAlpha(pal.Accent, 0.25)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "#"+name).Grow(1).NoWrap().FontSize(11).TextColor(pal.Ink)
-		x := iconButtonSized(c, pal, iconClose, t.clearTagFilter, t.clearTagFilter, 18, 10)
-		if x.Clicked() {
-			s.setFilter(c, nil)
-		}
-	})
-	return w + 8
+	return w
 }
 
-func (s *State) filterButton(c *ui.Context, t text, pal Palette) ui.Element {
-	tint := pal.Muted
-	if s.filterOpen || s.filterTag != nil {
-		tint = pal.Accent
+// searchTop 是顶栏居中的纯搜索区：可选标签筛选 chip + 搜索框。
+func (s *State) searchTop(c *ui.Context, texts *ui.Memo[text], leftW, rightW func() float32) {
+	sig := s.sig()
+	ui.Row().Style(style.Align(style.Center)).Children(func() {
+		ui.Show(func() bool { return sig.filterTag.Get() != nil }, func() {
+			s.filterChip(texts)
+		})
+
+		fieldW := func() float32 {
+			w := c.Size().Get().Width
+			if w <= 0 {
+				w = 760
+			}
+			chipW := float32(0)
+			if ft := sig.filterTag.Get(); ft != nil {
+				chipW = chipDisplayWidth(ft.Name) + 8
+			}
+			avail := w - leftW() - rightW() - 24
+			base := float32(280)
+			if avail < base {
+				base = avail
+			}
+			if base < 140 {
+				base = 140
+			}
+			fw := base - chipW
+			if fw < 100 {
+				return 100
+			}
+			return fw
+		}
+
+		var f *ui.TextInputElement
+		f = ui.SearchField(sig.searchInput).
+			Placeholder(func() string { return texts.Get().searchPlaceholder }).
+			OnChange(func() {
+				sig.searchComposing = f.Composing()
+				if strings.TrimSpace(sig.searchInput.Peek()) == "" && sig.filterTag.Peek() == nil {
+					s.clearQuery()
+					return
+				}
+				if !sig.searchOpen.Peek() {
+					sig.searchAnchorID = s.firstVisibleEntryID()
+					sig.searchOpen.Set(true)
+				}
+				if f.Composing() {
+					return
+				}
+				s.scheduleSearch(c)
+			}).
+			OnSubmit(func() {
+				if f.Composing() {
+					return
+				}
+				if !sig.searchOpen.Peek() {
+					sig.searchAnchorID = s.firstVisibleEntryID()
+				}
+				sig.searchOpen.Set(true)
+				stopTimer(&sig.searchTimer)
+				s.issueSearch(strings.TrimSpace(sig.searchInput.Peek()), s.searchTagKey(), nil)
+			})
+		f.Style(style.Width(fieldW), style.Height(28), style.FontSize(sizeSmall)).
+			Label(func() string { return texts.Get().searchLabel })
+
+		ui.Watch(sig.searchFocusSeq.Get, func(seq, prev uint64) {
+			if seq > prev {
+				f.Focus()
+			}
+		})
+	})
+}
+
+// filterChip 是「#标签 ×」。
+func (s *State) filterChip(texts *ui.Memo[text]) {
+	sig := s.sig()
+	chipW := func() float32 {
+		if ft := sig.filterTag.Get(); ft != nil {
+			return chipDisplayWidth(ft.Name)
+		}
+		return 42
 	}
-	b := iconButtonTint(c, pal, iconFilter, t.filterByTag, t.filterByTag, controlIcon, 15, tint)
-	if b.Clicked() {
-		s.openFilter(c)
-	}
+	ui.Row().Style(
+		style.Width(chipW),
+		style.Height(24),
+		style.NoShrink(true),
+		style.Overflow(style.Clip),
+		style.Padding(0, 4, 0, 8),
+		style.MarginEnd(8),
+		style.Gap(3),
+		style.Radius(radiusControl),
+		style.Background(style.Palette.Selection),
+		style.BorderWidth(1),
+		style.BorderColor(colAccentBorder),
+		style.Align(style.Center),
+	).Children(func() {
+		ui.Text(func() string {
+			if ft := sig.filterTag.Get(); ft != nil {
+				return "#" + ft.Name
+			}
+			return ""
+		}).Style(style.Grow(1), style.NoWrap(true), style.FontSize(11), style.TextColor(style.Palette.Text))
+
+		iconButtonSized(
+			iconClose,
+			func() string { return texts.Get().clearTagFilter },
+			func() string { return texts.Get().clearTagFilter },
+			18, 10,
+		).OnClick(func() {
+			s.setFilter(nil)
+		})
+	})
+}
+
+func (s *State) filterButton(texts *ui.Memo[text]) ui.Element {
+	sig := s.sig()
+	b := iconButtonTint(
+		iconFilter,
+		func() string { return texts.Get().filterByTag },
+		func() string { return texts.Get().filterByTag },
+		controlIcon, 15,
+		func() style.Color {
+			if sig.filterOpen.Get() || sig.filterTag.Get() != nil {
+				return style.Palette.Accent
+			}
+			return style.Palette.TextMuted
+		},
+	)
+	b.OnClick(func() {
+		if sig.filterOpen.Peek() {
+			sig.filterOpen.Set(false)
+			return
+		}
+		s.openFilter()
+	})
 	return b
 }
 
-func (s *State) moreButton(c *ui.Context, t text, pal Palette) ui.Element {
-	b := iconButton(c, pal, iconMore, t.moreMenu, t.moreMenu)
-	b.Menu(s.moreMenu(c, t))
+func (s *State) moreButton(texts *ui.Memo[text]) ui.Element {
+	b := iconButton(
+		iconMore,
+		func() string { return texts.Get().moreMenu },
+		func() string { return texts.Get().moreMenu },
+	)
+	b.Menu(s.moreMenu(texts))
 	return b
 }
 
 // tagPopover 是标签筛选与管理浮层：右对齐投影面板、内边距搜索框、层级树与未使用清理。
-func (s *State) tagPopover(c *ui.Context, anchor ui.Element, t text, pal Palette) {
+func (s *State) tagPopover(anchor ui.Element, texts *ui.Memo[text]) {
+	sig := s.sig()
 	const (
 		popW   = float32(276)
 		innerW = float32(252)
 	)
-	ui.PopoverBase(c, anchor, &s.filterOpen, func(panel ui.Element) {
-		popoverPanel(panel, anchor, pal).Width(popW).Padding(12).Children(func() {
-			if s.tagEdit != nil {
-				s.tagRenameHeader(c, t, pal, innerW)
-			} else if s.tagMerge != nil {
-				s.tagMergeHeader(c, t, pal, innerW)
-			} else {
-				var in ui.Element
-				inputShell(c, pal, s.filterFocused, innerW, 32, func() {
-					ui.Icon(c, iconSearch).Size(13, 13).TextColor(pal.Muted)
-					in = ui.TextInputBase(c, &s.filterQuery).Grow(1).FontSize(sizeSmall).
-						Placeholder(t.filterTagsPlaceholder).Label(t.filterByTag).
-						PlaceholderColor(withAlpha(pal.Muted, 0.65)).TextColor(pal.Ink)
-					if s.filterQuery != "" {
-						clr := iconButtonSized(c, pal, iconClose, t.clearFilters, t.clearFilters, 18, 10)
-						if clr.Clicked() {
-							s.filterQuery = ""
-							c.Invalidate()
+
+	ui.PopoverBase(anchor, sig.filterOpen, func(panel ui.Element) {
+		panel.Style(stylePopoverPanel, style.Width(popW), style.Padding(12)).Children(func() {
+			ui.Dynamic(func() {
+				if sig.tagEdit.Get() != nil {
+					s.tagRenameHeader(texts, innerW)
+					return
+				}
+				if sig.tagMerge.Get() != nil {
+					s.tagMergeHeader(texts, innerW)
+					return
+				}
+				inputShell(innerW, 32, func() {
+					ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(style.Palette.TextMuted))
+					ui.TextInputBase(sig.filterQuery).
+						Placeholder(func() string { return texts.Get().filterTagsPlaceholder }).
+						Style(style.Grow(1), style.FontSize(sizeSmall), style.PlaceholderColor(colPlaceholder), style.TextColor(style.Palette.Text)).
+						Label(func() string { return texts.Get().filterByTag })
+					ui.Show(func() bool { return sig.filterQuery.Get() != "" }, func() {
+						iconButtonSized(
+							iconClose,
+							func() string { return texts.Get().clearFilters },
+							func() string { return texts.Get().clearFilters },
+							18, 10,
+						).OnClick(func() {
+							sig.filterQuery.Set("")
+						})
+					})
+				})
+			})
+
+			ui.ScrollView().Style(style.Width(innerW), style.MaxHeight(288), style.Padding(8, 0, 0, 0)).Children(func() {
+				ui.Dynamic(func() {
+					t := texts.Get()
+					if !sig.tagsLoaded.Get() {
+						ui.Row().Style(style.Width(innerW), style.Padding(12, 8), style.Gap(8), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							ui.Spinner().Style(style.Width(12), style.Height(12)).Label(t.loadingImage)
+							ui.Text(t.loadingImage).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+						})
+						return
+					}
+					merging := sig.tagMerge.Get()
+					editing := sig.tagEdit.Get()
+					if sig.filterTag.Get() != nil && merging == nil {
+						s.tagClearRow(texts, innerW)
+					}
+					active, unused := filteredTagOverviews(sig.tagOverviews.Get(), sig.filterQuery.Get())
+					if len(active) == 0 && len(unused) == 0 {
+						msg := t.noTags
+						hint := t.noTagsHint
+						if strings.TrimSpace(sig.filterQuery.Get()) != "" {
+							msg = t.noTagMatch
+							hint = ""
+						}
+						ui.Column().Style(style.Width(innerW), style.Padding(18, 8), style.Gap(5), style.Align(style.Center)).Children(func() {
+							ui.Icon(iconFilter).Style(style.Width(16), style.Height(16), style.TextColor(colFilterMutedIcon))
+							ui.Text(msg).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+							if hint != "" {
+								ui.Text(hint).Style(style.FontSize(sizeMicro), style.TextColor(colFilterMutedHint), style.TextAlign(style.Center))
+							}
+						})
+						return
+					}
+					for i := range active {
+						s.tagManageRow(texts, innerW, active[i], false)
+					}
+					if len(unused) > 0 {
+						ui.Box().Style(style.Width(innerW), style.Height(1), style.Background(style.Palette.Border), style.Margin(6, 0, 6, 0))
+						ui.Row().Style(style.Width(innerW), style.Padding(2, 6, 4, 6), style.Align(style.Center)).Children(func() {
+							ui.Text(t.unusedTagsTitle).Style(style.FontSize(sizeMicro), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+						})
+						cleanable := 0
+						for i := range unused {
+							if unused[i].TrashedEntries == 0 {
+								cleanable++
+							}
+							s.tagManageRow(texts, innerW, unused[i], true)
+						}
+						if cleanable > 0 && merging == nil && editing == nil {
+							s.cleanUnusedRow(texts, innerW, cleanable)
 						}
 					}
 				})
-				s.filterFocused = in.Valid() && in.Focused()
-			}
-			ui.Scroll(c).Width(innerW).MaxHeight(288).Padding(8, 0, 0, 0).Children(func() {
-				if !s.tagsLoaded {
-					ui.Row(c).Width(innerW).Padding(12, 8).Gap(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Spinner(c).Size(12, 12).Label(t.loadingImage)
-						ui.Text(c, t.loadingImage).FontSize(sizeMeta).TextColor(pal.Muted)
-					})
-					return
-				}
-				if s.filterTag != nil && s.tagMerge == nil {
-					s.tagClearRow(c, t, pal, innerW)
-				}
-				active, unused := s.filteredTagOverviews()
-				if len(active) == 0 && len(unused) == 0 {
-					msg := t.noTags
-					hint := t.noTagsHint
-					if strings.TrimSpace(s.filterQuery) != "" {
-						msg = t.noTagMatch
-						hint = ""
-					}
-					ui.Column(c).Width(innerW).Padding(18, 8).Gap(5).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, iconFilter).Size(16, 16).TextColor(withAlpha(pal.Muted, 0.55))
-						ui.Text(c, msg).FontSize(sizeSmall).TextColor(pal.Muted).TextAlign(ui.Center)
-						if hint != "" {
-							ui.Text(c, hint).FontSize(sizeMicro).TextColor(withAlpha(pal.Muted, 0.78)).TextAlign(ui.Center)
-						}
-					})
-					return
-				}
-				for i := range active {
-					s.tagManageRow(c, t, pal, innerW, active[i], false)
-				}
-				if len(unused) > 0 {
-					ui.Box(c).Width(innerW).Height(1).Background(pal.Border).MarginY(6)
-					ui.Row(c).Width(innerW).Padding(2, 6, 4, 6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, t.unusedTagsTitle).FontSize(sizeMicro).FontWeight(500).TextColor(pal.Muted)
-					})
-					cleanable := 0
-					for i := range unused {
-						if unused[i].TrashedEntries == 0 {
-							cleanable++
-						}
-						s.tagManageRow(c, t, pal, innerW, unused[i], true)
-					}
-					if cleanable > 0 && s.tagMerge == nil && s.tagEdit == nil {
-						s.cleanUnusedRow(c, t, pal, innerW, cleanable)
-					}
-				}
 			})
 		})
-	})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 6})
 }
 
-func (s *State) tagRenameHeader(c *ui.Context, t text, pal Palette, width float32) {
-	ed := s.tagEdit
-	ui.Column(c).Width(width).Gap(6).Padding(0, 0, 6, 0).Children(func() {
-		ui.Row(c).Width(width).AlignItems(ui.Center).Gap(6).Children(func() {
-			var in ui.Element
+func (s *State) tagRenameHeader(texts *ui.Memo[text], width float32) {
+	sig := s.sig()
+	ui.Column().Style(style.Width(width), style.Gap(6), style.Padding(0, 0, 6, 0)).Children(func() {
+		ui.Row().Style(style.Width(width), style.Align(style.Center), style.Gap(6)).Children(func() {
 			inputW := width - 82
 			if inputW < 100 {
 				inputW = 100
 			}
-			inputShell(c, pal, true, inputW, 30, func() {
-				in = ui.TextInputBase(c, &ed.input).Grow(1).FontSize(sizeSmall).
-					Placeholder(t.renameTagPlaceholder).Label(t.renameTag).
-					PlaceholderColor(withAlpha(pal.Muted, 0.65)).TextColor(pal.Ink)
+			inputShell(inputW, 30, func() {
+				var in *ui.TextInputElement
+				in = ui.TextInputBase(sig.tagEditInput).
+					Placeholder(func() string { return texts.Get().renameTagPlaceholder }).
+					OnChange(func() { sig.tagEditErr.Set("") }).
+					OnSubmit(func() {
+						if !in.Composing() && !sig.tagEditBusy.Peek() {
+							s.submitRenameTag()
+						}
+					})
+				in.Style(style.Grow(1), style.FontSize(sizeSmall), style.PlaceholderColor(colPlaceholder), style.TextColor(style.Palette.Text)).
+					Label(func() string { return texts.Get().renameTag }).
+					AutoFocus()
 			})
-			in.OnChange(func() { ed.err = "" })
-			if ed.focus {
-				in.Focus()
-				ed.focus = false
-			}
-			if in.Submitted() && !in.Composing() && !ed.busy {
-				s.submitRenameTag(c)
-			}
-			save := ui.ButtonBase(c).Height(28).Padding(0, 10).Radius(radiusControl).Label(t.saveEdit)
-			save = primaryHover(save, pal, !ed.busy)
-			save.Children(func() {
-				ui.Text(c, t.saveEdit).FontSize(sizeMeta).FontWeight(500).TextColor(pal.SealText)
+
+			ui.ButtonBase().
+				Style(
+					style.Height(28), style.Padding(0, 10), style.Radius(radiusControl),
+					style.When(func() bool { return !sig.tagEditBusy.Get() }, stylePrimaryHover),
+				).
+				FocusRingOffset(-1).
+				Disabled(sig.tagEditBusy).
+				Label(func() string { return texts.Get().saveEdit }).
+				OnClick(func() {
+					if !sig.tagEditBusy.Peek() {
+						s.submitRenameTag()
+					}
+				}).
+				Children(func() {
+					ui.Text(func() string { return texts.Get().saveEdit }).
+						Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.AccentText))
+				})
+
+			iconButtonSized(
+				iconClose,
+				func() string { return texts.Get().cancelEdit },
+				func() string { return texts.Get().cancelEdit },
+				24, 11,
+			).OnClick(func() {
+				sig.tagEdit.Set(nil)
 			})
-			if save.Clicked() && !ed.busy {
-				s.submitRenameTag(c)
-			}
-			cancel := iconButtonSized(c, pal, iconClose, t.cancelEdit, t.cancelEdit, 24, 11)
-			if cancel.Clicked() {
-				s.tagEdit = nil
-				c.Invalidate()
-			}
 		})
-		if ed.err != "" {
-			ui.Text(c, ed.err).Width(width).FontSize(sizeMicro).TextColor(pal.Danger)
-		}
-		ui.Box(c).Width(width).Height(1).Background(pal.Border)
+
+		ui.Show(func() bool { return sig.tagEditErr.Get() != "" }, func() {
+			ui.Text(sig.tagEditErr).Style(style.Width(width), style.FontSize(sizeMicro), style.TextColor(style.Palette.Danger))
+		})
+		ui.Box().Style(style.Width(width), style.Height(1), style.Background(style.Palette.Border))
 	})
 }
 
-func (s *State) tagMergeHeader(c *ui.Context, t text, pal Palette, width float32) {
-	ui.Column(c).Width(width).Gap(6).Padding(0, 0, 6, 0).Children(func() {
-		ui.Row(c).Width(width).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, t.mergeIntoPrompt(s.tagMerge.from.Name)).Grow(1).FontSize(sizeMeta).
-				LineHeight(1.35).TextColor(pal.Ink)
-			cancel := ui.ButtonBase(c).Height(24).Padding(0, 6).Radius(radiusSmall).Label(t.cancelEdit)
-			cancel = paperHover(cancel, pal, true)
-			cancel.Children(func() {
-				ui.Text(c, t.cancelEdit).FontSize(sizeMeta).TextColor(pal.Muted)
+func (s *State) tagMergeHeader(texts *ui.Memo[text], width float32) {
+	sig := s.sig()
+	ui.Column().Style(style.Width(width), style.Gap(6), style.Padding(0, 0, 6, 0)).Children(func() {
+		ui.Row().Style(style.Width(width), style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(func() string {
+				m := sig.tagMerge.Get()
+				if m == nil {
+					return ""
+				}
+				return texts.Get().mergeIntoPrompt(m.from.Name)
+			}).Style(style.Grow(1), style.FontSize(sizeMeta), style.LineHeight(1.35), style.TextColor(style.Palette.Text))
+
+			ui.ButtonBase().
+				Style(style.Height(24), style.Padding(0, 6), style.Radius(radiusSmall), stylePaperHover).
+				FocusRingOffset(-1).
+				Label(func() string { return texts.Get().cancelEdit }).
+				OnClick(func() { sig.tagMerge.Set(nil) }).
+				Children(func() {
+					ui.Text(func() string { return texts.Get().cancelEdit }).
+						Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+				})
+		})
+		ui.Box().Style(style.Width(width), style.Height(1), style.Background(style.Palette.Border))
+	})
+}
+
+func (s *State) tagClearRow(texts *ui.Memo[text], width float32) {
+	ui.ButtonBase().
+		Style(style.Width(width), style.Height(28), style.Padding(0, 8), style.Radius(radiusControl), stylePaperHover).
+		FocusRingOffset(-1).
+		Label(func() string { return texts.Get().clearFilters }).
+		OnClick(func() { s.setFilter(nil) }).
+		Children(func() {
+			ui.Row().Style(style.Width(width-16), style.Align(style.Center)).Children(func() {
+				ui.Text(func() string { return texts.Get().clearFilters }).
+					Style(style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 			})
-			if cancel.Clicked() {
-				s.tagMerge = nil
-				c.Invalidate()
-			}
 		})
-		ui.Box(c).Width(width).Height(1).Background(pal.Border)
-	})
 }
 
-func (s *State) tagClearRow(c *ui.Context, t text, pal Palette, width float32) {
-	b := ui.ButtonBase(c).Width(width).Height(28).Padding(0, 8).Radius(radiusControl).
-		Label(t.clearFilters).Cursor(ui.CursorPointer)
-	b = paperHover(b, pal, true)
-	b.Children(func() {
-		ui.Row(c).Width(width - 16).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, t.clearFilters).Grow(1).FontSize(sizeSmall).TextColor(pal.Muted)
-		})
-	})
-	if b.Clicked() {
-		s.setFilter(c, nil)
-	}
-}
-
-func (s *State) tagManageRow(c *ui.Context, t text, pal Palette, width float32, o app.TagOverview, isUnused bool) {
+func (s *State) tagManageRow(texts *ui.Memo[text], width float32, o app.TagOverview, isUnused bool) {
+	sig := s.sig()
 	tag := o.Tag
 	depth := strings.Count(tag.Key, "/")
 	label := "#" + tag.Name
-	merging := s.tagMerge != nil
-	isMergeSelf := merging && s.tagMerge.from.ID == tag.ID
-	selected := !merging && s.filterTag != nil && s.filterTag.Key == tag.Key
+	merging := sig.tagMerge.Peek() != nil
+	isMergeSelf := merging && sig.tagMerge.Peek().from.ID == tag.ID
+	hovered := ui.NewSignal(false)
 
-	row := ui.Row(c).Width(width).Height(30).Padding(0, 6, 0, 8).Radius(radiusControl).AlignItems(ui.Center)
-	hovered := row.Hovered()
-	targetBg := ui.Transparent
-	switch {
-	case selected:
-		targetBg = pal.Selection
-	case isMergeSelf:
-		targetBg = pal.Surface
-	case hovered:
-		targetBg = pal.SurfaceHover
+	isSelected := func() bool {
+		if sig.tagMerge.Get() != nil {
+			return false
+		}
+		ft := sig.filterTag.Get()
+		return ft != nil && ft.Key == tag.Key
 	}
-	if bg := row.AnimateColor("tag-tree-bg", targetBg, hoverAnim); bg.A > 0 {
-		row = row.Background(bg)
-	}
+
+	rowEl := ui.Row().
+		Style(
+			style.Width(width), style.Height(30), style.Padding(0, 6, 0, 8),
+			style.Radius(radiusControl), style.Align(style.Center),
+			style.Background(style.Transparent),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.When(func() bool { return isMergeSelf }, style.Background(style.Palette.Surface)),
+			style.When(isSelected, style.Background(style.Palette.Selection)),
+			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+		).
+		OnHover(hovered.Set)
+
 	if !merging && !isMergeSelf {
-		row.ContextMenu(s.tagRowMenu(c, o, t))
+		rowEl.ContextMenu(s.tagRowMenu(o, texts))
 	}
 
-	row.Children(func() {
-		btn := ui.ButtonBase(c).Grow(1).Height(30).Label(label)
-		if !isMergeSelf {
-			btn = btn.Cursor(ui.CursorPointer)
-		} else {
-			btn = btn.Disabled(true)
-		}
+	rowEl.Children(func() {
+		btn := ui.ButtonBase().
+			Style(
+				style.Grow(1), style.Height(30),
+				style.When(func() bool { return !isMergeSelf }, style.Cursor(style.CursorPointer)),
+			).
+			FocusRingOffset(-1).
+			Label(label).
+			Disabled(isMergeSelf)
+
 		if !merging && !isMergeSelf {
-			btn.ContextMenu(s.tagRowMenu(c, o, t))
+			btn.ContextMenu(s.tagRowMenu(o, texts))
 		}
+		if !isMergeSelf {
+			btn.OnClick(func() {
+				if m := sig.tagMerge.Peek(); m != nil {
+					if !sig.tagMergeBusy.Peek() {
+						s.submitMergeTag(m.from, tag)
+					}
+					return
+				}
+				if !isUnused {
+					s.setFilter(&tag)
+				}
+			})
+		}
+
 		btn.Children(func() {
-			ui.Row(c).Fill().AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 				if depth > 0 {
-					ui.Box(c).Width(float32(depth * 14)).Height(16).Draw(func(p *ui.Painter, box ui.Rect) {
-						p.Fill(ui.Rect{X: box.X + box.W - 6, Y: box.Y + 2, W: 1, H: box.H - 4}, pal.Border, 0)
+					ui.Box().Style(style.Width(float32(depth*14)), style.Height(16)).Draw(func(p *ui.Painter, box ui.Rect) {
+						p.Fill(ui.Rect{X: box.X + box.W - 6, Y: box.Y + 2, W: 1, H: box.H - 4}, style.Palette.Border, 0)
 					})
 				}
-				fg := pal.Ink
+				fg := style.Palette.Text
 				if isUnused || isMergeSelf {
-					fg = pal.Muted
+					fg = style.Palette.TextMuted
 				}
-				ui.Text(c, label).Grow(1).SingleLine().TruncateMiddle().FontSize(sizeSmall).TextColor(fg)
+				ui.Text(label).Style(style.Grow(1), style.SingleLine(true), style.FontSize(sizeSmall), style.TextColor(fg)).TruncateMiddle()
 				if isUnused && o.TrashedEntries > 0 {
-					ui.Box(c).Padding(1, 5).Radius(radiusSmall).Background(pal.Surface).Border(1, pal.Border).Children(func() {
-						ui.Text(c, t.trashedOnlyBadge).FontSize(sizeMicro).TextColor(pal.Muted)
+					ui.Box().Style(style.Padding(1, 5), style.Radius(radiusSmall), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+						ui.Text(func() string { return texts.Get().trashedOnlyBadge }).Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 					})
 				} else if o.AliveEntries > 0 {
-					ui.Text(c, strconv.Itoa(o.AliveEntries)).Font(fontMono).FontSize(sizeMicro).TextColor(pal.Muted)
+					ui.Text(strconv.Itoa(o.AliveEntries)).Style(style.Font(fontMono), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 				}
 			})
 		})
-		if btn.Clicked() {
-			if merging {
-				if !isMergeSelf && !s.tagMerge.busy {
-					s.submitMergeTag(c, s.tagMerge.from, tag)
-				}
-				return
-			}
-			if !isUnused {
-				s.setFilter(c, &tag)
-			}
-		}
 
-		if !merging && hovered {
-			more := iconButtonSized(c, pal, iconMore, t.moreActions+" "+label, t.moreActions, 22, 13)
-			more.Menu(s.tagRowMenu(c, o, t))
-		}
+		ui.Show(func() bool { return sig.tagMerge.Get() == nil && hovered.Get() }, func() {
+			more := iconButtonSized(
+				iconMore,
+				func() string { return texts.Get().moreActions + " " + label },
+				func() string { return texts.Get().moreActions },
+				22, 13,
+			)
+			more.Menu(s.tagRowMenu(o, texts))
+		})
 	})
 }
 
-func (s *State) cleanUnusedRow(c *ui.Context, t text, pal Palette, width float32, count int) {
-	label := t.cleanUnusedTags(count)
-	b := ui.ButtonBase(c).Width(width).Height(28).Margin(6, 0, 0, 0).Padding(0, 10).Radius(radiusControl).
-		Label(label)
-	b = filledButtonHover(b, pal, true)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(sizeMeta).FontWeight(500).TextColor(pal.Ink)
-	})
-	if b.Clicked() && s.Actions != nil {
-		s.Actions.CleanUnusedTags(func(removed int, err error) {
-			if err != nil {
-				s.showError(s.text().tagDeleteFailed, nil)
-				c.Invalidate()
+func (s *State) cleanUnusedRow(texts *ui.Memo[text], width float32, count int) {
+	c := ui.Current()
+	sig := s.sig()
+	label := texts.Peek().cleanUnusedTags(count)
+	ui.ButtonBase().
+		Style(style.Width(width), style.Height(28), style.Margin(6, 0, 0, 0), style.Padding(0, 10), style.Radius(radiusControl), styleFilledButtonHover).
+		FocusRingOffset(-1).
+		Label(label).
+		OnClick(func() {
+			if s.Actions == nil {
 				return
 			}
-			s.tagsLoaded = false
-			s.reloadTags(c)
-			if s.OnTagsChanged != nil {
-				s.OnTagsChanged()
-			}
-			if removed > 0 {
-				s.queueToast(s.text().cleanedUnusedTags(removed))
-			}
-			c.Invalidate()
+			s.Actions.CleanUnusedTags(func(removed int, err error) {
+				if err != nil {
+					s.showError(s.text().tagDeleteFailed, nil)
+					return
+				}
+				sig.tagsLoaded.Set(false)
+				s.reloadTags()
+				if s.OnTagsChanged != nil {
+					s.OnTagsChanged()
+				}
+				if removed > 0 {
+					addToast(c, ui.Toast{Title: s.text().cleanedUnusedTags(removed)})
+				}
+			})
+		}).
+		Children(func() {
+			ui.Text(label).Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.Text))
+		})
+}
+
+func (s *State) tagRowMenu(o app.TagOverview, texts *ui.Memo[text]) func(*ui.Menu) {
+	sig := s.sig()
+	return func(m *ui.Menu) {
+		t := texts.Peek()
+		m.Item(t.renameTag).OnClick(func() {
+			sig.tagMerge.Set(nil)
+			sig.tagEditInput.Set(o.Tag.Name)
+			sig.tagEditErr.Set("")
+			sig.tagEditBusy.Set(false)
+			sig.tagEdit.Set(&tagEditState{tag: o.Tag})
+		})
+		m.Item(t.mergeTag).
+			Disabled(len(sig.tagOverviews.Peek()) < 2).
+			OnClick(func() {
+				sig.tagEdit.Set(nil)
+				sig.tagMergeBusy.Set(false)
+				sig.tagMerge.Set(&tagMergeState{from: o.Tag})
+			})
+		m.Separator()
+		m.Item(t.deleteTag).OnClick(func() {
+			s.deleteTag(o)
 		})
 	}
 }
 
-func (s *State) tagRowMenu(c *ui.Context, o app.TagOverview, t text) func(*ui.Menu) {
-	return func(m *ui.Menu) {
-		if m.Item(t.renameTag).Chosen() {
-			s.tagMerge = nil
-			s.tagEdit = &tagEditState{tag: o.Tag, input: o.Tag.Name, focus: true}
-			c.Invalidate()
-		}
-		mergeItem := m.Item(t.mergeTag)
-		if len(s.tagOverviews) < 2 {
-			mergeItem.Disabled(true)
-		}
-		if mergeItem.Chosen() {
-			s.tagEdit = nil
-			s.tagMerge = &tagMergeState{from: o.Tag}
-			c.Invalidate()
-		}
-		m.Separator()
-		if m.Item(t.deleteTag).Chosen() {
-			s.deleteTag(c, o)
-		}
-	}
-}
-
-func (s *State) submitRenameTag(c *ui.Context) {
-	ed := s.tagEdit
-	if ed == nil || ed.busy || s.Actions == nil {
+func (s *State) submitRenameTag() {
+	sig := s.sig()
+	ed := sig.tagEdit.Peek()
+	if ed == nil || sig.tagEditBusy.Peek() || s.Actions == nil {
 		return
 	}
-	norm, err := model.NormalizeTag(ed.input)
+	norm, err := model.NormalizeTag(sig.tagEditInput.Peek())
 	if err != nil {
-		ed.err = s.text().tagRenameFailed
-		c.Invalidate()
+		sig.tagEditErr.Set(s.text().tagRenameFailed)
 		return
 	}
-	ed.busy = true
+	sig.tagEditBusy.Set(true)
 	t := s.text()
 	confirmFmt := t.mergeTagMessage(ed.tag.Name, "%s")
 	s.Actions.RenameTag(ed.tag.ID, norm.Name, t.mergeTagTitle, confirmFmt, t.mergeTagConfirm, t.cancelEdit,
 		func(res app.TagRenameResult, ok bool, err error) {
-			if s.tagEdit == ed {
-				ed.busy = false
+			if sig.tagEdit.Peek() == ed {
+				sig.tagEditBusy.Set(false)
 			}
 			if err != nil {
-				if s.tagEdit == ed {
-					ed.err = s.text().tagRenameFailed
+				if sig.tagEdit.Peek() == ed {
+					sig.tagEditErr.Set(s.text().tagRenameFailed)
 				}
-				c.Invalidate()
 				return
 			}
 			if !ok {
-				c.Invalidate()
 				return
 			}
-			s.tagEdit = nil
+			sig.tagEdit.Set(nil)
 			s.applyTagMappings(res.Mappings)
-			s.tagsLoaded = false
-			s.reloadTags(c)
+			sig.tagsLoaded.Set(false)
+			s.reloadTags()
 			if s.searchActive() {
-				s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
+				s.issueSearch(strings.TrimSpace(sig.searchInput.Peek()), s.searchTagKey(), nil)
 			}
 			if s.OnTagsChanged != nil {
 				s.OnTagsChanged()
 			}
-			c.Invalidate()
 		})
 }
 
-func (s *State) submitMergeTag(c *ui.Context, from, to model.Tag) {
-	if s.tagMerge == nil || s.tagMerge.busy || s.Actions == nil {
+func (s *State) submitMergeTag(from, to model.Tag) {
+	sig := s.sig()
+	if sig.tagMerge.Peek() == nil || sig.tagMergeBusy.Peek() || s.Actions == nil {
 		return
 	}
-	s.tagMerge.busy = true
+	sig.tagMergeBusy.Set(true)
 	t := s.text()
 	s.Actions.MergeTag(from.ID, to.ID, t.mergeTagTitle, t.mergeTagMessage(from.Name, to.Name),
 		t.mergeTagConfirm, t.cancelEdit, func(dst model.Tag, ok bool, err error) {
-			if s.tagMerge != nil {
-				s.tagMerge.busy = false
+			if sig.tagMerge.Peek() != nil {
+				sig.tagMergeBusy.Set(false)
 			}
 			if err != nil {
 				s.showError(s.text().tagMergeFailed, nil)
-				c.Invalidate()
 				return
 			}
 			if !ok {
-				c.Invalidate()
 				return
 			}
-			s.tagMerge = nil
+			sig.tagMerge.Set(nil)
 			s.applyTagMappings([]app.TagMapping{{OldKey: from.Key, NewKey: dst.Key, NewName: dst.Name, Merged: true}})
-			s.tagsLoaded = false
-			s.reloadTags(c)
+			sig.tagsLoaded.Set(false)
+			s.reloadTags()
 			if s.searchActive() {
-				s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
+				s.issueSearch(strings.TrimSpace(sig.searchInput.Peek()), s.searchTagKey(), nil)
 			}
 			if s.OnTagsChanged != nil {
 				s.OnTagsChanged()
 			}
-			c.Invalidate()
 		})
 }
 
-func (s *State) deleteTag(c *ui.Context, o app.TagOverview) {
+func (s *State) deleteTag(o app.TagOverview) {
+	sig := s.sig()
 	if s.Actions == nil {
 		return
 	}
@@ -550,24 +708,22 @@ func (s *State) deleteTag(c *ui.Context, o app.TagOverview) {
 		t.delete, t.cancelEdit, func(ok bool, err error) {
 			if err != nil {
 				s.showError(s.text().tagDeleteFailed, nil)
-				c.Invalidate()
 				return
 			}
 			if !ok {
 				return
 			}
 			s.applyTagDelete(o.Tag.Key)
-			s.tagsLoaded = false
-			s.reloadTags(c)
-			if s.filterTag != nil && s.filterTag.Key == o.Tag.Key {
-				s.setFilter(c, nil)
+			sig.tagsLoaded.Set(false)
+			s.reloadTags()
+			if ft := sig.filterTag.Peek(); ft != nil && ft.Key == o.Tag.Key {
+				s.setFilter(nil)
 			} else if s.searchActive() {
-				s.issueSearch(c, strings.TrimSpace(s.search.input), s.searchTagKey(), nil)
+				s.issueSearch(strings.TrimSpace(sig.searchInput.Peek()), s.searchTagKey(), nil)
 			}
 			if s.OnTagsChanged != nil {
 				s.OnTagsChanged()
 			}
-			c.Invalidate()
 		})
 }
 
@@ -575,41 +731,58 @@ func (s *State) applyTagMappings(mappings []app.TagMapping) {
 	if len(mappings) == 0 {
 		return
 	}
+	sig := s.sig()
 	byOld := make(map[string]app.TagMapping, len(mappings))
 	for _, m := range mappings {
 		byOld[m.OldKey] = m
 	}
-	s.ComposerTags = remapTagKeys(s.ComposerTags, byOld)
-	if s.composer.dirty || len(s.ComposerTags) > 0 {
-		s.composer.dirty = true
+	remappedCT := remapTagKeys(sig.composerTags.Peek(), byOld)
+	s.setComposerTags(remappedCT)
+	if sig.composerDirty || len(remappedCT) > 0 {
+		sig.composerDirty = true
 	}
-	for i := range s.Entries {
-		s.Entries[i].Tags = remapEntryTags(s.Entries[i].Tags, byOld)
+
+	entries := append([]app.EntryView(nil), sig.entries.Peek()...)
+	for i := range entries {
+		entries[i].Tags = remapEntryTags(entries[i].Tags, byOld)
 	}
-	for i := range s.search.entries {
-		s.search.entries[i].Tags = remapEntryTags(s.search.entries[i].Tags, byOld)
+	s.setEntries(entries, sig.next.Peek())
+
+	sEntries := append([]app.EntryView(nil), sig.searchEntries.Peek()...)
+	for i := range sEntries {
+		sEntries[i].Tags = remapEntryTags(sEntries[i].Tags, byOld)
 	}
-	if s.filterTag != nil {
-		if m, ok := byOld[s.filterTag.Key]; ok {
-			updated := *s.filterTag
+	sig.searchEntries.Set(sEntries)
+
+	if ft := sig.filterTag.Peek(); ft != nil {
+		if m, ok := byOld[ft.Key]; ok {
+			updated := *ft
 			updated.Key = m.NewKey
 			updated.Name = m.NewName
-			s.filterTag = &updated
+			sig.filterTag.Set(&updated)
 		}
 	}
 }
 
 func (s *State) applyTagDelete(key string) {
-	s.ComposerTags = filterOutTagKey(s.ComposerTags, key)
-	if len(s.ComposerTags) != len(s.composer.savedTags) {
-		s.composer.dirty = true
+	sig := s.sig()
+	rem := filterOutTagKey(sig.composerTags.Peek(), key)
+	s.setComposerTags(rem)
+	if len(rem) != len(sig.composerSavedTags) {
+		sig.composerDirty = true
 	}
-	for i := range s.Entries {
-		s.Entries[i].Tags = filterOutEntryTag(s.Entries[i].Tags, key)
+
+	entries := append([]app.EntryView(nil), sig.entries.Peek()...)
+	for i := range entries {
+		entries[i].Tags = filterOutEntryTag(entries[i].Tags, key)
 	}
-	for i := range s.search.entries {
-		s.search.entries[i].Tags = filterOutEntryTag(s.search.entries[i].Tags, key)
+	s.setEntries(entries, sig.next.Peek())
+
+	sEntries := append([]app.EntryView(nil), sig.searchEntries.Peek()...)
+	for i := range sEntries {
+		sEntries[i].Tags = filterOutEntryTag(sEntries[i].Tags, key)
 	}
+	sig.searchEntries.Set(sEntries)
 }
 
 func remapTagKeys(list []model.TagKey, byOld map[string]app.TagMapping) []model.TagKey {
@@ -653,9 +826,9 @@ func remapEntryTags(list []model.Tag, byOld map[string]app.TagMapping) []model.T
 
 func filterOutTagKey(list []model.TagKey, key string) []model.TagKey {
 	if len(list) == 0 {
-		return list
+		return nil
 	}
-	out := list[:0]
+	out := make([]model.TagKey, 0, len(list))
 	for _, k := range list {
 		if k.Key != key {
 			out = append(out, k)
@@ -666,7 +839,7 @@ func filterOutTagKey(list []model.TagKey, key string) []model.TagKey {
 
 func filterOutEntryTag(list []model.Tag, key string) []model.Tag {
 	if len(list) == 0 {
-		return list
+		return nil
 	}
 	out := make([]model.Tag, 0, len(list))
 	for _, tg := range list {
@@ -678,23 +851,21 @@ func filterOutEntryTag(list []model.Tag, key string) []model.Tag {
 }
 
 // moreMenu 是主窗口的「更多」菜单。
-func (s *State) moreMenu(c *ui.Context, t text) func(*ui.Menu) {
+func (s *State) moreMenu(texts *ui.Memo[text]) func(*ui.Menu) {
+	sig := s.sig()
 	return func(m *ui.Menu) {
-		if m.Item(t.recycleBin).Chosen() {
-			s.enterTrash(c)
-		}
+		t := texts.Peek()
+		m.Item(t.recycleBin).OnClick(s.enterTrash)
 		exportLabel := t.exportAction
-		if s.UnexportedDays > 0 {
-			exportLabel = t.exportPendingShort(s.UnexportedDays)
+		if n := sig.unexportedDays.Peek(); n > 0 {
+			exportLabel = t.exportPendingShort(n)
 		}
-		if m.Item(exportLabel).Chosen() {
-			s.chooseExport(c)
-		}
+		m.Item(exportLabel).OnClick(s.chooseExport)
 		m.Separator()
-		if m.Item(t.settingsAction).Chosen() {
+		m.Item(t.settingsAction).OnClick(func() {
 			if s.Actions != nil {
 				s.Actions.OpenSettings()
 			}
-		}
+		})
 	}
 }
