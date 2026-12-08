@@ -49,11 +49,11 @@ func main() {
 		render(base.View, 760, 820, filepath.Join(*out, "main-"+suffix+".png"))
 		render(base.View, 480, 600, filepath.Join(*out, "narrow-"+suffix+".png"))
 		scroll := ui.NewTester(base.View, 760, 820)
-		scroll.Scroll(380, 500, 0, 600)
+		scroll.Scroll(ui.Point{X: 380, Y: 500}, 0, 600)
 		scroll.Frame()
 		saveImage(scroll.Image(), filepath.Join(*out, "main-scrolled-"+suffix+".png"))
 		wheel := ui.NewTester(base.View, 760, 820)
-		wheel.Wheel(380, 500, 0, -600)
+		wheel.Wheel(ui.Point{X: 380, Y: 500}, 0, 600, false, 0)
 		wheel.Frame()
 		saveImage(wheel.Image(), filepath.Join(*out, "main-wheel-"+suffix+".png"))
 		keys := ui.NewTester(base.View, 760, 820)
@@ -98,7 +98,7 @@ func main() {
 		edge := view.NewEdgeState(base)
 		render(edge.PanelView, view.EdgePanelW, 800, filepath.Join(*out, "panel-"+suffix+".png"))
 		render(edge.RailView, view.EdgeRailW, view.EdgeRailH, filepath.Join(*out, "rail-"+suffix+".png"))
-		prevT := ui.NewTester(edge.PreviewView, view.EdgePreviewW, edge.PreviewHeight())
+		prevT := ui.NewTester(edge.PreviewView, float32(view.EdgePreviewW), float32(edge.PreviewHeight()))
 		prevT.Frame()
 		saveImage(prevT.Image(), filepath.Join(*out, "preview-"+suffix+".png"))
 
@@ -110,7 +110,7 @@ func main() {
 			{ID: "file-1", EntryID: attBase.Entries[0].Entry.ID, Kind: model.KindFile, OriginalName: "Q4-architecture-notes.pdf", MIME: "application/pdf", SizeBytes: 1_450_000},
 		}
 		attEdge := view.NewEdgeState(attBase)
-		attPrevT := ui.NewTester(attEdge.PreviewView, view.EdgePreviewW, attEdge.PreviewHeight())
+		attPrevT := ui.NewTester(attEdge.PreviewView, float32(view.EdgePreviewW), float32(attEdge.PreviewHeight()))
 		attPrevT.Frame()
 		saveImage(attPrevT.Image(), filepath.Join(*out, "preview-attachments-"+suffix+".png"))
 
@@ -205,8 +205,8 @@ func fixture(now time.Time, dark bool) *view.State {
 	return s
 }
 
-func render(v func(*ui.Context), w, h int, path string) {
-	tt := ui.NewTester(v, w, h)
+func render(v func(), w, h int, path string) {
+	tt := ui.NewTester(v, float32(w), float32(h))
 	saveImage(tt.Image(), path)
 }
 
@@ -230,8 +230,8 @@ type shotsActions struct {
 }
 
 func (shotsActions) Capture(string, []string, []app.Staged, func(app.EntryView, error)) {}
-func (shotsActions) SaveDraft(string, []string, func(error))                          {}
-func (shotsActions) ToggleTask(string, int, bool, func(app.EntryView, error))         {}
+func (shotsActions) SaveDraft(string, []string, func(error))                            {}
+func (shotsActions) ToggleTask(string, int, bool, func(app.EntryView, error))           {}
 func (shotsActions) Edit(string, string, []string, []app.Staged, []string, func(app.EntryView, error)) {
 }
 func (shotsActions) Copy(string, func(app.CopyResult, error))               {}
@@ -293,5 +293,5 @@ func (shotsActions) Thumb(_ model.Attachment, _ int, done func(view.ImageResult)
 	}
 	done(view.ImageResult{Bitmap: ui.NewBitmap(img)})
 }
-func (shotsActions) Exists(model.Attachment, func(bool))            {}
+func (shotsActions) Exists(model.Attachment, func(bool))             {}
 func (shotsActions) AttachmentPath(model.Attachment) (string, error) { return "", nil }
