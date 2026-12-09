@@ -100,11 +100,9 @@ func (s *State) tagRow[W style.NumberValue](texts *ui.Memo[text], width W, tags 
 			ui.Row().Style(
 				style.Align(style.Center),
 				style.Gap(2),
-				style.Padding(2, 4, 2, 7),
+				style.Padding(2, 4, 2, 8),
 				style.Radius(radiusPill),
-				style.Background(style.Palette.Surface),
-				style.BorderWidth(1),
-				style.BorderColor(style.Palette.Border),
+				style.Background(colLightChipBg),
 			).Children(func() {
 				ui.Text("#"+tag.Name).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				iconButtonSized(
@@ -177,15 +175,15 @@ func (s *State) tagInput(texts *ui.Memo[text], tags *ui.Signal[[]model.TagKey], 
 
 	itemStyle := style.Of(
 		style.Padding(6, 10),
-		style.Radius(4),
+		style.Radius(radiusSmall),
 		style.Cursor(style.CursorPointer),
-		style.Hover(style.Background(style.Palette.SurfaceHover)),
-		style.Checked(style.Background(style.Palette.SurfaceHover)),
+		style.Hover(style.Background(colRowHover)),
+		style.Checked(style.Background(style.Palette.Selection)),
 		ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
 	)
 
 	parts.Popup(func(panel ui.Element) {
-		panel.Style(stylePopoverPanel, style.Margin(4, 0, 0, 0), style.Padding(4), style.Radius(radiusControl))
+		panel.Style(stylePopoverPanel, style.Margin(4, 0, 0, 0), style.Padding(4), style.Radius(radiusControl+1))
 		ui.Dynamic(func() {
 			q := strings.TrimSpace(strings.TrimPrefix(parts.Filter(), "#"))
 			chosen := tags.Get()

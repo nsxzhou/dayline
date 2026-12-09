@@ -27,7 +27,7 @@ func addToast(c *ui.Context, t ui.Toast) {
 	}
 }
 
-// errorBarLayer 画在内容之上、对话框之下。
+// errorBarLayer 画在内容之上、对话框之下：去纯红框线，改用浮层阴影卡片 + 左侧状态竖条与图标。
 func (s *State) errorBarLayer(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
 	ui.Show(func() bool {
@@ -41,26 +41,39 @@ func (s *State) errorBarLayer(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 						if w < 280 {
 							return 280
 						}
+						if w > 540 {
+							return 540
+						}
 						return w
 					}),
-					style.MinHeight(40), style.Padding(8, 12), style.Gap(10),
-					style.Background(colSurface2), style.BorderWidth(1), style.BorderColor(style.Palette.Danger),
-					style.Radius(radiusCard), style.Align(style.Center),
+					style.MinHeight(42), style.Padding(8, 10, 8, 12), style.Gap(10),
+					style.Background(colSurface2),
+					style.BorderWidth(1),
+					style.BorderColor(style.Palette.Border),
+					style.Radius(radiusCard),
+					style.Align(style.Center),
 					stylePopoverShadow,
+					style.Enter(style.Opacity(0), style.Y(10)),
+					style.Exit(style.Opacity(0), style.Y(6)),
+					ui.Animate(toastAnim),
 				).Children(func() {
+					ui.Box().Style(style.Width(3), style.Height(18), style.Radius(1.5), style.Background(style.Palette.Danger), style.NoShrink(true))
+					ui.Icon(iconAlert).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Danger), style.NoShrink(true))
+
 					ui.Text(func() string {
 						if e := sig.errBar.Get(); e != nil {
 							return e.message
 						}
 						return ""
-					}).Style(style.Grow(1), style.FontSize(sizeSmall), style.LineHeight(1.4), style.TextColor(style.Palette.Danger)).Role(ui.RoleStatus)
+					}).Style(style.Grow(1), style.FontSize(sizeSmall), style.LineHeight(1.4), style.TextColor(style.Palette.Text)).Role(ui.RoleStatus)
 
 					ui.Show(func() bool {
 						e := sig.errBar.Get()
 						return e != nil && e.retry != nil
 					}, func() {
 						ui.ButtonBase().
-							Style(style.Height(controlHit), style.Padding(0, 8), style.Radius(radiusSmall), stylePaperHover).
+							Style(style.Height(controlHit), style.Padding(0, 10), style.Radius(radiusPill), styleFilledButtonHover).
+							FocusRingOffset(-1).
 							Label(func() string { return texts.Get().retry }).
 							OnClick(func() {
 								e := sig.errBar.Peek()
@@ -71,7 +84,7 @@ func (s *State) errorBarLayer(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 							}).
 							Children(func() {
 								ui.Text(func() string { return texts.Get().retry }).
-									Style(style.FontSize(sizeSmall), style.FontWeight(600), style.TextColor(style.Palette.Text))
+									Style(style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
 							})
 					})
 
@@ -79,7 +92,7 @@ func (s *State) errorBarLayer(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 						iconClose,
 						func() string { return texts.Get().dismiss },
 						func() string { return texts.Get().dismiss },
-						controlHit, 12,
+						controlHit, 11,
 					).OnClick(func() {
 						sig.errBar.Set(nil)
 					})

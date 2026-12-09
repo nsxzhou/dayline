@@ -22,6 +22,10 @@ var (
 	iconCheck     = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 	iconTrash     = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M6.5 7l1 13h9l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 	iconCalendar  = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 3.5V6.5M16 3.5V6.5M3.5 9.5h17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`)
+	iconExport    = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4v10M8.5 7.5 12 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`)
+	iconEntryDoc  = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 4.5h9l3.5 3.5V19.5H6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.5 4.5V8.5H18.5M9 12h6M9 15.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`)
+	iconAlert     = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 8.2v4.6M12 16h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`)
+	iconEdit      = parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4.5 19.5h4.2l10-10a1.5 1.5 0 0 0 0-2.1l-2.1-2.1a1.5 1.5 0 0 0-2.1 0l-10 10v4.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 6.8l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`)
 )
 
 func parseIcon(s string) *ui.SVG { return ui.MustParseSVG([]byte(s)) }
@@ -42,17 +46,21 @@ var (
 	)
 	styleTextBtn = style.Of(
 		style.Height(controlHit),
-		style.Padding(0, 4),
-		style.Radius(radiusSmall),
+		style.Padding(0, 8),
+		style.Radius(radiusPill),
 		style.Cursor(style.CursorPointer),
-		style.Pressed(style.Scale(0.97)),
-		ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}),
+		style.Align(style.Center),
+		style.Background(colLightChipBg),
+		style.Hover(style.Background(colLightChipHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed), style.Scale(0.97)),
+		ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: hoverAnim}),
 	)
 	styleTextBtnLabel = style.Of(
 		style.FontSize(sizeSmall),
+		style.FontWeight(style.Medium),
 		style.TextColor(style.Palette.TextMuted),
-		style.GroupHover(style.TextColor(style.Palette.Text), style.Underline(true)),
-		style.GroupFocusWithin(style.TextColor(style.Palette.Text), style.Underline(true)),
+		style.GroupHover(style.TextColor(style.Palette.Text)),
+		style.GroupFocusWithin(style.TextColor(style.Palette.Text)),
 		ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
 	)
 )
@@ -83,7 +91,7 @@ func iconButtonTint[L, T ui.StringValue, C style.ColorValue](svg *ui.SVG, label 
 	return b
 }
 
-// textButton 是纸面上的文字按钮：没有底色，hover 平滑过渡到墨色并出现下划线。
+// textButton 是轻量胶囊文字动作按钮：带柔和微底色与悬停提亮，让可点链接一眼可辨。
 func textButton[L, T ui.StringValue](label L, text T) ui.Element {
 	b := ui.ButtonBase().Group().Style(styleTextBtn).FocusRingOffset(-1).Label(label)
 	b.Children(func() {

@@ -213,8 +213,8 @@ func (s *State) trashEmptyRow(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[ge
 				style.Justify(style.Center),
 				style.Gap(8),
 			).Children(func() {
-				ui.Spinner().Style(style.Width(14), style.Height(14)).Label(func() string { return texts.Get().loadingImage })
-				ui.Text(func() string { return texts.Get().loadingImage }).
+				ui.Spinner().Style(style.Width(14), style.Height(14)).Label(func() string { return texts.Get().loading })
+				ui.Text(func() string { return texts.Get().loading }).
 					Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			})
 		}, func() {
@@ -224,19 +224,18 @@ func (s *State) trashEmptyRow(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[ge
 				style.Align(style.Center),
 				style.Justify(style.Center),
 			).Children(func() {
-				ui.Text(func() string { return texts.Get().emptyTrash }).
-					Style(
-						style.Width(func() float32 { return g.Get().bodyW }),
-						style.TextAlign(style.Center),
-						style.FontSize(14), style.LineHeight(1.6),
-						style.TextColor(style.Palette.TextMuted),
-					).Role(ui.RoleStatus)
+				emptyStateBlock(
+					func() float32 { return g.Get().bodyW },
+					iconTrash,
+					func() string { return texts.Get().emptyTrash },
+					nil, nil,
+				)
 			})
 		})
 	})
 }
 
-// trashEntryRow 是回收站里的一条记录：灰色正文、附件计数、标签与行内操作。
+// trashEntryRow 是回收站里的一条记录：对齐左侧等宽时间槽与动态脊线，柔和警示徽标与胶囊操作。
 func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry], sel *ui.Selector[string], listEl *ui.ListElement[row, string]) {
 	sig := s.sig()
 	ev := r.entry
@@ -246,11 +245,11 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 	selected := func() bool { return sel.Is(id) }
 
 	rowBg := ui.AnimateColorTo(func() style.Color {
-		if selected() {
-			return style.Palette.Selection
-		}
 		if hovered.Get() {
 			return colRowHover
+		}
+		if selected() {
+			return colKeyboardBg
 		}
 		return style.Transparent
 	}, rowHoverAnim)
@@ -274,11 +273,19 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			curG := g.Peek()
 			p.Fill(box, style.Palette.Background, 0)
+			hl := rowHighlightRect(box, curG)
 			if bg := rowBg.Peek(); bg.A > 0 {
-				p.Fill(rowHighlightRect(box, curG), bg, 10)
+				p.Fill(hl, bg, radiusCard)
+			}
+			if sig.selectedID.Peek() == id && listEl != nil && listEl.FocusWithin() {
+				barH := hl.H - 16
+				if barH < 14 {
+					barH = hl.H - 8
+				}
+				p.Fill(ui.Rect{X: hl.X + 2, Y: hl.Y + (hl.H-barH)/2, W: 2.5, H: barH}, style.Palette.Accent, 1.25)
 			}
 			x := box.X + curG.spineX
-			y := box.Y + curG.rowPadY + 10
+			y := box.Y + curG.rowPadY + curG.bodyLineH()/2
 			if r.hasSpine {
 				if r.spineTop {
 					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, style.Palette.Border, 0)
@@ -288,11 +295,6 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 				}
 			}
 			p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor.Peek(), 2.5)
-		}).
-		DrawOver(func(p *ui.Painter, box ui.Rect) {
-			if sig.selectedID.Peek() == id && listEl != nil && listEl.FocusWithin() {
-				p.Border(rowHighlightRect(box, g.Peek()), colKeyboardRing, 1.5, 10)
-			}
 		}).
 		OnHover(hovered.Set).
 		OnClick(func() {
@@ -314,41 +316,35 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 	})
 
 	rowEl.Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bodyX }))
+		ui.Show(func() bool { return g.Get().timePadL > 0 }, func() {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
+		})
+		ui.Column().Style(
+			style.Width(func() float32 { return g.Get().timeSlot }),
+			style.Padding(func() style.Edges {
+				return style.Pad((g.Get().bodyLineH()-sizeMeta)/2, 0, 0, 0)
+			}),
+		).Children(func() {
+			ui.Text(func() string {
+				return s.trashClock(ev, s.timeFormat(), texts.Get().lang)
+			}).Style(
+				styleMonoNum,
+				style.Width(func() float32 { return g.Get().timeSlot }),
+				style.TextAlign(style.End), style.NoWrap(true),
+				style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
+			)
+		})
+		ui.Box().Style(style.Width(func() float32 {
+			curG := g.Get()
+			return curG.bodyX - curG.timePadL - curG.timeSlot
+		}))
+
 		ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(5)).Children(func() {
-			ui.Row().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Height(20), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(func() string {
-					return s.trashClock(ev, s.timeFormat(), texts.Get().lang)
-				}).Style(style.NoWrap(true), style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
-
-				ui.Show(func() bool { return cleanableEntry(ev, s.nowAtSig()) }, func() {
-					ui.Box().Style(style.Padding(1, 6), style.Radius(radiusSmall), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
-						ui.Text(func() string { return texts.Get().cleanable }).Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+			ui.Show(func() bool { return cleanableEntry(ev, s.nowAtSig()) }, func() {
+				ui.Row().Style(style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Padding(2, 7), style.Radius(radiusPill), style.Background(colWarnBg)).Children(func() {
+						ui.Text(func() string { return texts.Get().cleanable }).Style(style.FontSize(sizeMicro), style.FontWeight(style.Medium), style.TextColor(style.Palette.Warning))
 					})
-				})
-
-				ui.Box().Style(style.Grow(1))
-
-				ui.Show(func() bool { return selected() || hovered.Get() }, func() {
-					ui.ButtonBase().
-						Style(style.Height(22), style.Padding(0, 8), style.Radius(radiusSmall), stylePaperHover).
-						FocusRingOffset(-1).
-						Label(func() string { return texts.Get().restore }).
-						OnClick(func() { s.restoreFromTrash(ev) }).
-						Children(func() {
-							ui.Text(func() string { return texts.Get().restore }).
-								Style(style.FontSize(11), style.FontWeight(500), style.TextColor(style.Palette.Text))
-						})
-
-					ui.ButtonBase().
-						Style(style.Height(22), style.Padding(0, 8), style.Radius(radiusSmall), stylePaperHover).
-						FocusRingOffset(-1).
-						Label(func() string { return texts.Get().deletePermanently }).
-						OnClick(func() { s.purgeFromTrash(ev) }).
-						Children(func() {
-							ui.Text(func() string { return texts.Get().deletePermanently }).
-								Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
-						})
 				})
 			})
 
@@ -359,6 +355,13 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 					}
 					return firstLines(ev.Entry.Body, 2)
 				}).Style(
+					style.Width(func() float32 {
+						curG := g.Get()
+						if curG.narrow {
+							return curG.bodyW - 96
+						}
+						return curG.bodyW - 116
+					}),
 					style.FontSize(func() float32 { return g.Get().bodySize }),
 					style.LineHeight(func() float32 { return g.Get().bodyLH }),
 					style.TextColor(style.Palette.TextMuted),
@@ -366,18 +369,67 @@ func (s *State) trashEntryRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry],
 			}
 
 			if len(ev.Attachments) > 0 || len(ev.Tags) > 0 {
-				ui.Row().Style(style.Wrap(true), style.GapX(6), style.GapY(4)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.GapX(6), style.GapY(4), style.Align(style.Center)).Children(func() {
 					if n := len(ev.Attachments); n > 0 {
 						ui.Text(func() string { return texts.Get().attachments(n) }).
-							Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+							Style(styleTabularNum, style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					}
 					for _, tag := range ev.Tags {
-						ui.Box().Style(style.Padding(1, 6), style.Radius(radiusPill), style.Background(style.Palette.Surface)).Children(func() {
+						ui.Box().Style(style.Padding(2, 7), style.Radius(radiusPill), style.Background(colLightChipBg)).Children(func() {
 							ui.Text("#"+tag.Name).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 						})
 					}
 				})
 			}
+		})
+
+		ui.Box().Style(style.Width(func() float32 { return g.Get().rightGutter() }))
+
+		ui.Show(func() bool { return selected() || hovered.Get() }, func() {
+			ui.Row().Style(
+				style.Position(style.Absolute),
+				style.Top(func() float32 { return g.Get().rowPadY - 3 }),
+				style.Right(func() float32 { return g.Get().rightGutter() + 8 }),
+				style.Padding(2, 4),
+				style.Gap(4),
+				style.Radius(radiusControl),
+				style.Background(colSurface2),
+				style.BorderWidth(1),
+				style.BorderColor(style.Palette.Border),
+				style.Shadow(
+					style.BoxShadow{Y: 2, Blur: 8, Color: colCardShadow},
+					style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true},
+				),
+				style.Align(style.Center),
+				style.Enter(style.Opacity(0)),
+				ui.Animate(&ui.Transition{Opacity: true, Animation: hoverAnim}),
+			).Children(func() {
+				ui.ButtonBase().
+					Style(style.Height(22), style.Padding(0, 8), style.Radius(radiusSmall), stylePaperHover).
+					FocusRingOffset(-1).
+					Label(func() string { return texts.Get().restore }).
+					OnClick(func() { s.restoreFromTrash(ev) }).
+					Children(func() {
+						ui.Text(func() string { return texts.Get().restore }).
+							Style(style.FontSize(11), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
+					})
+
+				ui.ButtonBase().
+					Style(
+						style.Height(22), style.Padding(0, 8), style.Radius(radiusSmall),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(colDangerHoverBg)),
+						style.Pressed(style.Background(style.Palette.SurfacePressed), style.Scale(0.97)),
+						ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: hoverAnim}),
+					).
+					FocusRingOffset(-1).
+					Label(func() string { return texts.Get().deletePermanently }).
+					OnClick(func() { s.purgeFromTrash(ev) }).
+					Children(func() {
+						ui.Text(func() string { return texts.Get().deletePermanently }).
+							Style(style.FontSize(11), style.FontWeight(style.Medium), style.TextColor(style.Palette.Danger))
+					})
+			})
 		})
 	})
 	_ = sig
@@ -502,9 +554,15 @@ func (s *State) cleanUpTrash() {
 		})
 }
 
-// trashTopBar 是回收站视图的顶栏：返回、标题、可清理计数、清理与更多。
+// trashTopBar 是回收站视图的全宽顶栏：返回、标题、可清理微徽标、清理按钮与更多。
 func (s *State) trashTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
+	winW := func() float32 {
+		if w := c.Size().Get().Width; w > 0 {
+			return w
+		}
+		return 760
+	}
 	barH := func() float32 { return s.topBarHeight(c) }
 	leftPad := func() float32 {
 		l := c.TitleBar().Get().Left + 12
@@ -516,10 +574,11 @@ func (s *State) trashTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geom
 
 	ui.Row().
 		Style(
-			style.Width(func() float32 { return g.Get().contentW }),
+			style.Width(winW),
 			style.Height(barH),
 			style.Background(style.Palette.Background),
 			style.Align(style.Center),
+			style.Gap(6),
 			style.Padding(func() style.Edges {
 				return style.Pad(0, 16, 0, leftPad())
 			}),
@@ -537,7 +596,7 @@ func (s *State) trashTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geom
 			).OnClick(s.exitTrash)
 
 			ui.Text(func() string { return texts.Get().recycleBin }).
-				Style(style.Padding(0, 0, 0, 6), style.FontSize(14), style.FontWeight(600), style.TextColor(style.Palette.Text))
+				Style(style.NoWrap(true), style.FontSize(14), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 
 			ui.Box().Style(style.Grow(1))
 
@@ -546,19 +605,21 @@ func (s *State) trashTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geom
 			})
 
 			ui.Show(func() bool { return cleanCount.Get() > 0 && !g.Get().narrow }, func() {
-				ui.Text(func() string { return texts.Get().cleanableCount(cleanCount.Get()) }).
-					Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted), style.Padding(0, 8, 0, 8))
+				ui.Box().Style(style.NoShrink(true), style.Padding(3, 8), style.Radius(radiusPill), style.Background(colWarnBg)).Children(func() {
+					ui.Text(func() string { return texts.Get().cleanableCount(cleanCount.Get()) }).
+						Style(styleTabularNum, style.NoWrap(true), style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(style.Palette.Warning))
+				})
 			})
 
 			ui.Show(func() bool { return cleanCount.Get() > 0 }, func() {
 				ui.ButtonBase().
-					Style(style.Height(controlHit), style.Padding(0, 8), style.Radius(radiusSmall), stylePaperHover).
+					Style(style.NoShrink(true), style.Height(controlButton-2), style.Padding(0, 10), style.Radius(radiusControl), styleFilledButtonHover).
 					FocusRingOffset(-1).
 					Label(func() string { return texts.Get().cleanUp }).
 					OnClick(s.cleanUpTrash).
 					Children(func() {
 						ui.Text(func() string { return texts.Get().cleanUp }).
-							Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.Text))
+							Style(style.NoWrap(true), style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
 					})
 			})
 

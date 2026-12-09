@@ -250,7 +250,14 @@ func (s *State) composerTray(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 				name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
 			})
 		}
-		s.tray(texts, func() float32 { return g.Get().bodyW }, items)
+		trayW := func() float32 {
+			curG := g.Get()
+			if curG.panel {
+				return curG.bandW() - 24
+			}
+			return curG.bandW() - 36
+		}
+		s.tray(texts, trayW, items)
 	})
 }
 
@@ -293,7 +300,7 @@ func (s *State) editTray(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 				name: d.staged.OriginalName, kind: d.staged.Kind, att: &att, remove: remove,
 			})
 		}
-		s.tray(texts, func() float32 { return g.Get().bodyW - 24 }, items)
+		s.tray(texts, func() float32 { return g.Get().bodyW - 26 }, items)
 	})
 }
 
@@ -353,7 +360,7 @@ func (s *State) tray[W style.NumberValue](texts *ui.Memo[text], width W, items [
 
 func (s *State) trayCell(texts *ui.Memo[text], it trayItem) {
 	box := ui.Box().Style(
-		style.Width(48), style.Height(48), style.Radius(4),
+		style.Width(48), style.Height(48), style.Radius(radiusControl),
 		style.Background(style.Palette.Surface),
 		style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 		style.Overflow(style.Clip),
@@ -450,7 +457,7 @@ func (s *State) imageGrid(imgs []model.Attachment, texts *ui.Memo[text], g *ui.M
 					if st.Bitmap != nil {
 						ui.Image(st.Bitmap).Fit(ui.Cover).Style(style.Width(cw), style.Height(ch), style.AspectRatio(cw/ch))
 					} else {
-						s.imagePlaceholder(t.loadingImage, cw, ch)
+						s.imagePlaceholder(t.loading, cw, ch)
 					}
 					if i == 3 && len(imgs) > 4 {
 						ui.Column().Style(
@@ -467,7 +474,7 @@ func (s *State) imageGrid(imgs []model.Attachment, texts *ui.Memo[text], g *ui.M
 
 			if g.Peek().preview {
 				ui.Box().Style(
-					style.Width(cellW), style.Height(cellH), style.Radius(radiusSmall),
+					style.Width(cellW), style.Height(cellH), style.Radius(radiusControl),
 					style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
 				).Children(renderCell)
 				continue
@@ -475,9 +482,11 @@ func (s *State) imageGrid(imgs []model.Attachment, texts *ui.Memo[text], g *ui.M
 
 			ui.ButtonBase().
 				Style(
-					style.Width(cellW), style.Height(cellH), style.Radius(radiusSmall),
+					style.Width(cellW), style.Height(cellH), style.Radius(radiusControl),
 					style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
 					style.Cursor(style.CursorPointer),
+					style.Hover(style.BorderColor(style.Palette.BorderStrong)),
+					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
 				).
 				Label(func() string { return texts.Get().previewImage(att.OriginalName) }).
 				OnClick(func() { s.openPreview(imgs, i) }).
@@ -511,7 +520,7 @@ func (s *State) singleImage(imgs []model.Attachment, texts *ui.Memo[text], g *ui
 			s.imagePlaceholder(t.imageFailed, curG.bodyW, placeholderH)
 			return
 		case st.Bitmap == nil:
-			s.imagePlaceholder(t.loadingImage, curG.bodyW, loadingH)
+			s.imagePlaceholder(t.loading, curG.bodyW, loadingH)
 			return
 		}
 		nw, nh := ui.ImageSize(st.Bitmap)
@@ -522,7 +531,7 @@ func (s *State) singleImage(imgs []model.Attachment, texts *ui.Memo[text], g *ui
 		}
 		if isPreview {
 			ui.Box().Style(
-				style.Width(w), style.Height(h), style.Radius(radiusSmall),
+				style.Width(w), style.Height(h), style.Radius(radiusControl),
 				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
 			).Children(func() {
 				ui.Image(st.Bitmap).Fit(ui.Contain).Style(style.Width(w), style.Height(h))
@@ -531,9 +540,11 @@ func (s *State) singleImage(imgs []model.Attachment, texts *ui.Memo[text], g *ui
 		}
 		ui.ButtonBase().
 			Style(
-				style.Width(w), style.Height(h), style.Radius(radiusSmall),
+				style.Width(w), style.Height(h), style.Radius(radiusControl),
 				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip),
 				style.Cursor(style.CursorPointer),
+				style.Hover(style.BorderColor(style.Palette.BorderStrong)),
+				ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
 			).
 			Label(t.previewImage(att.OriginalName)).
 			OnClick(func() { s.openPreview(imgs, 0) }).
@@ -545,9 +556,8 @@ func (s *State) singleImage(imgs []model.Attachment, texts *ui.Memo[text], g *ui
 
 func (s *State) imagePlaceholder(msg string, w, h float32) {
 	ui.Row().Style(
-		style.Width(w), style.Height(h), style.Radius(4),
-		style.Background(colSurface2),
-		style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Width(w), style.Height(h), style.Radius(radiusControl),
+		style.Background(colLightChipBg),
 		style.Align(style.Center), style.Justify(style.Center),
 	).Children(func() {
 		ui.Text(msg).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
@@ -580,9 +590,9 @@ func (s *State) fileRow(att model.Attachment, texts *ui.Memo[text], g *ui.Memo[g
 
 	ui.Show(missingSig, func() {
 		ui.Row().Style(
-			style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8),
-			style.Radius(radiusControl), style.Background(colSurface2),
-			style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center),
+			style.Width(bodyW), style.Height(rowH), style.Padding(0, 12), style.Gap(8),
+			style.Radius(radiusControl), style.Background(colLightChipBg),
+			style.Align(style.Center),
 		).Children(func() {
 			fileGlyph()
 			ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TruncateMiddle()
@@ -592,24 +602,24 @@ func (s *State) fileRow(att model.Attachment, texts *ui.Memo[text], g *ui.Memo[g
 		if isPreview {
 			ui.Row().Style(
 				style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8),
-				style.Radius(radiusControl), style.Background(style.Palette.Surface),
-				style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center),
+				style.Radius(radiusControl), style.Background(colLightChipBg),
+				style.Align(style.Center),
 			).Children(func() {
 				fileGlyph()
 				ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(12.5), style.TextColor(style.Palette.Text), style.SingleLine(true)).TruncateMiddle()
-				ui.Text(sizeLabel(att.SizeBytes)).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+				ui.Text(sizeLabel(att.SizeBytes)).Style(styleMonoNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 			})
 			return
 		}
 		ui.ButtonBase().
-			Style(style.Width(bodyW), style.Height(rowH), style.Padding(0, 10), style.Gap(8), style.Radius(radiusControl), style.Align(style.Center), styleFilledButtonHover).
+			Style(style.Width(bodyW), style.Height(rowH), style.Padding(0, 12), style.Gap(8), style.Radius(radiusControl), style.Align(style.Center), styleFilledButtonHover).
 			FocusRingOffset(-1).
 			Label(func() string { return texts.Get().openFile(att.OriginalName) }).
 			OnClick(func() { s.openAttachment(att) }).
 			Children(func() {
 				fileGlyph()
 				ui.Text(att.OriginalName).Style(style.Grow(1), style.FontSize(13), style.TextColor(style.Palette.Text), style.SingleLine(true)).TruncateMiddle()
-				ui.Text(sizeLabel(att.SizeBytes)).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+				ui.Text(sizeLabel(att.SizeBytes)).Style(styleMonoNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 			})
 	})
 }
@@ -689,7 +699,7 @@ func (s *State) openPreview(atts []model.Attachment, index int) {
 	sig.previewOpen.Set(true)
 }
 
-// previewLayer 是窗口内的灯箱：深色背板、居中图片、上一张/下一张。
+// previewLayer 是窗口内的沉浸式灯箱：深邃背板、大画幅图片、悬浮页码与图标翻页胶囊。
 func (s *State) previewLayer(texts *ui.Memo[text]) {
 	c := ui.Current()
 	sig := s.sig()
@@ -718,9 +728,9 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 			if h <= 0 {
 				h = 820
 			}
-			maxW := w - 64
-			if maxW > 960 {
-				maxW = 960
+			maxW := w - 48
+			if maxW > 980 {
+				maxW = 980
 			}
 			if maxW < 320 {
 				maxW = 320
@@ -728,14 +738,14 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 			return previewDims{
 				maxW:   maxW,
 				innerW: maxW - 32,
-				imageH: max(float32(200), h-220),
+				imageH: max(float32(220), h-190),
 			}
 		})
 		maxWFn := func() float32 { return dims.Get().maxW }
 		innerWFn := func() float32 { return dims.Get().innerW }
 
 		backdrop.Style(style.Background(colScrimStrong))
-		panel.Style(styleModalPanel, style.Width(maxWFn), style.Padding(16), style.Gap(10)).
+		panel.Style(styleModalPanel, style.Width(maxWFn), style.Padding(16), style.Gap(12)).
 			Label(func() string { return texts.Get().imagePreview }).
 			Children(func() {
 				ui.Row().Style(style.Width(innerWFn), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -746,17 +756,19 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 							return ""
 						}
 						return atts[idx].OriginalName
-					}).Style(style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TruncateMiddle()
+					}).Style(style.Grow(1), style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text), style.SingleLine(true)).TruncateMiddle()
 
-					ui.Text(func() string {
-						return fmt.Sprintf("%d / %d", sig.previewIndex.Get()+1, len(sig.previewAtts.Get()))
-					}).Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+					ui.Box().Style(style.Padding(2, 8), style.Radius(radiusPill), style.Background(colLightChipBg)).Children(func() {
+						ui.Text(func() string {
+							return fmt.Sprintf("%d / %d", sig.previewIndex.Get()+1, len(sig.previewAtts.Get()))
+						}).Style(styleMonoNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+					})
 
 					iconButtonSized(
 						iconClose,
 						func() string { return texts.Get().closePreview },
 						func() string { return texts.Get().closePreview },
-						controlHit, 12,
+						controlIcon, 13,
 					).OnClick(func() {
 						sig.previewOpen.Set(false)
 					})
@@ -773,35 +785,43 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 					att := atts[idx]
 					imgSig := s.imageForSig(att, previewEdge)
 					st := imgSig.Get()
-					areaH := float32(240)
+					areaH := float32(260)
 					var dw, dh float32
 					if st.Bitmap != nil {
 						nw, nh := ui.ImageSize(st.Bitmap)
 						dw, dh = fitImage(nw, nh, d.innerW, d.imageH)
 						areaH = dh
 					}
-					ui.Column().Style(style.Width(d.innerW), style.Height(areaH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Column().Style(
+						style.Width(d.innerW), style.Height(areaH),
+						style.Align(style.Center), style.Justify(style.Center),
+						style.Radius(radiusControl), style.Overflow(style.Clip),
+					).Children(func() {
 						switch {
 						case st.Bitmap != nil:
 							ui.Image(st.Bitmap).Fit(ui.Contain).Style(style.Width(dw), style.Height(dh))
 						case st.Missing:
-							ui.Text(t.fileMissing).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+							emptyStateBlock(d.innerW, iconAlert, func() string { return t.fileMissing }, nil, nil)
 						case st.Failed:
-							ui.Text(t.imageFailed).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+							emptyStateBlock(d.innerW, iconAlert, func() string { return t.imageFailed }, nil, nil)
 						default:
-							ui.Text(t.loadingImage).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+							ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+								ui.Spinner().Style(style.Width(14), style.Height(14)).Label(t.loading)
+								ui.Text(t.loading).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+							})
 						}
 					})
 				})
 
-				ui.Row().Style(style.Width(innerWFn), style.Justify(style.Center), style.Align(style.Center), style.Gap(12)).Children(func() {
+				ui.Row().Style(style.Width(innerWFn), style.Justify(style.Center), style.Align(style.Center), style.Gap(10)).Children(func() {
 					prevDisabled := func() bool { return sig.previewIndex.Get() <= 0 }
 					nextDisabled := func() bool { return sig.previewIndex.Get() >= len(sig.previewAtts.Get())-1 }
 
 					ui.ButtonBase().
 						Style(
-							style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
-							style.When(func() bool { return !prevDisabled() }, stylePaperHover),
+							style.Height(controlButton), style.Padding(0, 12, 0, 10), style.Radius(radiusControl),
+							style.When(func() bool { return !prevDisabled() }, styleFilledButtonHover),
+							style.When(prevDisabled, style.Background(colLightChipBg)),
 						).
 						FocusRingOffset(-1).
 						Label(func() string { return texts.Get().prevImage }).
@@ -812,22 +832,31 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 							}
 						}).
 						Children(func() {
-							ui.Text(func() string { return texts.Get().prevImage }).
-								Style(
-									style.FontSize(sizeSmall), style.FontWeight(500),
-									style.TextColor(func() style.Color {
-										if prevDisabled() {
-											return colDisabledArrow2
-										}
-										return style.Palette.Text
-									}),
-								)
+							ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+								ui.Icon(iconChevronL).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color {
+									if prevDisabled() {
+										return colDisabledArrow2
+									}
+									return style.Palette.Text
+								}))
+								ui.Text(func() string { return texts.Get().prevImage }).
+									Style(
+										style.FontSize(sizeSmall), style.FontWeight(style.Medium),
+										style.TextColor(func() style.Color {
+											if prevDisabled() {
+												return colDisabledArrow2
+											}
+											return style.Palette.Text
+										}),
+									)
+							})
 						})
 
 					ui.ButtonBase().
 						Style(
-							style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
-							style.When(func() bool { return !nextDisabled() }, stylePaperHover),
+							style.Height(controlButton), style.Padding(0, 10, 0, 12), style.Radius(radiusControl),
+							style.When(func() bool { return !nextDisabled() }, styleFilledButtonHover),
+							style.When(nextDisabled, style.Background(colLightChipBg)),
 						).
 						FocusRingOffset(-1).
 						Label(func() string { return texts.Get().nextImage }).
@@ -838,16 +867,24 @@ func (s *State) previewLayer(texts *ui.Memo[text]) {
 							}
 						}).
 						Children(func() {
-							ui.Text(func() string { return texts.Get().nextImage }).
-								Style(
-									style.FontSize(sizeSmall), style.FontWeight(500),
-									style.TextColor(func() style.Color {
-										if nextDisabled() {
-											return colDisabledArrow2
-										}
-										return style.Palette.Text
-									}),
-								)
+							ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+								ui.Text(func() string { return texts.Get().nextImage }).
+									Style(
+										style.FontSize(sizeSmall), style.FontWeight(style.Medium),
+										style.TextColor(func() style.Color {
+											if nextDisabled() {
+												return colDisabledArrow2
+											}
+											return style.Palette.Text
+										}),
+									)
+								ui.Icon(iconChevronR).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color {
+									if nextDisabled() {
+										return colDisabledArrow2
+									}
+									return style.Palette.Text
+								}))
+							})
 						})
 				})
 			})

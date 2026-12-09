@@ -340,6 +340,7 @@ func (s *State) View() {
 	applyWindowTheme(c, sig.theme)
 	texts := s.textsMemo(c)
 	s.startLiveClock(c)
+	installChromePolish(c, texts)
 
 	g := ui.NewMemo(func() geometry {
 		w := c.Size().Get().Width
@@ -463,12 +464,24 @@ func (s *State) View() {
 
 					listEl.Element.Focusable().FocusRing(false)
 					listEl.DrawOver(func(p *ui.Painter, box ui.Rect) {
-						if sig.trashActive.Peek() || s.searchActive() || sig.rows == nil {
+						if sig.rows == nil {
 							return
 						}
 						rows := sig.rows.Peek()
 						first, last := listEl.Visible()
 						if last < 0 || first < 0 || first >= len(rows) {
+							return
+						}
+						curG := g.Peek()
+						if sig.trashActive.Peek() || s.searchActive() {
+							// 搜索与回收站使用列表原生 Header 吸顶：若已向上滚过条目，在吸顶头下方补 14px 柔和淡出裙边。
+							if first > 0 {
+								hdrH := float32(38)
+								if sig.trashActive.Peek() {
+									hdrH = 40
+								}
+								p.FillGradient(ui.Rect{X: box.X, Y: box.Y + hdrH, W: box.W, H: 14}, stickyFadeGradient(p.Theme().Dark), 0)
+							}
 							return
 						}
 						var day model.Day
@@ -491,7 +504,6 @@ func (s *State) View() {
 						if day == "" {
 							return
 						}
-						curG := g.Peek()
 						if hasHdr {
 							r := hdr.Bounds()
 							if r.H > 0 {
@@ -510,16 +522,17 @@ func (s *State) View() {
 								}
 							}
 						}
+						hx := curG.headerX()
 						p.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 38}, style.Palette.Background, 0)
-						p.Fill(ui.Rect{X: box.X + curG.bandX(), Y: box.Y + 37, W: curG.bandW(), H: 1}, style.Palette.Border, 0)
+						p.FillGradient(ui.Rect{X: box.X, Y: box.Y + 38, W: box.W, H: 14}, stickyFadeGradient(p.Theme().Dark), 0)
 						t := texts.Peek()
 						today := s.todayModel()
 						title := t.dayLabel(day, today)
-						titleLayout := p.ShapeText(title, style.Of(style.FontSize(13), style.FontWeight(600)), curG.bandW())
-						p.Text(titleLayout, box.X+curG.bandX(), box.Y+11, style.Palette.Text)
+						titleLayout := p.ShapeText(title, style.Of(styleTabularNum, style.FontSize(13.5), style.FontWeight(style.Semibold)), curG.bodyW)
+						p.Text(titleLayout, box.X+hx, box.Y+10, style.Palette.Text)
 						if titleLayout.Width > 0 {
-							subLayout := p.ShapeText(t.daySub(day, today), style.Of(style.FontSize(11)), curG.bandW()-titleLayout.Width-8)
-							p.Text(subLayout, box.X+curG.bandX()+titleLayout.Width+8, box.Y+13, style.Palette.TextMuted)
+							subLayout := p.ShapeText(t.daySub(day, today), style.Of(style.FontSize(11.5)), curG.bodyW-titleLayout.Width-8)
+							p.Text(subLayout, box.X+hx+titleLayout.Width+8, box.Y+12, style.Palette.TextMuted)
 						}
 					})
 					ui.Effect(func() {
@@ -606,7 +619,7 @@ func (s *State) rowAccessLabel(r row, t text) string {
 	case rowTrashEmpty:
 		return t.emptyTrash
 	case rowLoading:
-		return t.loadingImage
+		return t.loading
 	case rowSearchStatus:
 		return t.searchResults(sig.searchTotal.Peek())
 	case rowJumpBanner:
@@ -1322,20 +1335,20 @@ func (s *State) headerRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo
 		Style(
 			style.Width(func() float32 { return g.Get().contentW }),
 			style.Height(hdrH),
-			style.Background(style.Palette.Background),
+			style.When(func() bool { return s.Host == HostMain }, style.Background(style.Palette.Background)),
 			style.Align(style.Center),
 		).
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			curG := g.Peek()
-			startX := curG.bandX()
+			hx := curG.headerX()
 			jumped := sig.jumpedDay.Peek()
 			today := s.todayModel()
 			topBanner := day == today || (jumped != "" && day == jumped)
 			if !topBanner {
-				p.Fill(ui.Rect{X: box.X + startX, Y: box.Y + 4, W: curG.bandW(), H: 1}, style.Palette.Border, 0)
+				p.Fill(ui.Rect{X: box.X + hx, Y: box.Y + 4, W: curG.bodyEnd() - hx, H: 1}, style.Palette.Border, 0)
 			}
 			if sig.jumpFlashDay.Peek() == day {
-				p.Fill(ui.Rect{X: box.X + startX - 6, Y: box.Y + 8, W: curG.bandW() + 12, H: box.H - 14}, style.Palette.SurfaceHover, radiusControl)
+				p.Fill(ui.Rect{X: box.X + hx - 8, Y: box.Y + 8, W: curG.bodyEnd() - hx + 14, H: box.H - 14}, style.Palette.SurfaceHover, radiusControl)
 			}
 		}).
 		Children(func() {
@@ -1343,7 +1356,7 @@ func (s *State) headerRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo
 				ui.Row().Style(style.Align(style.End), style.Gap(10)).Children(func() {
 					ui.Text(func() string {
 						return texts.Get().dayLabel(day, s.todayModelSig())
-					}).Style(style.FontSize(titleSize), style.FontWeight(600), style.TextColor(style.Palette.Text))
+					}).Style(styleTabularNum, style.FontSize(titleSize), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 					ui.Box().Style(style.Padding(func() style.Edges { return style.Pad(0, 0, subPadB(), 0) })).Children(func() {
 						ui.Text(func() string {
 							return texts.Get().daySub(day, s.todayModelSig())
@@ -1353,9 +1366,9 @@ func (s *State) headerRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo
 			}
 
 			if s.Host == HostMain {
-				ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() - 6 }))
+				ui.Box().Style(style.Width(func() float32 { return g.Get().headerX() - 8 }))
 				ui.ButtonBase().
-					Style(style.Padding(4, 8, 4, 6), style.Radius(radiusControl), stylePaperHover).
+					Style(style.Padding(4, 10, 4, 8), style.Radius(radiusControl), stylePaperHover).
 					FocusRingOffset(-1).
 					Label(func() string {
 						t := texts.Get()
@@ -1368,7 +1381,7 @@ func (s *State) headerRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo
 						ui.Box().Style(style.Padding(2, 0, 0, 0)).Children(titleRow)
 					})
 			} else {
-				ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+				ui.Box().Style(style.Width(func() float32 { return g.Get().headerX() }))
 				ui.Box().Style(style.Padding(4, 0, 0, 0)).Children(titleRow)
 			}
 		})
@@ -1392,8 +1405,7 @@ func (s *State) headerRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo
 	_ = lr
 }
 
-// entryRow 是一条记录：主窗口用单轴微脊线 + 顶部元信息行（单击直接编辑、无大蓝框）；
-// 边缘面板沿用左侧窄时间槽布局。
+// entryRow 是全宿主统一单轴记录行：左侧等宽时间槽 + 动态微脊线 + 右侧正文与悬浮操作胶囊。
 func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[geometry], sel *ui.Selector[string], listEl *ui.ListElement[row, string]) {
 	sig := s.sig()
 	ev := r.entry
@@ -1419,7 +1431,7 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 			return colRowHover
 		}
 		if kbSelected() {
-			return colSurface2
+			return colKeyboardBg
 		}
 		return style.Transparent
 	}, rowHoverAnim)
@@ -1441,25 +1453,24 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 		).
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			curG := g.Peek()
-			p.Fill(box, style.Palette.Background, 0)
-			if bg := rowBg.Peek(); bg.A > 0 {
-				p.Fill(rowHighlightRect(box, curG), bg, 10)
+			if s.Host == HostMain {
+				p.Fill(box, style.Palette.Background, 0)
 			}
-			if curG.panel {
-				x := box.X + curG.spineX
-				y := box.Y + curG.rowPadY + curG.bodyLineH()/2
-				if r.spineTop {
-					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, style.Palette.Border, 0)
+			hl := rowHighlightRect(box, curG)
+			if bg := rowBg.Peek(); bg.A > 0 {
+				p.Fill(hl, bg, radiusCard)
+			}
+			selectedNow := sig.selectedID.Peek() == id && (curG.panel || sig.keyboardNav.Peek())
+			if sig.editingID.Peek() != id && selectedNow && listEl != nil && listEl.FocusWithin() {
+				barH := hl.H - 16
+				if barH < 14 {
+					barH = hl.H - 8
 				}
-				if r.spineBottom {
-					p.Fill(ui.Rect{X: x - 0.5, Y: y, W: 1, H: box.Y + box.H - y}, style.Palette.Border, 0)
-				}
-				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor.Peek(), 2.5)
-				return
+				p.Fill(ui.Rect{X: hl.X + 2, Y: hl.Y + (hl.H-barH)/2, W: 2.5, H: barH}, style.Palette.Accent, 1.25)
 			}
 			x := box.X + curG.spineX
-			y := box.Y + curG.rowPadY + 10
-			if r.hasSpine {
+			y := box.Y + curG.rowPadY + curG.bodyLineH()/2
+			if r.hasSpine || curG.panel {
 				if r.spineTop {
 					p.Fill(ui.Rect{X: x - 0.5, Y: box.Y, W: 1, H: y - box.Y}, style.Palette.Border, 0)
 				}
@@ -1468,13 +1479,6 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 				}
 			}
 			p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, dotColor.Peek(), 2.5)
-		}).
-		DrawOver(func(p *ui.Painter, box ui.Rect) {
-			curG := g.Peek()
-			selectedNow := sig.selectedID.Peek() == id && (curG.panel || sig.keyboardNav.Peek())
-			if sig.editingID.Peek() != id && selectedNow && listEl != nil && listEl.FocusWithin() {
-				p.Border(rowHighlightRect(box, curG), colKeyboardRing, 1.5, 10)
-			}
 		}).
 		OnHover(hovered.Set)
 
@@ -1510,76 +1514,56 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 	}
 
 	rowEl.Children(func() {
-		if g.Peek().panel {
-			ui.Show(func() bool { return g.Get().timePadL > 0 }, func() {
-				ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
-			})
-			ui.Column().Style(
+		ui.Show(func() bool { return g.Get().timePadL > 0 }, func() {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
+		})
+		ui.Column().Style(
+			style.Width(func() float32 { return g.Get().timeSlot }),
+			style.Padding(func() style.Edges {
+				return style.Pad((g.Get().bodyLineH()-sizeMeta)/2, 0, 0, 0)
+			}),
+		).Children(func() {
+			ui.Text(func() string {
+				if s.Clock != nil {
+					_ = s.Clock.Get()
+				}
+				_ = texts.Get()
+				return s.clock(ev.Entry)
+			}).Style(
+				styleMonoNum,
 				style.Width(func() float32 { return g.Get().timeSlot }),
-				style.Padding(func() style.Edges {
-					return style.Pad((g.Get().bodyLineH()-sizeMeta)/2, 0, 0, 0)
-				}),
-			).Children(func() {
-				ui.Text(func() string {
-					if s.Clock != nil {
-						_ = s.Clock.Get()
+				style.TextAlign(style.End), style.NoWrap(true),
+				style.FontSize(sizeMeta),
+				style.TextColor(func() style.Color {
+					if hovered.Get() || kbSelected() {
+						return style.Palette.Text
 					}
-					_ = texts.Get()
-					return s.clock(ev.Entry)
-				}).Style(
-					style.Width(func() float32 { return g.Get().timeSlot }),
-					style.TextAlign(style.End), style.NoWrap(true),
-					style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
-				)
-			})
-			ui.Box().Style(style.Width(func() float32 {
-				curG := g.Get()
-				return curG.bodyX - curG.timePadL - curG.timeSlot
-			}))
-		} else {
-			ui.Box().Style(style.Width(func() float32 { return g.Get().bodyX }))
+					return style.Palette.TextMuted
+				}),
+			)
+		})
+		ui.Box().Style(style.Width(func() float32 {
+			curG := g.Get()
+			return curG.bodyX - curG.timePadL - curG.timeSlot
+		}))
+
+		entryTextW := func() float32 {
+			curG := g.Get()
+			if s.Host != HostMain {
+				return curG.bodyW
+			}
+			if curG.narrow {
+				return curG.bodyW - 60
+			}
+			return curG.bodyW - 84
 		}
 
-		ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(5)).Children(func() {
-			if s.Host == HostMain {
-				ui.Show(func() bool { return !editingHere() }, func() {
-					ui.Row().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Height(20), style.Align(style.Center), style.Gap(4)).Children(func() {
-						ui.Text(func() string {
-							if s.Clock != nil {
-								_ = s.Clock.Get()
-							}
-							_ = texts.Get()
-							return s.clock(ev.Entry)
-						}).Style(style.NoWrap(true), style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
-
-						ui.Box().Style(style.Grow(1))
-
-						ui.Show(func() bool { return hovered.Get() || kbSelected() }, func() {
-							ui.ButtonBase().Group().
-								Style(style.Height(20), style.Padding(0, 7), style.Radius(radiusSmall), stylePaperHover).
-								FocusRingOffset(-1).
-								Label(func() string { return texts.Get().edit }).
-								OnClick(func() { s.startEdit(ev) }).
-								Children(func() {
-									ui.Text(func() string { return texts.Get().edit }).
-										Style(
-											style.FontSize(sizeMeta),
-											style.TextColor(style.Palette.TextMuted),
-											style.GroupHover(style.TextColor(style.Palette.Text)),
-											ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
-										)
-								})
-							s.rowMenuButton(ev, texts)
-						})
-					})
-				})
-			}
-
+		ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(6)).Children(func() {
 			type bodyHighlight struct {
-				renderBody  string
-				inBodyHit   bool
-				hitAt       int
-				appliedQ    string
+				renderBody string
+				inBodyHit  bool
+				hitAt      int
+				appliedQ   string
 			}
 			hlMemo := ui.NewMemo(func() bodyHighlight {
 				if s.Host != HostMain || !s.isSearchActive() {
@@ -1614,13 +1598,13 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 					}, func() {
 						spans := snippetSpans(ev, sig.searchAppliedQuery.Peek())
 						if len(spans) > 0 {
-							ui.Spans(spans).Style(style.Width(func() float32 { return g.Get().bodyW }), style.LineHeight(1.5))
+							ui.Spans(spans).Style(style.Width(entryTextW), style.LineHeight(1.5))
 						}
 					})
 				}
 
 				if ev.Entry.Body != "" {
-					s.markdownBody(c, ev, func() string { return hlMemo.Get().renderBody }, texts, g)
+					s.markdownBody(c, ev, func() string { return hlMemo.Get().renderBody }, texts, g, entryTextW)
 				}
 				if len(ev.Attachments) > 0 {
 					s.entryAttachments(ev, texts, g)
@@ -1631,8 +1615,62 @@ func (s *State) entryRow(c *ui.Context, r row, texts *ui.Memo[text], g *ui.Memo[
 			})
 		})
 
-		if g.Peek().panel {
-			ui.Box().Style(style.Width(func() float32 { return g.Get().rightGutter() }))
+		ui.Box().Style(style.Width(func() float32 { return g.Get().rightGutter() }))
+
+		if s.Host == HostMain {
+			ui.Show(func() bool { return !editingHere() && (hovered.Get() || kbSelected()) }, func() {
+				ui.Row().Style(
+					style.Position(style.Absolute),
+					style.Top(func() float32 { return g.Get().rowPadY - 3 }),
+					style.Right(func() float32 { return g.Get().rightGutter() + 8 }),
+					style.Padding(2, 4),
+					style.Gap(2),
+					style.Radius(radiusControl),
+					style.Background(colSurface2),
+					style.BorderWidth(1),
+					style.BorderColor(style.Palette.Border),
+					style.Shadow(
+						style.BoxShadow{Y: 2, Blur: 8, Color: colCardShadow},
+						style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true},
+					),
+					style.Align(style.Center),
+					style.Enter(style.Opacity(0)),
+					ui.Animate(&ui.Transition{Opacity: true, Animation: hoverAnim}),
+				).Children(func() {
+					ui.ButtonBase().Group().
+						Style(
+							style.Height(21),
+							style.Padding(func() style.Edges {
+								if g.Get().narrow {
+									return style.Pad(0, 5)
+								}
+								return style.Pad(0, 7)
+							}),
+							style.Radius(radiusSmall), style.Align(style.Center), style.Justify(style.Center),
+							stylePaperHover,
+						).
+						FocusRingOffset(-1).
+						Label(func() string { return texts.Get().edit }).
+						Tooltip(func() string { return texts.Get().edit }).
+						OnClick(func() { s.startEdit(ev) }).
+						Children(func() {
+							ui.Show(func() bool { return g.Get().narrow }, func() {
+								ui.Icon(iconEdit).Style(style.Width(12.5), style.Height(12.5), style.TextColor(style.Palette.TextMuted), styleIconGlyph)
+							}, func() {
+								ui.Text(func() string { return texts.Get().edit }).
+									Style(
+										style.NoWrap(true),
+										style.FontSize(sizeMeta),
+										style.FontWeight(style.Medium),
+										style.TextColor(style.Palette.TextMuted),
+										style.GroupHover(style.TextColor(style.Palette.Text)),
+										ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+									)
+							})
+						})
+					s.rowMenuButton(ev, texts)
+				})
+			})
 		}
 	})
 }
@@ -1643,7 +1681,7 @@ func (s *State) rowMenuButton(ev app.EntryView, texts *ui.Memo[text]) {
 		iconMore,
 		func() string { return texts.Get().moreActions },
 		func() string { return texts.Get().moreActions },
-		20, 14,
+		21, 13,
 	)
 	b.Menu(func(m *ui.Menu) {
 		s.entryMenu(ev, texts.Peek())(m)
@@ -1659,21 +1697,26 @@ func (s *State) entryMenu(ev app.EntryView, t text) func(*ui.Menu) {
 	}
 }
 
-// editor 是就地编辑：现代圆角轻卡片里放 Markdown 源、标签、保存/取消与错误行。
+// editor 是就地编辑：抬升轻质感面块 + 顶部微高光，放 Markdown 源、标签、附件托盘与操作栏。
 func (s *State) editor(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
-	innerW := func() float32 { return g.Get().bodyW - 24 }
+	innerW := func() float32 { return g.Get().bodyW - 26 }
 
 	var ed ui.Element
 	ed = ui.Column().
 		Style(
 			style.Width(func() float32 { return g.Get().bodyW }),
-			style.Padding(12),
+			style.Padding(12, 13),
 			style.Radius(radiusCard),
 			style.Background(colSurface2),
 			style.BorderWidth(1),
 			style.BorderColor(style.Palette.BorderStrong),
+			style.Shadow(
+				style.BoxShadow{Y: 3, Blur: 12, Color: colCardShadow},
+				style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true},
+			),
 			style.When(sig.editDrag.Get, style.Of(
+				style.Background(style.Palette.SurfaceHover),
 				style.BorderStyle(style.Dashed),
 				style.BorderWidth(1),
 				style.BorderColor(style.Palette.Accent),
@@ -1727,10 +1770,12 @@ func (s *State) editor(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]
 				})
 			})
 			ui.Box().Style(style.Grow(1))
-			ui.Text("⌘↩").Style(style.Font(fontMono), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+			ui.Box().Style(style.Padding(2, 5), style.Radius(radiusSmall), style.Background(colKeycapBg)).Children(func() {
+				ui.Text("⌘↩").Style(styleMonoNum, style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+			})
 
 			ui.ButtonBase().
-				Style(style.Height(controlHit), style.Padding(0, 6), style.Radius(radiusSmall), stylePaperHover).
+				Style(style.Height(controlButton), style.Padding(0, 10), style.Radius(radiusControl), stylePaperHover).
 				FocusRingOffset(-1).
 				Label(func() string { return texts.Get().cancelEdit }).
 				OnClick(s.cancelEdit).
@@ -1743,11 +1788,19 @@ func (s *State) editor(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]
 		})
 
 		ui.Show(func() bool { return sig.editErr.Get() != "" }, func() {
-			ui.Row().Style(style.Width(innerW), style.Align(style.Start), style.Gap(8), style.Padding(6, 0, 0, 0)).Children(func() {
-				ui.Box().Style(style.Width(2), style.Height(16), style.Radius(1), style.Background(style.Palette.Danger))
+			ui.Row().Style(
+				style.Width(innerW),
+				style.Align(style.Center),
+				style.Gap(8),
+				style.Padding(8, 10),
+				style.Margin(8, 0, 0, 0),
+				style.Radius(radiusControl),
+				style.Background(colDangerHoverBg),
+			).Children(func() {
+				ui.Box().Style(style.Width(2.5), style.Height(14), style.Radius(1.25), style.Background(style.Palette.Danger))
 				ui.Text(sig.editErr).Style(style.Grow(1), style.FontSize(sizeSmall), style.LineHeight(1.4), style.TextColor(style.Palette.Danger))
 				ui.ButtonBase().
-					Style(style.Height(controlHit), style.Padding(0, 6), style.Radius(radiusSmall), stylePaperHover).
+					Style(style.Height(controlHit), style.Padding(0, 8), style.Radius(radiusSmall), styleFilledButtonHover).
 					FocusRingOffset(-1).
 					Label(func() string { return texts.Get().retry }).
 					OnClick(func() {
@@ -1757,7 +1810,7 @@ func (s *State) editor(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]
 					}).
 					Children(func() {
 						ui.Text(func() string { return texts.Get().retry }).
-							Style(style.FontSize(sizeSmall), style.FontWeight(600), style.TextColor(style.Palette.Danger))
+							Style(style.FontSize(sizeSmall), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Danger))
 					})
 			})
 		})
@@ -1791,9 +1844,7 @@ func (s *State) saveButton(texts *ui.Memo[text]) {
 			style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
 			style.When(canSave, stylePrimaryHover),
 			style.When(func() bool { return !canSave() }, style.Of(
-				style.Background(style.Palette.Surface),
-				style.BorderWidth(1),
-				style.BorderColor(style.Palette.Border),
+				style.Background(colDisabledBtnBg),
 			)),
 		).
 		FocusRingOffset(-1).
@@ -1823,7 +1874,7 @@ func (s *State) saveButton(texts *ui.Memo[text]) {
 }
 
 // markdownBody 画一条记录的正文，并在超过 12 行时折到 6 行。
-func (s *State) markdownBody(c *ui.Context, ev app.EntryView, renderBody func() string, texts *ui.Memo[text], g *ui.Memo[geometry]) {
+func (s *State) markdownBody(c *ui.Context, ev app.EntryView, renderBody func() string, texts *ui.Memo[text], g *ui.Memo[geometry], textW func() float32) {
 	id := ev.Entry.ID
 	expandedSig := s.mdExpandedSig(id)
 	overflowSig := s.mdOverflowSig(id, utf8.RuneCountInString(ev.Entry.Body) > longBodyRunes || looksLong(ev.Entry.Body, g.Peek().bodyW))
@@ -1845,14 +1896,14 @@ func (s *State) markdownBody(c *ui.Context, ev app.EntryView, renderBody func() 
 		return float32(collapsedLines) * g.Get().bodyLineH()
 	}
 
-	ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(4)).Children(func() {
+	ui.Column().Style(style.Width(textW), style.Gap(4)).Children(func() {
 		var md ui.Element
 		ui.Column().Style(
-			style.Width(func() float32 { return g.Get().bodyW }),
+			style.Width(textW),
 			style.MaxHeight(maxH),
 			style.Overflow(style.Clip),
 		).Children(func() {
-			md = markdown.View(srcFn, opts).Style(style.Width(func() float32 { return g.Get().bodyW }))
+			md = markdown.View(srcFn, opts).Style(style.Width(textW))
 		})
 
 		mdSize := md.Size()
@@ -1939,13 +1990,13 @@ func (s *State) markdownOptions(id string, c *ui.Context, g geometry) *markdown.
 	th.CodeFont = "SF Mono"
 	th.CodeSize = 0.75
 	th.CodeBackground = colInlineCodeBg
-	th.CodeBlockBackground = colSurface2
+	th.CodeBlockBackground = colLightChipBg
 	th.CodeBlockBorder = style.Palette.Border
-	th.CodeBlockRadius = 4
-	th.CodeBlockPadding = 0.75
+	th.CodeBlockRadius = 6
+	th.CodeBlockPadding = 0.85
 	th.QuoteBar = style.Palette.BorderStrong
-	th.QuoteText = style.Palette.Text
-	th.QuoteBarWidth = 1
+	th.QuoteText = style.Palette.TextMuted
+	th.QuoteBarWidth = 2
 	th.Rule = style.Palette.Border
 	th.Mark = style.Palette.Selection
 	th.Checkbox = colCheckbox
@@ -2007,47 +2058,46 @@ func (s *State) collapseButton(expandedSig *ui.Signal[bool], texts *ui.Memo[text
 		})
 }
 
-// emptyTodayRow 是今天没有记录时的静谧空态提示；无红线干扰。
+// emptyTodayRow 是今天没有记录时的静谧空态提示；与正文左缘对齐。
 func (s *State) emptyTodayRow(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	ui.Row().Style(
 		style.Width(func() float32 { return g.Get().contentW }),
-		style.Padding(func() style.Edges { return style.Pad(18, 0, 18, g.Get().bandX()) }),
-		style.Background(style.Palette.Background),
+		style.Padding(func() style.Edges { return style.Pad(28, 0, 28, g.Get().bodyX) }),
+		style.When(func() bool { return s.Host == HostMain }, style.Background(style.Palette.Background)),
 	).Children(func() {
-		ui.Text(func() string { return texts.Get().emptyToday }).
-			Style(
-				style.Width(func() float32 { return g.Get().bandW() }),
-				style.FontSize(13.5), style.LineHeight(1.6),
-				style.TextColor(style.Palette.TextMuted),
-			)
+		ui.Row().Style(
+			style.Width(func() float32 { return g.Get().bodyW }),
+			style.Align(style.Center),
+			style.Gap(10),
+		).Children(func() {
+			ui.Box().Style(
+				style.Width(28), style.Height(28), style.Radius(14),
+				style.Background(colLightChipBg),
+				style.NoShrink(true),
+				style.Align(style.Center), style.Justify(style.Center),
+			).Children(func() {
+				ui.Icon(iconEntryDoc).Style(style.Width(13), style.Height(13), style.TextColor(colFilterMutedIcon))
+			})
+			ui.Text(func() string { return texts.Get().emptyToday }).
+				Style(
+					style.Grow(1),
+					style.FontSize(13.5), style.LineHeight(1.6),
+					style.TextColor(style.Palette.TextMuted),
+				)
+		})
 	})
 }
 
-// composerBlock 是静谧轻输入卡 + 内联「现在」状态点；始终属于今天。
+// composerBlock 是静谧轻输入卡 + 时间轴对齐；始终属于今天。
 func (s *State) composerBlock(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
 	var block ui.Element
 	block = ui.Column().
 		Style(
 			style.Width(func() float32 { return g.Get().contentW }),
-			style.Padding(4, 0, 10, 0),
-			style.Background(style.Palette.Background),
-			style.When(sig.composerDrag.Get, style.Of(
-				style.BorderStyle(style.Dashed),
-				style.BorderWidth(1),
-				style.BorderColor(style.Palette.Accent),
-			)),
+			style.Padding(4, 0, 12, 0),
+			style.When(func() bool { return s.Host == HostMain }, style.Background(style.Palette.Background)),
 		).
-		Draw(func(p *ui.Painter, box ui.Rect) {
-			curG := g.Peek()
-			p.Fill(box, style.Palette.Background, 0)
-			if sig.composerDrag.Peek() {
-				p.Fill(ui.Rect{X: box.X + curG.bandX(), Y: box.Y + 4, W: curG.bandW(), H: box.H - 14}, style.Palette.SurfaceHover, radiusCard)
-			}
-		}).
-		DrawOver(func(p *ui.Painter, box ui.Rect) {
-			s.drawDropHint(p, box, sig.composerDrag.Peek(), texts.Peek(), g.Peek().bandX())
-		}).
 		OnFileDragOver(sig.composerDrag.Set).
 		OnFileDrop(func(files []string) {
 			if len(files) > 0 {
@@ -2072,30 +2122,28 @@ func (s *State) composerBlock(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[ge
 	})
 }
 
-// composerCollapsed 是柔和圆角轻输入卡（收起态）：单轴同宽对齐，内联 6px 状态点与当前时刻。
+// composerCollapsed 是无硬边柔和面块输入卡（收起态）：主窗口左槽显示等宽时间，呼吸圆点与文本分别对齐脊线和正文轴。
 func (s *State) composerCollapsed(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
 	hasDraft := ui.NewMemo(func() bool {
-		return sig.draft.Get() != "" || len(sig.composerTags.Get()) > 0
+		return sig.draft.Get() != "" || len(sig.composerTags.Get()) > 0 || len(sig.composerPending.Get()) > 0
 	})
 	inputW := func() float32 {
 		curG := g.Get()
-		padL := float32(14)
-		gap := float32(10)
-		if curG.narrow {
+		padL := float32(7)
+		gap := float32(9)
+		rightW := float32(106)
+		if curG.panel {
 			padL = 12
 			gap = 8
-		}
-		rightW := float32(126)
-		if curG.panel {
-			rightW = 48
+			rightW = 34
 		} else if curG.narrow {
-			rightW = 78
+			rightW = 68
 		}
 		if hasDraft.Get() {
-			rightW += 28
+			rightW += 42
 		}
-		w := curG.bandW() - padL - 12 - 6 - gap*2 - rightW
+		w := curG.bandW() - padL - 10 - 6 - gap - rightW
 		if w < 100 {
 			return 100
 		}
@@ -2103,40 +2151,76 @@ func (s *State) composerCollapsed(c *ui.Context, texts *ui.Memo[text], g *ui.Mem
 	}
 
 	ui.Row().Style(style.Width(func() float32 { return g.Get().contentW }), style.Align(style.Center)).Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		if !g.Peek().panel {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
+			ui.Text(func() string {
+				if s.Clock != nil {
+					_ = s.Clock.Get()
+				}
+				_ = texts.Get()
+				return s.clockNow(s.nowAtSig())
+			}).Style(
+				styleMonoNum,
+				style.Width(func() float32 { return g.Get().timeSlot }),
+				style.TextAlign(style.End), style.NoWrap(true),
+				style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
+			)
+			ui.Box().Style(style.Width(func() float32 {
+				curG := g.Get()
+				return curG.bandX() - curG.timePadL - curG.timeSlot
+			}))
+		} else {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		}
 
-		card := ui.Row().Style(
+		var card ui.Element
+		card = ui.Row().Style(
 			style.Width(func() float32 { return g.Get().bandW() }),
 			style.Height(func() float32 { return g.Get().composerH }),
 			style.Padding(func() style.Edges {
-				padL := float32(14)
-				if g.Get().narrow {
-					padL = 12
+				if g.Get().panel {
+					return style.Pad(0, 10, 0, 12)
 				}
-				return style.Pad(0, 12, 0, padL)
+				return style.Pad(0, 10, 0, 7)
 			}),
 			style.Gap(func() float32 {
-				if g.Get().narrow {
+				if g.Get().panel {
 					return 8
 				}
-				return 10
+				return 9
 			}),
 			style.Radius(radiusCard),
 			style.Align(style.Center),
 			style.Cursor(style.CursorPointer),
 			style.Background(style.Palette.Surface),
+			style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: colInsetTrack, Inset: true}),
 			style.BorderWidth(1),
-			style.BorderColor(style.Palette.Border),
-			style.Hover(style.Background(colSurface2), style.BorderColor(style.Palette.BorderStrong)),
-			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
-		)
+			style.BorderColor(style.Transparent),
+			style.Hover(style.Background(colSurface2), style.BorderColor(style.Palette.BorderStrong), style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: colCardShadow})),
+			style.When(sig.composerDrag.Get, style.Of(
+				style.Background(style.Palette.SurfaceHover),
+				style.BorderStyle(style.Dashed),
+				style.BorderWidth(1),
+				style.BorderColor(style.Palette.Accent),
+			)),
+			ui.Animate(&ui.Transition{Colors: true, Shadow: true, Animation: hoverAnim}),
+		).OnClick(func() {
+			if !sig.composerExpanded.Peek() {
+				sig.composerRing.Set(false)
+				sig.composerPendingFocus = true
+				sig.composerExpanded.Set(true)
+			}
+		})
 		card.DrawOver(func(p *ui.Painter, box ui.Rect) {
+			if sig.composerDrag.Peek() {
+				s.drawDropHint(p, box, true, texts.Peek(), 0)
+			}
 			if sig.composerRing.Peek() || card.FocusVisible() {
 				p.Border(inset(box, 1), style.Palette.Focus, 2, radiusCard)
 			}
 		})
 		ui.Effect(func() {
-			_ = sig.composerRing.Get() || card.FocusVisible()
+			_ = sig.composerRing.Get() || card.FocusVisible() || sig.composerDrag.Get()
 			card.Repaint()
 		})
 
@@ -2147,22 +2231,17 @@ func (s *State) composerCollapsed(c *ui.Context, texts *ui.Memo[text], g *ui.Mem
 			})
 			ui.Row().Style(style.Grow(1), style.Justify(style.End), style.Align(style.Center), style.Gap(6)).Children(func() {
 				ui.Show(hasDraft, func() {
-					ui.Text(func() string { return texts.Get().draftLabel }).
-						Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					ui.Box().Style(style.NoShrink(true), style.Padding(2, 6), style.Radius(radiusSmall), style.Background(style.Palette.Selection)).Children(func() {
+						ui.Text(func() string { return texts.Get().draftLabel }).
+							Style(style.NoWrap(true), style.FontSize(sizeMicro), style.FontWeight(style.Medium), style.TextColor(style.Palette.Accent))
+					})
 				})
 				if s.Host != HostEdge {
 					ui.Show(func() bool { return !g.Get().panel && !g.Get().narrow }, func() {
-						ui.Text(func() string { return texts.Get().nowLabel }).
-							Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
-					})
-					ui.Show(func() bool { return !g.Get().panel }, func() {
-						ui.Text(func() string {
-							if s.Clock != nil {
-								_ = s.Clock.Get()
-							}
-							_ = texts.Get()
-							return s.clockNow(s.nowAtSig())
-						}).Style(style.NoWrap(true), style.Font(fontMono), style.FontSize(11), style.TextColor(style.Palette.Accent))
+						ui.Box().Style(style.NoShrink(true), style.Padding(2, 6), style.Radius(radiusSmall), style.Background(colLightChipBg)).Children(func() {
+							ui.Text(func() string { return texts.Get().nowLabel }).
+								Style(style.NoWrap(true), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+						})
 					})
 				}
 				s.attachButton(func() string { return texts.Get().addAttachment }, func() {
@@ -2175,25 +2254,60 @@ func (s *State) composerCollapsed(c *ui.Context, texts *ui.Memo[text], g *ui.Mem
 					})
 				})
 				ui.Show(func() bool { return !g.Get().narrow }, func() {
-					ui.Text("⌘↩").Style(style.Font(fontMono), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					ui.Box().Style(style.NoShrink(true), style.Padding(2, 5), style.Radius(radiusSmall), style.Background(colKeycapBg)).Children(func() {
+						ui.Text("⌘↩").Style(styleMonoNum, style.NoWrap(true), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					})
 				})
 			})
 		})
 	})
 }
 
-// composerExpanded 是展开后的轻输入卡：单轴同宽对齐、柔和微抬边框、多行正文、标签与底部操作栏。
+// composerExpanded 是展开后的轻输入卡：主窗口对齐正文轴线，柔和抬升投影与顶部内高光。
 func (s *State) composerExpanded(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
-	innerW := func() float32 { return g.Get().bandW() - 24 }
+	innerW := func() float32 {
+		curG := g.Get()
+		if curG.panel {
+			return curG.bandW() - 24
+		}
+		return curG.bandW() - 36
+	}
 
 	ui.Row().Style(style.Width(func() float32 { return g.Get().contentW }), style.Align(style.Start)).Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		if !g.Peek().panel {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().timePadL }))
+			ui.Box().Style(style.Padding(14, 0, 0, 0)).Children(func() {
+				ui.Text(func() string {
+					if s.Clock != nil {
+						_ = s.Clock.Get()
+					}
+					_ = texts.Get()
+					return s.clockNow(s.nowAtSig())
+				}).Style(
+					styleMonoNum,
+					style.Width(func() float32 { return g.Get().timeSlot }),
+					style.TextAlign(style.End), style.NoWrap(true),
+					style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
+				)
+			})
+			ui.Box().Style(style.Width(func() float32 {
+				curG := g.Get()
+				return curG.bandX() - curG.timePadL - curG.timeSlot
+			}))
+		} else {
+			ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		}
 
 		var card ui.Element
 		card = ui.Column().Style(
 			style.Width(func() float32 { return g.Get().bandW() }),
-			style.Padding(12),
+			style.Padding(func() style.Edges {
+				if g.Get().panel {
+					return style.Pad(12)
+				}
+				return style.Pad(12, 14, 12, 22)
+			}),
 			style.Radius(radiusCard),
 			style.Background(colSurface2),
 			style.BorderWidth(1),
@@ -2203,7 +2317,18 @@ func (s *State) composerExpanded(c *ui.Context, texts *ui.Memo[text], g *ui.Memo
 				}
 				return style.Palette.BorderStrong
 			}),
+			style.Shadow(
+				style.BoxShadow{Y: 3, Blur: 12, Color: colCardShadow},
+				style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true},
+			),
+			style.When(sig.composerDrag.Get, style.Of(
+				style.Background(style.Palette.SurfaceHover),
+				style.BorderStyle(style.Dashed),
+				style.BorderWidth(1),
+				style.BorderColor(style.Palette.Accent),
+			)),
 			style.Gap(6),
+			ui.Animate(&ui.Transition{Colors: true, Shadow: true, Animation: hoverAnim}),
 		).ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerUp {
 				sig.composerCollapseArm = false
@@ -2211,12 +2336,15 @@ func (s *State) composerExpanded(c *ui.Context, texts *ui.Memo[text], g *ui.Memo
 		})
 
 		card.DrawOver(func(p *ui.Painter, box ui.Rect) {
-			if sig.composerRing.Peek() || card.FocusWithin() && sig.composerRing.Peek() {
+			if sig.composerDrag.Peek() {
+				s.drawDropHint(p, box, true, texts.Peek(), 0)
+			}
+			if sig.composerRing.Peek() {
 				p.Border(inset(box, 1), style.Palette.Focus, 2, radiusCard)
 			}
 		})
 		ui.Effect(func() {
-			sig.composerRing.Get()
+			_ = sig.composerRing.Get() || sig.composerDrag.Get()
 			card.Repaint()
 		})
 
@@ -2235,13 +2363,15 @@ func (s *State) composerExpanded(c *ui.Context, texts *ui.Memo[text], g *ui.Memo
 						ui.Text(func() string { return texts.Get().nowLabel }).
 							Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 					})
-					ui.Text(func() string {
-						if s.Clock != nil {
-							_ = s.Clock.Get()
-						}
-						_ = texts.Get()
-						return s.clockNow(s.nowAtSig())
-					}).Style(style.Font(fontMono), style.FontSize(11), style.TextColor(style.Palette.Accent))
+					ui.Show(func() bool { return g.Get().panel }, func() {
+						ui.Text(func() string {
+							if s.Clock != nil {
+								_ = s.Clock.Get()
+							}
+							_ = texts.Get()
+							return s.clockNow(s.nowAtSig())
+						}).Style(styleMonoNum, style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					})
 				})
 				ui.Box().Style(style.Grow(1))
 
@@ -2268,7 +2398,9 @@ func (s *State) composerExpanded(c *ui.Context, texts *ui.Memo[text], g *ui.Memo
 				})
 
 				ui.Show(func() bool { return !g.Get().narrow }, func() {
-					ui.Text("⌘↩").Style(style.Font(fontMono), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					ui.Box().Style(style.Padding(2, 5), style.Radius(radiusSmall), style.Background(colKeycapBg)).Children(func() {
+						ui.Text("⌘↩").Style(styleMonoNum, style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					})
 				})
 				s.recordButton(texts)
 			})
@@ -2361,12 +2493,10 @@ func (s *State) recordButton(texts *ui.Memo[text]) {
 
 	ui.ButtonBase().
 		Style(
-			style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl),
+			style.Height(controlButton), style.Padding(0, 14), style.Radius(radiusControl),
 			style.When(canRecord, stylePrimaryHover),
 			style.When(func() bool { return !canRecord() }, style.Of(
-				style.Background(style.Palette.Surface),
-				style.BorderWidth(1),
-				style.BorderColor(style.Palette.Border),
+				style.Background(colDisabledBtnBg),
 			)),
 		).
 		FocusRingOffset(-1).
@@ -2397,29 +2527,44 @@ func (s *State) recordButton(texts *ui.Memo[text]) {
 
 func (s *State) errorLine(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
-	ui.Row().Style(style.Width(func() float32 { return g.Get().bandW() - 24 }), style.Align(style.Start), style.Gap(8), style.Padding(6, 0, 0, 0)).Children(func() {
-		ui.Box().Style(style.Width(2), style.Height(16), style.Radius(1), style.Background(style.Palette.Danger))
+	errW := func() float32 {
+		curG := g.Get()
+		if curG.panel {
+			return curG.bandW() - 24
+		}
+		return curG.bandW() - 36
+	}
+	ui.Row().Style(
+		style.Width(errW),
+		style.Align(style.Center),
+		style.Gap(8),
+		style.Padding(8, 10),
+		style.Margin(4, 0, 0, 0),
+		style.Radius(radiusControl),
+		style.Background(colDangerHoverBg),
+	).Children(func() {
+		ui.Box().Style(style.Width(2.5), style.Height(14), style.Radius(1.25), style.Background(style.Palette.Danger))
 		ui.Text(sig.composerErr).Style(style.Grow(1), style.FontSize(sizeSmall), style.LineHeight(1.4), style.TextColor(style.Palette.Danger))
 		ui.ButtonBase().
-			Style(style.Height(controlHit), style.Padding(0, 6), style.Radius(radiusSmall), stylePaperHover).
+			Style(style.Height(controlHit), style.Padding(0, 8), style.Radius(radiusSmall), styleFilledButtonHover).
 			FocusRingOffset(-1).
 			Label(func() string { return texts.Get().retry }).
 			OnClick(s.submit).
 			Children(func() {
 				ui.Text(func() string { return texts.Get().retry }).
-					Style(style.FontSize(sizeSmall), style.FontWeight(600), style.TextColor(style.Palette.Danger))
+					Style(style.FontSize(sizeSmall), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Danger))
 			})
 	})
 }
 
-// metaRow 是记录下方的一行微胶囊标签；点击标签按它筛选。
+// metaRow 是记录下方的一行无硬边微胶囊标签；点击标签按它筛选。
 func (s *State) metaRow(ev app.EntryView, texts *ui.Memo[text]) {
 	sig := s.sig()
 	ui.Row().Style(style.Wrap(true), style.GapX(6), style.GapY(4)).Children(func() {
 		for i := range ev.Tags {
 			tag := ev.Tags[i]
 			if s.Host == HostEdge {
-				ui.Box().Style(style.Padding(1, 6), style.Radius(radiusPill), style.Background(style.Palette.Surface)).Children(func() {
+				ui.Box().Style(style.Padding(2, 7), style.Radius(radiusPill), style.Background(colLightChipBg)).Children(func() {
 					ui.Text("#"+tag.Name).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
 				continue
@@ -2429,14 +2574,12 @@ func (s *State) metaRow(ev app.EntryView, texts *ui.Memo[text]) {
 			}
 			ui.ButtonBase().Group().
 				Style(
-					style.Height(20), style.Padding(0, 7), style.Radius(radiusPill),
+					style.Height(21), style.Padding(0, 8), style.Radius(radiusPill),
 					style.NoShrink(true), style.Cursor(style.CursorPointer),
-					style.Background(style.Palette.Surface),
-					style.BorderWidth(1),
-					style.BorderColor(style.Transparent),
+					style.Background(colLightChipBg),
 					style.When(hitTag, style.Background(style.Palette.Selection)),
-					style.Hover(style.Background(style.Palette.SurfaceHover), style.BorderColor(style.Palette.Border)),
-					style.Pressed(style.Background(style.Palette.SurfacePressed), style.BorderColor(style.Palette.Border), style.Scale(0.97)),
+					style.Hover(style.Background(colLightChipHover)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed), style.Scale(0.97)),
 					ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: hoverAnim}),
 				).
 				FocusRingOffset(-1).
@@ -2446,7 +2589,7 @@ func (s *State) metaRow(ev app.EntryView, texts *ui.Memo[text]) {
 					ui.Text("#"+tag.Name).Style(
 						style.FontSize(11),
 						style.TextColor(style.Palette.TextMuted),
-						style.When(hitTag, style.TextColor(style.Palette.Text)),
+						style.When(hitTag, style.TextColor(style.Palette.Accent), style.FontWeight(style.Medium)),
 						style.GroupHover(style.TextColor(style.Palette.Text)),
 						style.GroupPressed(style.TextColor(style.Palette.Text)),
 						ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
@@ -2480,12 +2623,12 @@ func inset(r ui.Rect, by float32) ui.Rect {
 func (s *State) loadingRow(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	ui.Row().Style(
 		style.Width(func() float32 { return g.Get().bodyEnd() }),
-		style.Height(32),
+		style.Height(36),
 		style.PaddingStart(func() float32 { return g.Get().bodyX }),
 		style.Align(style.Center), style.Gap(8),
 	).Children(func() {
-		ui.Spinner().Style(style.Width(12), style.Height(12)).Label(func() string { return texts.Get().loadingImage })
-		ui.Text(func() string { return texts.Get().loadingImage }).
+		ui.Spinner().Style(style.Width(12), style.Height(12)).Label(func() string { return texts.Get().loading })
+		ui.Text(func() string { return texts.Get().loading }).
 			Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 	})
 }
@@ -2494,7 +2637,7 @@ func (s *State) loadingRow(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 func (s *State) bottomSpacerRow(g *ui.Memo[geometry]) {
 	ui.Box().Style(
 		style.Width(func() float32 { return g.Get().contentW }),
-		style.Height(24),
-		style.Background(style.Palette.Background),
+		style.Height(28),
+		style.When(func() bool { return s.Host == HostMain }, style.Background(style.Palette.Background)),
 	)
 }

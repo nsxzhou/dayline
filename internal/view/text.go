@@ -65,7 +65,7 @@ type text struct {
 	removeAttachment  func(name string) string
 	fileMissing       string
 	imageFailed       string
-	loadingImage      string
+	loading           string
 	attachFailed      string
 	openFailed        string
 	previewImage      func(name string) string
@@ -245,7 +245,7 @@ func textFor(l Lang) text {
 		removeAttachment:  lc.RemoveAttachment,
 		fileMissing:       lc.FileMissing(),
 		imageFailed:       lc.ImageFailed(),
-		loadingImage:      lc.Loading(),
+		loading:           lc.Loading(),
 		attachFailed:      lc.AttachFailed(),
 		openFailed:        lc.OpenFailed(),
 		previewImage:      lc.PreviewImage,

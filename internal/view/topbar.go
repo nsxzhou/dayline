@@ -41,17 +41,22 @@ func (s *State) mainTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geome
 	sig := s.sig()
 
 	type topLayout struct {
+		winW      float32
 		barH      float32
 		leftSlotW float32
 		rightW    float32
 	}
 	const (
 		rightPad    = float32(16)
-		rightGap    = float32(2)
+		rightGap    = float32(4)
 		rightIconsW = float32(controlIcon*3) + rightGap*2
 		rightSlotW  = rightIconsW + rightPad
 	)
 	slots := ui.NewMemo(func() topLayout {
+		winW := c.Size().Get().Width
+		if winW <= 0 {
+			winW = 760
+		}
 		bar := c.TitleBar().Get()
 		barH := bar.Height
 		if barH <= 0 {
@@ -71,8 +76,9 @@ func (s *State) mainTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geome
 			leftSlotW = sideW
 			rightW = sideW
 		}
-		return topLayout{barH: barH, leftSlotW: leftSlotW, rightW: rightW}
+		return topLayout{winW: winW, barH: barH, leftSlotW: leftSlotW, rightW: rightW}
 	})
+	winW := func() float32 { return slots.Get().winW }
 	barH := func() float32 { return slots.Get().barH }
 	leftSlotW := func() float32 { return slots.Get().leftSlotW }
 	rightW := func() float32 { return slots.Get().rightW }
@@ -86,7 +92,7 @@ func (s *State) mainTopBar(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geome
 
 	ui.Row().
 		Style(
-			style.Width(func() float32 { return g.Get().contentW }),
+			style.Width(winW),
 			style.Height(barH),
 			style.Background(style.Palette.Background),
 			style.Align(style.Center),
@@ -133,7 +139,7 @@ func chipDisplayWidth(name string) float32 {
 	return w
 }
 
-// searchTop 是顶栏居中的纯搜索区：可选标签筛选 chip + 搜索框。
+// searchTop 是顶栏居中的纯搜索区：可选标签筛选 chip + 无硬边凹槽搜索框。
 func (s *State) searchTop(c *ui.Context, texts *ui.Memo[text], leftW, rightW func() float32) {
 	sig := s.sig()
 	ui.Row().Style(style.Align(style.Center)).Children(func() {
@@ -194,7 +200,23 @@ func (s *State) searchTop(c *ui.Context, texts *ui.Memo[text], leftW, rightW fun
 				stopTimer(&sig.searchTimer)
 				s.issueSearch(strings.TrimSpace(sig.searchInput.Peek()), s.searchTagKey(), nil)
 			})
-		f.Style(style.Width(fieldW), style.Height(28), style.FontSize(sizeSmall)).
+		f.Style(
+			style.Width(fieldW),
+			style.Height(28),
+			style.FontSize(sizeSmall),
+			style.Radius(radiusControl+1),
+			style.Background(colLightChipBg),
+			style.BorderWidth(1),
+			style.BorderColor(style.Transparent),
+			style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: colInsetTrack, Inset: true}),
+			style.Hover(style.Background(colLightChipHover)),
+			style.Focused(
+				style.Background(colSurface2),
+				style.BorderColor(style.Palette.Focus),
+				style.Shadow(style.BoxShadow{}),
+			),
+			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+		).
 			Label(func() string { return texts.Get().searchLabel })
 
 		ui.Watch(sig.searchFocusSeq.Get, func(seq, prev uint64) {
@@ -205,7 +227,7 @@ func (s *State) searchTop(c *ui.Context, texts *ui.Memo[text], leftW, rightW fun
 	})
 }
 
-// filterChip 是「#标签 ×」。
+// filterChip 是「#标签 ×」轻量强调胶囊。
 func (s *State) filterChip(texts *ui.Memo[text]) {
 	sig := s.sig()
 	chipW := func() float32 {
@@ -224,8 +246,6 @@ func (s *State) filterChip(texts *ui.Memo[text]) {
 		style.Gap(3),
 		style.Radius(radiusControl),
 		style.Background(style.Palette.Selection),
-		style.BorderWidth(1),
-		style.BorderColor(colAccentBorder),
 		style.Align(style.Center),
 	).Children(func() {
 		ui.Text(func() string {
@@ -233,7 +253,7 @@ func (s *State) filterChip(texts *ui.Memo[text]) {
 				return "#" + ft.Name
 			}
 			return ""
-		}).Style(style.Grow(1), style.NoWrap(true), style.FontSize(11), style.TextColor(style.Palette.Text))
+		}).Style(style.Grow(1), style.NoWrap(true), style.FontSize(11), style.FontWeight(style.Medium), style.TextColor(style.Palette.Accent))
 
 		iconButtonSized(
 			iconClose,
@@ -248,18 +268,20 @@ func (s *State) filterChip(texts *ui.Memo[text]) {
 
 func (s *State) filterButton(texts *ui.Memo[text]) ui.Element {
 	sig := s.sig()
+	active := func() bool { return sig.filterOpen.Get() || sig.filterTag.Get() != nil }
 	b := iconButtonTint(
 		iconFilter,
 		func() string { return texts.Get().filterByTag },
 		func() string { return texts.Get().filterByTag },
 		controlIcon, 15,
 		func() style.Color {
-			if sig.filterOpen.Get() || sig.filterTag.Get() != nil {
+			if active() {
 				return style.Palette.Accent
 			}
 			return style.Palette.TextMuted
 		},
 	)
+	b.Style(style.When(active, style.Background(colPinActiveBg)))
 	b.OnClick(func() {
 		if sig.filterOpen.Peek() {
 			sig.filterOpen.Set(false)
@@ -280,12 +302,12 @@ func (s *State) moreButton(texts *ui.Memo[text]) ui.Element {
 	return b
 }
 
-// tagPopover 是标签筛选与管理浮层：右对齐投影面板、内边距搜索框、层级树与未使用清理。
+// tagPopover 是标签筛选与管理浮层：投影浮层、无硬边搜索槽、层级树与页脚清理。
 func (s *State) tagPopover(anchor ui.Element, texts *ui.Memo[text]) {
 	sig := s.sig()
 	const (
-		popW   = float32(276)
-		innerW = float32(252)
+		popW   = float32(280)
+		innerW = float32(256)
 	)
 
 	ui.PopoverBase(anchor, sig.filterOpen, func(panel ui.Element) {
@@ -318,13 +340,13 @@ func (s *State) tagPopover(anchor ui.Element, texts *ui.Memo[text]) {
 				})
 			})
 
-			ui.ScrollView().Style(style.Width(innerW), style.MaxHeight(288), style.Padding(8, 0, 0, 0)).Children(func() {
+			ui.ScrollView().Style(style.Width(innerW), style.MaxHeight(296), style.Padding(8, 0, 0, 0)).Children(func() {
 				ui.Dynamic(func() {
 					t := texts.Get()
 					if !sig.tagsLoaded.Get() {
-						ui.Row().Style(style.Width(innerW), style.Padding(12, 8), style.Gap(8), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-							ui.Spinner().Style(style.Width(12), style.Height(12)).Label(t.loadingImage)
-							ui.Text(t.loadingImage).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+						ui.Row().Style(style.Width(innerW), style.Padding(14, 8), style.Gap(8), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							ui.Spinner().Style(style.Width(12), style.Height(12)).Label(t.loading)
+							ui.Text(t.loading).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 						})
 						return
 					}
@@ -341,12 +363,8 @@ func (s *State) tagPopover(anchor ui.Element, texts *ui.Memo[text]) {
 							msg = t.noTagMatch
 							hint = ""
 						}
-						ui.Column().Style(style.Width(innerW), style.Padding(18, 8), style.Gap(5), style.Align(style.Center)).Children(func() {
-							ui.Icon(iconFilter).Style(style.Width(16), style.Height(16), style.TextColor(colFilterMutedIcon))
-							ui.Text(msg).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
-							if hint != "" {
-								ui.Text(hint).Style(style.FontSize(sizeMicro), style.TextColor(colFilterMutedHint), style.TextAlign(style.Center))
-							}
+						ui.Box().Style(style.Width(innerW), style.Padding(18, 4)).Children(func() {
+							emptyStateBlock(innerW-8, iconFilter, func() string { return msg }, func() string { return hint }, nil)
 						})
 						return
 					}
@@ -356,7 +374,7 @@ func (s *State) tagPopover(anchor ui.Element, texts *ui.Memo[text]) {
 					if len(unused) > 0 {
 						ui.Box().Style(style.Width(innerW), style.Height(1), style.Background(style.Palette.Border), style.Margin(6, 0, 6, 0))
 						ui.Row().Style(style.Width(innerW), style.Padding(2, 6, 4, 6), style.Align(style.Center)).Children(func() {
-							ui.Text(t.unusedTagsTitle).Style(style.FontSize(sizeMicro), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+							ui.Text(t.unusedTagsTitle).Style(style.FontSize(sizeMicro), style.FontWeight(style.Medium), style.TextColor(style.Palette.TextMuted))
 						})
 						cleanable := 0
 						for i := range unused {
@@ -379,7 +397,7 @@ func (s *State) tagRenameHeader(texts *ui.Memo[text], width float32) {
 	sig := s.sig()
 	ui.Column().Style(style.Width(width), style.Gap(6), style.Padding(0, 0, 6, 0)).Children(func() {
 		ui.Row().Style(style.Width(width), style.Align(style.Center), style.Gap(6)).Children(func() {
-			inputW := width - 82
+			inputW := width - 88
 			if inputW < 100 {
 				inputW = 100
 			}
@@ -398,10 +416,13 @@ func (s *State) tagRenameHeader(texts *ui.Memo[text], width float32) {
 					AutoFocus()
 			})
 
+			busy := sig.tagEditBusy.Get
 			ui.ButtonBase().
 				Style(
+					style.NoShrink(true),
 					style.Height(28), style.Padding(0, 10), style.Radius(radiusControl),
-					style.When(func() bool { return !sig.tagEditBusy.Get() }, stylePrimaryHover),
+					style.When(func() bool { return !busy() }, stylePrimaryHover),
+					style.When(busy, style.Of(style.Background(colDisabledBtnBg))),
 				).
 				FocusRingOffset(-1).
 				Disabled(sig.tagEditBusy).
@@ -413,7 +434,12 @@ func (s *State) tagRenameHeader(texts *ui.Memo[text], width float32) {
 				}).
 				Children(func() {
 					ui.Text(func() string { return texts.Get().saveEdit }).
-						Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.AccentText))
+						Style(style.NoWrap(true), style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(func() style.Color {
+							if busy() {
+								return style.Palette.TextMuted
+							}
+							return style.Palette.AccentText
+						}))
 				})
 
 			iconButtonSized(
@@ -446,7 +472,7 @@ func (s *State) tagMergeHeader(texts *ui.Memo[text], width float32) {
 			}).Style(style.Grow(1), style.FontSize(sizeMeta), style.LineHeight(1.35), style.TextColor(style.Palette.Text))
 
 			ui.ButtonBase().
-				Style(style.Height(24), style.Padding(0, 6), style.Radius(radiusSmall), stylePaperHover).
+				Style(style.Height(24), style.Padding(0, 8), style.Radius(radiusSmall), styleFilledButtonHover).
 				FocusRingOffset(-1).
 				Label(func() string { return texts.Get().cancelEdit }).
 				OnClick(func() { sig.tagMerge.Set(nil) }).
@@ -466,7 +492,8 @@ func (s *State) tagClearRow(texts *ui.Memo[text], width float32) {
 		Label(func() string { return texts.Get().clearFilters }).
 		OnClick(func() { s.setFilter(nil) }).
 		Children(func() {
-			ui.Row().Style(style.Width(width-16), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Width(width-16), style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Icon(iconClose).Style(style.Width(11), style.Height(11), style.TextColor(style.Palette.TextMuted))
 				ui.Text(func() string { return texts.Get().clearFilters }).
 					Style(style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 			})
@@ -480,6 +507,7 @@ func (s *State) tagManageRow(texts *ui.Memo[text], width float32, o app.TagOverv
 	label := "#" + tag.Name
 	merging := sig.tagMerge.Peek() != nil
 	isMergeSelf := merging && sig.tagMerge.Peek().from.ID == tag.ID
+	clickable := !isMergeSelf && (merging || !isUnused)
 	hovered := ui.NewSignal(false)
 
 	isSelected := func() bool {
@@ -495,7 +523,7 @@ func (s *State) tagManageRow(texts *ui.Memo[text], width float32, o app.TagOverv
 			style.Width(width), style.Height(30), style.Padding(0, 6, 0, 8),
 			style.Radius(radiusControl), style.Align(style.Center),
 			style.Background(style.Transparent),
-			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.Hover(style.Background(colRowHover)),
 			style.When(func() bool { return isMergeSelf }, style.Background(style.Palette.Surface)),
 			style.When(isSelected, style.Background(style.Palette.Selection)),
 			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
@@ -510,7 +538,7 @@ func (s *State) tagManageRow(texts *ui.Memo[text], width float32, o app.TagOverv
 		btn := ui.ButtonBase().
 			Style(
 				style.Grow(1), style.Height(30),
-				style.When(func() bool { return !isMergeSelf }, style.Cursor(style.CursorPointer)),
+				style.When(func() bool { return clickable }, style.Cursor(style.CursorPointer)),
 			).
 			FocusRingOffset(-1).
 			Label(label).
@@ -536,21 +564,27 @@ func (s *State) tagManageRow(texts *ui.Memo[text], width float32, o app.TagOverv
 		btn.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 				if depth > 0 {
-					ui.Box().Style(style.Width(float32(depth*14)), style.Height(16)).Draw(func(p *ui.Painter, box ui.Rect) {
-						p.Fill(ui.Rect{X: box.X + box.W - 6, Y: box.Y + 2, W: 1, H: box.H - 4}, style.Palette.Border, 0)
+					ui.Box().Style(style.Width(float32(depth*14)), style.Height(18)).Draw(func(p *ui.Painter, box ui.Rect) {
+						gx := box.X + box.W - 8
+						p.Fill(ui.Rect{X: gx, Y: box.Y + 2, W: 1, H: box.H - 4}, style.Palette.BorderStrong, 0)
+						p.Fill(ui.Rect{X: gx, Y: box.Y + box.H/2 - 0.5, W: 5, H: 1}, style.Palette.BorderStrong, 0)
 					})
 				}
 				fg := style.Palette.Text
 				if isUnused || isMergeSelf {
 					fg = style.Palette.TextMuted
 				}
-				ui.Text(label).Style(style.Grow(1), style.SingleLine(true), style.FontSize(sizeSmall), style.TextColor(fg)).TruncateMiddle()
+				ui.Text(label).Style(
+					style.Grow(1), style.SingleLine(true), style.FontSize(sizeSmall),
+					style.When(isSelected, style.FontWeight(style.Medium)),
+					style.TextColor(fg),
+				).TruncateMiddle()
 				if isUnused && o.TrashedEntries > 0 {
-					ui.Box().Style(style.Padding(1, 5), style.Radius(radiusSmall), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+					ui.Box().Style(style.Padding(2, 6), style.Radius(radiusSmall), style.Background(colLightChipBg)).Children(func() {
 						ui.Text(func() string { return texts.Get().trashedOnlyBadge }).Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 					})
 				} else if o.AliveEntries > 0 {
-					ui.Text(strconv.Itoa(o.AliveEntries)).Style(style.Font(fontMono), style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					ui.Text(strconv.Itoa(o.AliveEntries)).Style(styleMonoNum, style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 				}
 			})
 		})
@@ -571,32 +605,57 @@ func (s *State) cleanUnusedRow(texts *ui.Memo[text], width float32, count int) {
 	c := ui.Current()
 	sig := s.sig()
 	label := texts.Peek().cleanUnusedTags(count)
-	ui.ButtonBase().
-		Style(style.Width(width), style.Height(28), style.Margin(6, 0, 0, 0), style.Padding(0, 10), style.Radius(radiusControl), styleFilledButtonHover).
-		FocusRingOffset(-1).
-		Label(label).
-		OnClick(func() {
-			if s.Actions == nil {
-				return
-			}
-			s.Actions.CleanUnusedTags(func(removed int, err error) {
-				if err != nil {
-					s.showError(s.text().tagDeleteFailed, nil)
-					return
-				}
-				sig.tagsLoaded.Set(false)
-				s.reloadTags()
-				if s.OnTagsChanged != nil {
-					s.OnTagsChanged()
-				}
-				if removed > 0 {
-					addToast(c, ui.Toast{Title: s.text().cleanedUnusedTags(removed)})
-				}
-			})
-		}).
-		Children(func() {
-			ui.Text(label).Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.Text))
+	ui.Column().Style(style.Width(width), style.Padding(6, 0, 0, 0), style.Gap(6)).Children(func() {
+		ui.Box().Style(style.Width(width), style.Height(1), style.Background(style.Palette.Border))
+		ui.Row().Style(style.Width(width), style.Justify(style.End)).Children(func() {
+			ui.ButtonBase().Group().
+				Style(
+					style.Height(26), style.Padding(0, 10), style.Radius(radiusPill),
+					style.Cursor(style.CursorPointer),
+					style.Background(colLightChipBg),
+					style.Hover(style.Background(colDangerHoverBg)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed), style.Scale(0.97)),
+					ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: hoverAnim}),
+				).
+				FocusRingOffset(-1).
+				Label(label).
+				OnClick(func() {
+					if s.Actions == nil {
+						return
+					}
+					s.Actions.CleanUnusedTags(func(removed int, err error) {
+						if err != nil {
+							s.showError(s.text().tagDeleteFailed, nil)
+							return
+						}
+						sig.tagsLoaded.Set(false)
+						s.reloadTags()
+						if s.OnTagsChanged != nil {
+							s.OnTagsChanged()
+						}
+						if removed > 0 {
+							addToast(c, ui.Toast{Title: s.text().cleanedUnusedTags(removed)})
+						}
+					})
+				}).
+				Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(5)).Children(func() {
+						ui.Icon(iconTrash).Style(
+							style.Width(12), style.Height(12),
+							style.TextColor(style.Palette.TextMuted),
+							style.GroupHover(style.TextColor(style.Palette.Danger)),
+							ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+						)
+						ui.Text(label).Style(
+							style.FontSize(sizeMeta), style.FontWeight(style.Medium),
+							style.TextColor(style.Palette.TextMuted),
+							style.GroupHover(style.TextColor(style.Palette.Danger)),
+							ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+						)
+					})
+				})
 		})
+	})
 }
 
 func (s *State) tagRowMenu(o app.TagOverview, texts *ui.Memo[text]) func(*ui.Menu) {

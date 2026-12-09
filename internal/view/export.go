@@ -111,18 +111,37 @@ func (s *State) exportLayer(texts *ui.Memo[text]) {
 
 	ui.DialogBase(dialogOpen, func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(colScrim))
-		panel.Style(styleModalPanel, style.Width(360), style.Padding(20), style.Gap(12)).
+		panel.Style(styleModalPanel, style.Width(372), style.Padding(20, 22), style.Gap(14)).
 			Label(func() string { return texts.Get().exporting }).
 			Children(func() {
-				ui.Text(func() string { return texts.Get().exporting }).
-					Style(style.FontSize(15), style.FontWeight(600), style.TextColor(style.Palette.Text))
-
-				ui.Show(sig.exportCanceled, func() {
-					ui.Text(func() string { return texts.Get().exportCanceling }).
-						Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+				ui.Row().Style(style.Width(328), style.Align(style.Center), style.Gap(10)).Children(func() {
+					ui.Box().Style(
+						style.Width(30), style.Height(30), style.Radius(15),
+						style.Background(style.Palette.Selection),
+						style.NoShrink(true),
+						style.Align(style.Center), style.Justify(style.Center),
+					).Children(func() {
+						ui.Icon(iconExport).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Accent))
+					})
+					ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+						ui.Text(func() string { return texts.Get().exporting }).
+							Style(style.FontSize(14.5), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
+						ui.Show(sig.exportCanceled, func() {
+							ui.Text(func() string { return texts.Get().exportCanceling }).
+								Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+						}, func() {
+							ui.Text(func() string { return texts.Get().exportNote }).
+								Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).TruncateMiddle()
+						})
+					})
 				})
 
-				ui.Row().Style(style.Width(320), style.Height(6), style.Radius(3), style.Background(style.Palette.SurfaceHover)).Children(func() {
+				ui.Row().Style(
+					style.Width(328), style.Height(6), style.Radius(3),
+					style.Background(colSegTrack),
+					style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: colInsetTrack, Inset: true}),
+					style.Overflow(style.Clip),
+				).Children(func() {
 					ui.Box().Style(
 						style.Height(6),
 						style.Radius(3),
@@ -137,25 +156,27 @@ func (s *State) exportLayer(texts *ui.Memo[text]) {
 								return 0
 							}
 							if done >= total {
-								return 320
+								return 328
 							}
-							return 320 * float32(done) / float32(total)
+							return 328 * float32(done) / float32(total)
 						}),
+						ui.Animate(&ui.Transition{Width: true, Animation: hoverAnim}),
 					)
 				})
 
-				ui.Row().Style(style.Width(320), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Width(328), style.Align(style.Center)).Children(func() {
 					ui.Textf("%d / %d", sig.exportDone, sig.exportTotal).
-						Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+						Style(styleMonoNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 					ui.Box().Style(style.Grow(1))
 					ui.Show(func() bool { return !sig.exportCanceled.Get() }, func() {
 						ui.ButtonBase().
 							Style(style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl), styleFilledButtonHover).
+							FocusRingOffset(-1).
 							Label(func() string { return texts.Get().cancel }).
 							OnClick(s.cancelExport).
 							Children(func() {
 								ui.Text(func() string { return texts.Get().cancel }).
-									Style(style.FontSize(sizeSmall), style.FontWeight(500), style.TextColor(style.Palette.Text))
+									Style(style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
 							})
 					})
 				})

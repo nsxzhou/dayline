@@ -354,19 +354,19 @@ func (s *State) searchRows() []row {
 	return out
 }
 
-// searchStatusRow 在搜索结果顶部显示命中条数与快捷清除入口。
+// searchStatusRow 在搜索结果顶部显示命中条数与快捷清除入口，左右对齐正文轴线。
 func (s *State) searchStatusRow(texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	sig := s.sig()
 	ui.Row().Style(
 		style.Width(func() float32 { return g.Get().contentW }),
-		style.Padding(4, 0, 4, 0),
+		style.Padding(6, 0, 6, 0),
 		style.Background(style.Palette.Background),
 	).Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
-		ui.Row().Style(style.Width(func() float32 { return g.Get().bandW() }), style.Align(style.Center)).Children(func() {
+		ui.Box().Style(style.Width(func() float32 { return g.Get().bodyX }))
+		ui.Row().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Align(style.Center)).Children(func() {
 			ui.Text(func() string {
 				return texts.Get().searchResults(sig.searchTotal.Get())
-			}).Style(style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+			}).Style(styleTabularNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			ui.Box().Style(style.Grow(1))
 			textButton(
 				func() string { return texts.Get().clearSearch },
@@ -646,7 +646,7 @@ func tagMatchesQuery(tag model.Tag, query string) bool {
 	return strings.Contains(strings.ToLower(tag.Name), q)
 }
 
-// compactDayHeaderRow 共用于搜索结果（38px）与回收站（40px）的纯排版日期头。
+// compactDayHeaderRow 共用于搜索结果（38px）与回收站（40px）的纯排版日期头，左缘对齐正文轴线。
 func (s *State) compactDayHeaderRow(day model.Day, height float32, texts *ui.Memo[text], g *ui.Memo[geometry]) {
 	rowEl := ui.Row().Style(
 		style.Width(func() float32 { return g.Get().contentW }),
@@ -655,17 +655,18 @@ func (s *State) compactDayHeaderRow(day model.Day, height float32, texts *ui.Mem
 		style.Align(style.Center),
 	).Draw(func(p *ui.Painter, box ui.Rect) {
 		curG := g.Peek()
-		p.Fill(ui.Rect{X: box.X + curG.bandX(), Y: box.Y + box.H - 1, W: curG.bandW(), H: 1}, style.Palette.Border, 0)
+		hx := curG.headerX()
+		p.Fill(ui.Rect{X: box.X + hx, Y: box.Y + box.H - 1, W: curG.bodyEnd() - hx, H: 1}, style.Palette.Border, 0)
 	}).Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		ui.Box().Style(style.Width(func() float32 { return g.Get().headerX() }))
 		ui.Row().Style(style.Align(style.End), style.Gap(8)).Children(func() {
 			ui.Text(func() string {
 				return texts.Get().dayLabel(day, s.todayModelSig())
-			}).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.Text))
+			}).Style(styleTabularNum, style.FontSize(14), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 			ui.Box().Style(style.Padding(0, 0, 1, 0)).Children(func() {
 				ui.Text(func() string {
 					return texts.Get().daySub(day, s.todayModelSig())
-				}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				}).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 	})
@@ -690,45 +691,45 @@ func (s *State) noResultsRow(c *ui.Context, texts *ui.Memo[text], g *ui.Memo[geo
 		style.Height(minAreaH),
 		style.Align(style.Center),
 		style.Justify(style.Center),
-		style.Gap(10),
 	).Children(func() {
-		ui.Text(func() string {
-			t := texts.Get()
-			aq := sig.searchAppliedQuery.Get()
-			ft := sig.filterTag.Get()
-			switch {
-			case aq != "" && ft != nil:
-				return t.noResultsBoth(ft.Name, aq)
-			case aq != "":
-				return t.noResults(aq)
-			case ft != nil:
-				return t.noTagResults(ft.Name)
-			}
-			return ""
-		}).Style(
-			style.Width(func() float32 { return g.Get().bodyW }),
-			style.TextAlign(style.Center),
-			style.FontSize(14), style.LineHeight(1.6),
-			style.TextColor(style.Palette.TextMuted),
-		).Role(ui.RoleStatus)
-
-		ui.Show(s.isSearchActive, func() {
-			btnLabel := func() string {
+		emptyStateBlock(
+			func() float32 { return g.Get().bodyW },
+			iconSearch,
+			func() string {
 				t := texts.Get()
-				if sig.filterTag.Get() == nil {
-					return t.clearSearch
+				aq := sig.searchAppliedQuery.Get()
+				ft := sig.filterTag.Get()
+				switch {
+				case aq != "" && ft != nil:
+					return t.noResultsBoth(ft.Name, aq)
+				case aq != "":
+					return t.noResults(aq)
+				case ft != nil:
+					return t.noTagResults(ft.Name)
 				}
-				return t.clearFilters
-			}
-			ui.ButtonBase().
-				Style(style.Height(controlButton), style.Padding(0, 12), style.Radius(radiusControl), styleFilledButtonHover).
-				FocusRingOffset(-1).
-				Label(btnLabel).
-				OnClick(s.clearSearch).
-				Children(func() {
-					ui.Text(btnLabel).Style(style.FontSize(sizeSmall), style.FontWeight(500), style.TextColor(style.Palette.Text))
+				return ""
+			},
+			nil,
+			func() {
+				ui.Show(s.isSearchActive, func() {
+					btnLabel := func() string {
+						t := texts.Get()
+						if sig.filterTag.Get() == nil {
+							return t.clearSearch
+						}
+						return t.clearFilters
+					}
+					ui.ButtonBase().
+						Style(style.Height(controlButton), style.Padding(0, 14), style.Radius(radiusControl), styleElevatedPillHover).
+						FocusRingOffset(-1).
+						Label(btnLabel).
+						OnClick(s.clearSearch).
+						Children(func() {
+							ui.Text(btnLabel).Style(style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
+						})
 				})
-		})
+			},
+		)
 	})
 }
 

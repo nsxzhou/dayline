@@ -168,18 +168,20 @@ func (s *State) backToToday() {
 // calendarButton 是顶栏的日期跳转图标按钮。
 func (s *State) calendarButton(texts *ui.Memo[text]) ui.Element {
 	sig := s.sig()
+	active := func() bool { return sig.calendarOpen.Get() || sig.jumpedDay.Get() != "" }
 	b := iconButtonTint(
 		iconCalendar,
 		func() string { return texts.Get().jumpToDate },
 		func() string { return texts.Get().jumpToDate + " ⌘K" },
 		controlIcon, 15,
 		func() style.Color {
-			if sig.calendarOpen.Get() || sig.jumpedDay.Get() != "" {
+			if active() {
 				return style.Palette.Accent
 			}
 			return style.Palette.TextMuted
 		},
 	)
+	b.Style(style.When(active, style.Background(colPinActiveBg)))
 	b.OnClick(func() {
 		if sig.calendarOpen.Peek() {
 			sig.calendarOpen.Set(false)
@@ -217,7 +219,7 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 					}
 					first := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
 					return i18n.FormatDate(string(texts.Get().lang), first, i18n.DateOptions{Skeleton: "yMMMM"})
-				}).Style(style.Grow(1), style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.Text))
+				}).Style(styleTabularNum, style.Grow(1), style.FontSize(13), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 
 				iconButtonSized(
 					iconChevronL,
@@ -326,7 +328,11 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 									style.Align(style.Center), style.Justify(style.Center),
 								)
 								if isSelected {
-									attrs = append(attrs, style.Background(style.Palette.Selection))
+									attrs = append(attrs,
+										style.Background(style.Palette.Selection),
+										style.BorderWidth(1),
+										style.BorderColor(colAccentBorder),
+									)
 								} else if enabled {
 									attrs = append(attrs,
 										style.Cursor(style.CursorPointer),
@@ -336,7 +342,7 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 									)
 								}
 								if isToday && !isSelected {
-									attrs = append(attrs, style.BorderWidth(1.5), style.BorderColor(style.Palette.Focus))
+									attrs = append(attrs, style.BorderWidth(1.25), style.BorderColor(style.Palette.Accent))
 								}
 
 								b := ui.ButtonBase().Style(attrs...).FocusRingOffset(-1).Label(t.dayLabel(day, today))
@@ -358,10 +364,13 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 										if enabled {
 											fg = style.Palette.Text
 										}
-										if isToday || isSelected {
+										if isSelected {
+											fg = style.Palette.Accent
+											weight = style.Weight(600)
+										} else if isToday {
 											weight = style.Weight(600)
 										}
-										ui.Text(strconv.Itoa(d)).Style(style.Font(fontMono), style.FontSize(11.5), style.FontWeight(weight), style.TextColor(fg))
+										ui.Text(strconv.Itoa(d)).Style(styleMonoNum, style.FontSize(11.5), style.FontWeight(weight), style.TextColor(fg))
 
 										dotColor := style.Transparent
 										if hasEntry {
@@ -370,7 +379,7 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 												dotColor = style.Palette.Accent
 											}
 										}
-										ui.Box().Style(style.Width(3), style.Height(3), style.Radius(1.5), style.Background(dotColor))
+										ui.Box().Style(style.Width(3.5), style.Height(3.5), style.Radius(1.75), style.Background(dotColor))
 									})
 								})
 							}
@@ -385,16 +394,16 @@ func (s *State) calendarPopover(anchor ui.Element, texts *ui.Memo[text]) {
 					if !daysLoaded && monthEntries > 0 {
 						count = monthEntries
 					}
-					ui.Text(t.historyDaysCount(count)).Style(style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
+					ui.Text(t.historyDaysCount(count)).Style(styleTabularNum, style.FontSize(sizeMicro), style.TextColor(style.Palette.TextMuted))
 					ui.Box().Style(style.Grow(1))
 					ui.ButtonBase().
-						Style(style.Height(24), style.Padding(0, 8), style.Radius(radiusControl), stylePaperHover).
+						Style(style.Height(24), style.Padding(0, 9), style.Radius(radiusControl), stylePaperHover).
 						Label(t.today).
 						OnClick(func() {
 							s.jumpToDay(today)
 						}).
 						Children(func() {
-							ui.Text(t.today).Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.Accent))
+							ui.Text(t.today).Style(style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(style.Palette.Accent))
 						})
 				})
 			})
@@ -409,30 +418,29 @@ func (s *State) jumpBannerRow(r row, texts *ui.Memo[text], g *ui.Memo[geometry])
 		style.Padding(10, 0, 4, 0),
 		style.Background(style.Palette.Background),
 	).Children(func() {
-		ui.Box().Style(style.Width(func() float32 { return g.Get().bandX() }))
+		ui.Box().Style(style.Width(func() float32 { return g.Get().bodyX }))
 		ui.Row().Style(
-			style.Width(func() float32 { return g.Get().bandW() }),
+			style.Width(func() float32 { return g.Get().bodyW }),
 			style.Padding(8, 10, 8, 12),
 			style.Radius(radiusCard),
 			style.Background(style.Palette.Surface),
-			style.BorderWidth(1),
-			style.BorderColor(style.Palette.Border),
+			style.Shadow(style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true}),
 			style.Align(style.Center),
 			style.Gap(8),
 		).Children(func() {
-			ui.Icon(iconCalendar).Style(style.Width(13), style.Height(13), style.TextColor(style.Palette.TextMuted))
+			ui.Icon(iconCalendar).Style(style.Width(13), style.Height(13), style.TextColor(style.Palette.Accent))
 			ui.Text(func() string {
 				t := texts.Get()
 				return t.historyFromDay(t.dayLabel(r.day, s.todayModelSig()))
-			}).Style(style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+			}).Style(styleTabularNum, style.Grow(1), style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 
 			ui.ButtonBase().
-				Style(style.Height(24), style.Padding(0, 10), style.Radius(radiusControl), styleFilledButtonHover).
+				Style(style.Height(24), style.Padding(0, 10), style.Radius(radiusControl), styleElevatedPillHover).
 				Label(func() string { return texts.Get().backToToday }).
 				OnClick(s.backToToday).
 				Children(func() {
 					ui.Text(func() string { return texts.Get().backToToday }).
-						Style(style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.Text))
+						Style(style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
 				})
 		})
 	})
