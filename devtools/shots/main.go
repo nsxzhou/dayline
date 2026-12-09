@@ -64,10 +64,75 @@ func main() {
 		saveImage(keys.Image(), filepath.Join(*out, "main-keys-"+suffix+".png"))
 
 		cal := fixture(now, dark)
+		cal.Actions = shotsActions{days: []model.Day{
+			model.Day(now.Format("2006-01-02")),
+			model.Day(now.AddDate(0, 0, -1).Format("2006-01-02")),
+			model.Day(now.AddDate(0, 0, -2).Format("2006-01-02")),
+			model.Day(now.AddDate(0, 0, -6).Format("2006-01-02")),
+		}}
 		calT := ui.NewTester(cal.View, 760, 820)
 		calT.Key(ui.Cmd, ui.KeyK)
+		calT.Advance(250 * time.Millisecond)
 		calT.Frame()
 		saveImage(calT.Image(), filepath.Join(*out, "calendar-"+suffix+".png"))
+
+		// 收起态草稿徽标与展开输入区
+		draftState := fixture(now, dark)
+		draftState.Actions = shotsActions{}
+		draftState.Draft = "正在整理视觉层级与细节打磨："
+		draftT := ui.NewTester(draftState.View, 760, 820)
+		draftT.Frame()
+		saveImage(draftT.Image(), filepath.Join(*out, "composer-draft-"+suffix+".png"))
+
+		compT := ui.NewTester(draftState.View, 760, 820)
+		compT.ClickAt(ui.Point{X: 240, Y: 128})
+		compT.Advance(250 * time.Millisecond)
+		compT.Frame()
+		saveImage(compT.Image(), filepath.Join(*out, "composer-expanded-"+suffix+".png"))
+
+		// 悬停条目浮层操作条 & 进入编辑态
+		hovState := fixture(now, dark)
+		hovT := ui.NewTester(hovState.View, 760, 820)
+		hovT.Frame()
+		if r, ok := hovT.Find(bodies[0].body); ok {
+			hovT.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		} else {
+			hovT.MoveTo(ui.Point{X: 260, Y: 205})
+		}
+		hovT.Advance(250 * time.Millisecond)
+		hovT.Frame()
+		saveImage(hovT.Image(), filepath.Join(*out, "entry-hover-"+suffix+".png"))
+		_ = hovT.Click("编辑")
+		hovT.Advance(250 * time.Millisecond)
+		hovT.Frame()
+		saveImage(hovT.Image(), filepath.Join(*out, "entry-edit-"+suffix+".png"))
+
+		// 搜索有结果 / 无结果
+		srState := fixture(now, dark)
+		srState.Actions = shotsActions{searchHits: srState.Entries[:2]}
+		srT := ui.NewTester(srState.View, 760, 820)
+		srT.Key(ui.Cmd, ui.KeyF)
+		srT.Type("dayline")
+		srT.Advance(200 * time.Millisecond)
+		srT.Frame()
+		saveImage(srT.Image(), filepath.Join(*out, "search-active-"+suffix+".png"))
+
+		seState := fixture(now, dark)
+		seState.Actions = shotsActions{}
+		seT := ui.NewTester(seState.View, 760, 820)
+		seT.Key(ui.Cmd, ui.KeyF)
+		seT.Type("nonexistent-query")
+		seT.Advance(200 * time.Millisecond)
+		seT.Frame()
+		saveImage(seT.Image(), filepath.Join(*out, "search-empty-"+suffix+".png"))
+
+		// 今日为空状态
+		emptyToday := &view.State{
+			Now: now, Lang: view.LangZh, Theme: cal.Theme,
+			Clock: &view.ClockPrefs{Format: view.TimeFormat24},
+			Entries: cal.Entries[3:],
+		}
+		render(emptyToday.View, 760, 820, filepath.Join(*out, "empty-today-"+suffix+".png"))
 
 		tagPop := fixture(now, dark)
 		tagPop.Actions = shotsActions{tags: []app.TagOverview{
@@ -80,12 +145,29 @@ func main() {
 		}}
 		tagT := ui.NewTester(tagPop.View, 760, 820)
 		_ = tagT.Click("按标签筛选")
+		tagT.Advance(250 * time.Millisecond)
 		tagT.Frame()
 		saveImage(tagT.Image(), filepath.Join(*out, "tag-popover-"+suffix+".png"))
+
+		tagRenT := ui.NewTester(tagPop.View, 760, 820)
+		_ = tagRenT.Click("按标签筛选")
+		tagRenT.Advance(250 * time.Millisecond)
+		tagRenT.Frame()
+		if r, ok := tagRenT.Find("#design"); ok {
+			tagRenT.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			tagRenT.Advance(200 * time.Millisecond)
+			tagRenT.Frame()
+		}
+		_ = tagRenT.Click("更多操作 #design")
+		_ = tagRenT.ChooseMenuItem("重命名")
+		tagRenT.Advance(250 * time.Millisecond)
+		tagRenT.Frame()
+		saveImage(tagRenT.Image(), filepath.Join(*out, "tag-rename-"+suffix+".png"))
 
 		tagEmpty := &view.State{Now: now, Lang: view.LangZh, Theme: tagPop.Theme, Actions: shotsActions{}}
 		tagEmptyT := ui.NewTester(tagEmpty.View, 760, 820)
 		_ = tagEmptyT.Click("按标签筛选")
+		tagEmptyT.Advance(250 * time.Millisecond)
 		tagEmptyT.Frame()
 		saveImage(tagEmptyT.Image(), filepath.Join(*out, "tag-popover-empty-"+suffix+".png"))
 
@@ -124,6 +206,7 @@ func main() {
 		lbT := ui.NewTester(lbState.View, 760, 820)
 		lbT.Frame()
 		_ = lbT.Click("预览图片，scenic.png")
+		lbT.Advance(250 * time.Millisecond)
 		lbT.Frame()
 		saveImage(lbT.Image(), filepath.Join(*out, "lightbox-"+suffix+".png"))
 
@@ -133,6 +216,7 @@ func main() {
 		expT := ui.NewTester(expState.View, 760, 820)
 		_ = expT.Click("更多")
 		_ = expT.ChooseMenuItem("导出…")
+		expT.Advance(250 * time.Millisecond)
 		expT.Frame()
 		saveImage(expT.Image(), filepath.Join(*out, "export-"+suffix+".png"))
 
@@ -158,6 +242,21 @@ func main() {
 		trashT.Frame()
 		saveImage(trashT.Image(), filepath.Join(*out, "trash-"+suffix+".png"))
 
+		if r, ok := trashT.Find(trashEntry.Entry.Body); ok {
+			trashT.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			trashT.Advance(250 * time.Millisecond)
+			trashT.Frame()
+			saveImage(trashT.Image(), filepath.Join(*out, "trash-hover-"+suffix+".png"))
+		}
+
+		emptyTrashState := fixture(now, dark)
+		emptyTrashState.Actions = shotsActions{trash: []app.EntryView{}}
+		emptyTrashT := ui.NewTester(emptyTrashState.View, 760, 820)
+		_ = emptyTrashT.Click("更多")
+		_ = emptyTrashT.ChooseMenuItem("回收站")
+		emptyTrashT.Frame()
+		saveImage(emptyTrashT.Image(), filepath.Join(*out, "trash-empty-"+suffix+".png"))
+
 		clock := &view.ClockPrefs{Format: view.TimeFormat24}
 		theme := view.ThemeLight
 		if dark {
@@ -165,10 +264,11 @@ func main() {
 		}
 		settings := &view.SettingsState{
 			Clock: clock, Library: "/Users/me/Documents/Dayline",
-			LastExport: now.Add(-24 * time.Hour), Version: "0.1.0", Locale: "zh-Hans",
+			LastExport: now.Add(-24 * time.Hour), UnexportedDays: 2,
+			Version: "0.1.0", Locale: "zh-Hans",
 			Theme: theme,
 		}
-		render(settings.View, 520, 476, filepath.Join(*out, "settings-"+suffix+".png"))
+		render(settings.View, 520, 484, filepath.Join(*out, "settings-"+suffix+".png"))
 	}
 	fmt.Println("wrote", *out)
 }
@@ -225,6 +325,8 @@ func saveImage(img *image.RGBA, path string) {
 type shotsActions struct {
 	tags        []app.TagOverview
 	trash       []app.EntryView
+	days        []model.Day
+	searchHits  []app.EntryView
 	deferExport bool
 	failSearch  bool
 }
@@ -240,13 +342,15 @@ func (shotsActions) Restore(string, func(error))                            {}
 func (shotsActions) More(app.TimelineCursor, func(app.TimelinePage, error)) {}
 func (shotsActions) FirstPage(func(app.TimelinePage, error))                {}
 func (shotsActions) TimelineUpto(model.Day, func(app.TimelinePage, error))  {}
-func (shotsActions) Days(func([]model.Day, error))                          {}
+func (a shotsActions) Days(done func([]model.Day, error)) {
+	done(a.days, nil)
+}
 func (a shotsActions) Search(_ string, _ string, _ *app.TimelineCursor, done func(app.SearchPage, error)) {
 	if a.failSearch {
 		done(app.SearchPage{}, fmt.Errorf("mock search failure"))
 		return
 	}
-	done(app.SearchPage{}, nil)
+	done(app.SearchPage{Entries: a.searchHits, Total: len(a.searchHits)}, nil)
 }
 func (shotsActions) TagUsages(func([]model.TagUsage, error)) {}
 func (a shotsActions) AllTagUsages(done func([]app.TagOverview, error)) {
