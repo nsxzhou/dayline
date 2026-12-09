@@ -116,12 +116,13 @@ func main() {
 // newMainWindow 用会话状态建主窗口。换库时也走这里。
 func newMainWindow(st *session) *mygo.Window {
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Dayline",
-		Width:     760,
-		Height:    820,
-		MinWidth:  480,
-		MinHeight: 600,
-		StateKey:  "main",
+		Title:           "Dayline",
+		Width:           760,
+		Height:          820,
+		MinWidth:        480,
+		MinHeight:       600,
+		StateKey:        "main",
+		BackgroundColor: "light-dark(#FCFCFD, #121214)",
 		// 44px 自绘顶栏：红绿灯嵌在顶栏左侧，内容从顶栏下方开始。
 		TitleBarStyle: mygo.TitleBarHiddenInset,
 		Content:       ui.View(st.state.View),

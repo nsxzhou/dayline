@@ -149,10 +149,11 @@ func openSettingsWindow() {
 		Actions: settingsActions{},
 	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
-		Title: locales.Settings(), Width: 520, Height: 476,
-		MinWidth: 520, MaxWidth: 520, MinHeight: 476, MaxHeight: 476,
-		DisableResize: true,
-		Content:       ui.View(settingsState.View),
+		Title: locales.Settings(), Width: 520, Height: 484,
+		MinWidth: 520, MaxWidth: 520, MinHeight: 484, MaxHeight: 484,
+		BackgroundColor: "light-dark(#F5F6F8, #121214)",
+		DisableResize:   true,
+		Content:         ui.View(settingsState.View),
 	})
 	settingsWindow.OnClosed(func() {
 		settingsWindow = nil

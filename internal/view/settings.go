@@ -154,6 +154,7 @@ func (s *SettingsState) View() {
 	sig := s.sig()
 	applyWindowTheme(c, sig.theme)
 	texts := textsMemoForLocale(c, nil)
+	installChromePolish(c, texts)
 
 	innerW := ui.NewMemo(func() float32 {
 		w := c.Size().Get().Width
@@ -187,7 +188,7 @@ func (s *SettingsState) View() {
 					ui.Text(func() string { return texts.Get().versionLabel }).
 						Style(style.Width(settingsLabelW), style.FontSize(13), style.TextColor(style.Palette.Text))
 					ui.Text(s.Version).
-						Style(style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+						Style(styleMonoNum, style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})
@@ -196,8 +197,18 @@ func (s *SettingsState) View() {
 
 func (s *SettingsState) section(width *ui.Memo[float32], title func() string, body func()) {
 	ui.Column().Style(style.Width(width), style.Padding(0, 0, 16, 0)).Children(func() {
-		ui.Text(title).Style(style.Padding(0, 0, 6, 4), style.FontSize(sizeMeta), style.FontWeight(500), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleHeading)
-		ui.Column().Style(style.Width(width), style.Radius(radiusCard), style.Background(colSettingsCard), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(body)
+		ui.Text(title).Style(style.Padding(0, 0, 6, 4), style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleHeading)
+		ui.Column().Style(
+			style.Width(width),
+			style.Radius(radiusCard),
+			style.Background(colSettingsCard),
+			style.BorderWidth(1),
+			style.BorderColor(style.Palette.Border),
+			style.Shadow(
+				style.BoxShadow{Y: 1, Blur: 4, Color: colCardShadow},
+				style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true},
+			),
+		).Children(body)
 	})
 }
 
@@ -363,7 +374,7 @@ func (s *SettingsState) exportRows(c *ui.Context, texts *ui.Memo[text], width *u
 				}
 				return i18n.FormatDate(lang, lastAt, i18n.DateOptions{Skeleton: "yMMMd"}) +
 					" " + formatClock(lastAt, f, lang)
-			}).Style(style.Grow(1), style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+			}).Style(styleMonoNum, style.Grow(1), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
 
 			ui.Show(func() bool { return sig.busy.Get() == "" }, func() {
 				s.linkButton(func() string { return texts.Get().exportAction }, func() {
@@ -386,9 +397,13 @@ func (s *SettingsState) exportRows(c *ui.Context, texts *ui.Memo[text], width *u
 		})
 
 		ui.Show(func() bool { return sig.unexportedDays.Get() > 0 && sig.busy.Get() == "" }, func() {
-			ui.Text(func() string {
-				return texts.Get().unexportedDays(sig.unexportedDays.Get())
-			}).Style(style.Width(innerW), style.Padding(6, 0, 0, settingsLabelW), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Width(innerW), style.Padding(8, 0, 0, settingsLabelW)).Children(func() {
+				ui.Box().Style(style.Padding(3, 8), style.Radius(radiusPill), style.Background(colWarnBg)).Children(func() {
+					ui.Text(func() string {
+						return texts.Get().unexportedDays(sig.unexportedDays.Get())
+					}).Style(styleTabularNum, style.FontSize(sizeMeta), style.FontWeight(style.Medium), style.TextColor(style.Palette.Warning))
+				})
+			})
 		})
 
 		ui.Show(func() bool { return sig.notice.Get() != "" }, func() {
@@ -429,7 +444,7 @@ func (s *SettingsState) progressRow(texts *ui.Memo[text], width func() float32) 
 	})
 }
 
-// plainLink 是设置页里的文字链接：没有边框，hover 时清晰高亮并下划线。
+// plainLink 是设置页里的轻量可点动作按钮，统一与主界面一致的胶囊手势与微底色提示。
 func (s *SettingsState) plainLink[V ui.StringValue](label V, fn func()) ui.Element {
 	return textButton(label, label).OnClick(fn)
 }
@@ -442,7 +457,7 @@ func (s *SettingsState) linkButton[V ui.StringValue](label V, fn func()) {
 		Label(label).
 		OnClick(fn).
 		Children(func() {
-			ui.Text(label).Style(style.FontSize(sizeSmall), style.FontWeight(500), style.TextColor(style.Palette.Text))
+			ui.Text(label).Style(style.FontSize(sizeSmall), style.FontWeight(style.Medium), style.TextColor(style.Palette.Text))
 		})
 }
 
