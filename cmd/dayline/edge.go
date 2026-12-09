@@ -134,6 +134,7 @@ func (e *edgeShell) build() {
 	// 30×68 的小尺寸上它离底板约 2pt，读起来像另一层边框；圆角与细描边改由视图自绘。
 	e.rail = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
+		Vibrancy:     mygo.VibrancyPopover,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
 		DisableMaximize: true, DisableFullScreen: true, DisableShadow: true,
 		CornerRadius: view.EdgeRailRadius, Width: railW, Height: railH,
@@ -149,6 +150,7 @@ func (e *edgeShell) build() {
 
 	e.preview = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
+		Vibrancy:     mygo.VibrancyPopover,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
 		DisableMaximize: true, DisableFullScreen: true, DisableShadow: false,
 		CornerRadius: 14, Width: previewW, Height: 178,
@@ -164,6 +166,7 @@ func (e *edgeShell) build() {
 
 	e.panel = mygo.NewWindow(mygo.WindowOptions{
 		Panel: true, Hidden: true, Frameless: true, Transparent: true,
+		Vibrancy:     mygo.VibrancySidebar,
 		DisableResize: true, DisableMove: true, DisableMinimize: true,
 		DisableMaximize: true, DisableFullScreen: true, DisableShadow: false,
 		CornerRadius: 16, Width: 340, Height: 800,

@@ -116,12 +116,12 @@ func estimatePreviewLines(body string) int {
 	return total
 }
 
-// RailView 画贴边极简书签（30×68）：常态低对比静谧收敛，仅保留 5px 系统 Accent 状态点与今日日期；
-// 悬停时位置保持稳定，仅做平滑的底色、中性描边与状态点提亮过渡。
+// RailView 画贴边极简书签（30×68）：支持原生 Vibrancy 通透材质、左右停靠方向标识与拖拽态反馈。
 func (s *State) RailView() {
 	c := ui.Current()
 	sig := s.sig()
 	applyWindowTheme(c, sig.theme)
+	applyVibrancyRoot(c)
 	texts := s.textsMemo(c)
 	s.startLiveClock(c)
 
@@ -139,22 +139,53 @@ func (s *State) RailView() {
 		}
 		return h
 	}
+	railHovered := ui.NewSignal(false)
+	railBg := func() style.Color {
+		if railHovered.Get() {
+			return vibrancyBg(c, colRailHoverBg, colRailGlassHover)
+		}
+		return vibrancyBg(c, colRailBg, colRailGlassBg)
+	}
 
-	b := ui.ButtonBase().Group().
+	var b ui.Element
+	b = ui.ButtonBase().Group().
 		Style(
 			style.Width(wFn), style.Height(hFn),
 			style.Cursor(style.CursorPointer),
 			style.Radius(EdgeRailRadius),
 			style.BorderWidth(1),
-			style.BorderColor(style.Palette.Border),
-			style.Background(colRailBg),
-			style.Hover(style.Background(colRailHoverBg), style.BorderColor(style.Palette.BorderStrong)),
+			style.BorderColor(func() style.Color {
+				if sig.railDragging.Get() {
+					return style.Palette.Accent
+				}
+				if railHovered.Get() {
+					return style.Palette.BorderStrong
+				}
+				return style.Palette.Border
+			}),
+			style.Background(railBg),
+			style.Shadow(style.BoxShadow{Y: 1, Blur: 0, Color: colTopHighlight, Inset: true}),
 			style.Pressed(style.Background(style.Palette.SurfacePressed), style.BorderColor(style.Palette.BorderStrong)),
-			ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
+			style.When(sig.railDragging.Get, style.Scale(0.95)),
+			ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: hoverAnim}),
 		).
 		FocusRingOffset(-1).
 		Label(func() string { return texts.Get().railLabel }).
+		Draw(func(p *ui.Painter, box ui.Rect) {
+			side := sig.railSide.Peek()
+			gripX := box.X + box.W - 3.5
+			if side == "left" {
+				gripX = box.X + 2
+			}
+			gripH := float32(12)
+			gripColor := style.Palette.BorderStrong
+			if sig.railDragging.Peek() {
+				gripColor = style.Palette.Accent
+			}
+			p.Fill(ui.Rect{X: gripX, Y: box.Y + (box.H-gripH)/2, W: 1.5, H: gripH}, gripColor, 0.75)
+		}).
 		OnHover(func(in bool) {
+			railHovered.Set(in)
 			if s.OnRailHover != nil {
 				s.OnRailHover(in && !sig.railDragging.Peek())
 			}
@@ -186,6 +217,12 @@ func (s *State) RailView() {
 			}
 		})
 
+	ui.Effect(func() {
+		sig.railSide.Get()
+		sig.railDragging.Get()
+		b.Repaint()
+	})
+
 	b.Children(func() {
 		ui.Column().Style(
 			style.Width(wFn), style.Height(hFn),
@@ -204,7 +241,8 @@ func (s *State) RailView() {
 			ui.Text(func() string {
 				return dayNumber(s.todayModelSig())
 			}).Style(
-				style.FontSize(15), style.FontWeight(600),
+				styleMonoNum,
+				style.FontSize(13.5), style.FontWeight(style.Semibold),
 				style.TextColor(colRailInk),
 				style.GroupHover(style.TextColor(style.Palette.Text)),
 				style.GroupPressed(style.TextColor(style.Palette.Text)),
@@ -214,13 +252,15 @@ func (s *State) RailView() {
 	})
 }
 
-// PreviewView 画 340px 悬停预览卡：完整只读展示今天全部记录，超出安全高度时中间区域可内滚动。
+// PreviewView 画 340px 悬停预览卡：支持原生 Vibrancy 通透材质，完整只读展示今天全部记录。
 func (s *State) PreviewView() {
 	c := ui.Current()
 	sig := s.sig()
 	applyWindowTheme(c, sig.theme)
+	applyVibrancyRoot(c)
 	texts := s.textsMemo(c)
 	s.startLiveClock(c)
+	installChromePolish(c, texts)
 
 	gMemo := ui.NewMemo(func() geometry {
 		w := c.Size().Get().Width
@@ -267,9 +307,12 @@ func (s *State) PreviewView() {
 		return todayEntriesFrom(sig.entries.Get(), s.todayModelSig())
 	}, nil)
 
+	previewBg := func() style.Color {
+		return vibrancyBg(c, style.Palette.Background, colPreviewGlassBg)
+	}
 	rootStyle := []style.Attr{
 		style.Width(wFn), style.Height(hFn),
-		style.Background(style.Palette.Background),
+		style.Background(previewBg),
 		style.Overflow(style.Clip),
 	}
 	if !s.NativeChrome {
@@ -292,8 +335,8 @@ func (s *State) PreviewView() {
 			emptyBtn := ui.ButtonBase().Group().
 				Style(
 					style.Width(wFn), style.Height(hFn), style.Cursor(style.CursorPointer),
-					style.Background(style.Palette.Background),
-					style.Hover(style.Background(colSurface2)),
+					style.Background(style.Transparent),
+					style.Hover(style.Background(colRowHover)),
 					style.Pressed(style.Background(style.Palette.SurfacePressed)),
 					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
 				).
@@ -317,7 +360,7 @@ func (s *State) PreviewView() {
 						ui.Text(func() string {
 							today := s.todayModelSig()
 							return texts.Get().dayLabel(today, today)
-						}).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						}).Style(style.FontSize(13.5), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 						ui.Box().Style(style.Grow(1))
 						ui.Text(func() string {
 							today := s.todayModelSig()
@@ -342,7 +385,7 @@ func (s *State) PreviewView() {
 			ui.ButtonBase().
 				Style(
 					style.Width(wFn), style.Height(previewHeaderH), style.Padding(0, 16), style.Cursor(style.CursorPointer),
-					style.Background(style.Palette.Background),
+					style.Background(style.Transparent),
 					style.Hover(style.Background(colRowHover)),
 					style.Pressed(style.Background(style.Palette.SurfacePressed)),
 					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
@@ -389,7 +432,7 @@ func (s *State) PreviewView() {
 					return out
 				}, nil)
 
-				contentCol = ui.Column().Style(style.Width(wFn), style.Padding(4, 0)).Children(func() {
+				contentCol = ui.Column().Style(style.Width(wFn), style.Padding(4, 0, 8, 0)).Children(func() {
 					ui.For(itemsMemo, func(it previewItem) string { return it.ev.Entry.ID }, func(it previewItem) {
 						s.previewEntryRow(c, it.ev, it.idx, it.total, texts, gMemo)
 					})
@@ -428,7 +471,7 @@ func (s *State) PreviewView() {
 			ui.ButtonBase().Group().
 				Style(
 					style.Width(wFn), style.Height(previewFooterH), style.Padding(0, 16), style.Cursor(style.CursorPointer),
-					style.Background(style.Palette.Background),
+					style.Background(style.Transparent),
 					style.Hover(style.Background(colRowHover)),
 					style.Pressed(style.Background(style.Palette.SurfacePressed)),
 					ui.Animate(&ui.Transition{Colors: true, Animation: hoverAnim}),
@@ -443,7 +486,7 @@ func (s *State) PreviewView() {
 					ui.Row().Style(style.Width(func() float32 { return wFn() - 32 }), style.Height(previewFooterH), style.Align(style.Center)).Children(func() {
 						ui.Text(func() string {
 							return texts.Get().previewCountOpen(len(todayEntries.Get()))
-						}).Style(style.FontSize(11), ftrStyle)
+						}).Style(styleTabularNum, style.FontSize(11), ftrStyle)
 						ui.Box().Style(style.Grow(1))
 						ui.Icon(iconChevronR).Style(style.Width(10), style.Height(10), ftrStyle)
 					})
@@ -546,16 +589,17 @@ func (s *State) previewEntryRow(c *ui.Context, ev app.EntryView, idx, total int,
 					_ = texts.Get()
 					return s.clock(ev.Entry)
 				}).Style(
+					styleMonoNum,
 					style.Width(func() float32 { return g.Get().timeSlot }),
 					style.TextAlign(style.End), style.NoWrap(true),
-					style.Font(fontMono), style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
+					style.FontSize(sizeMeta), style.TextColor(style.Palette.TextMuted),
 				)
 			})
 			ui.Box().Style(style.Width(func() float32 {
 				curG := g.Get()
 				return curG.bodyX - curG.timePadL - curG.timeSlot
 			}))
-			ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(5)).Children(func() {
+			ui.Column().Style(style.Width(func() float32 { return g.Get().bodyW }), style.Gap(6)).Children(func() {
 				if ev.Entry.Body != "" {
 					src := ev.Entry.Body
 					if utf8.RuneCountInString(src) > longBodyRunes {
@@ -576,13 +620,15 @@ func (s *State) previewEntryRow(c *ui.Context, ev app.EntryView, idx, total int,
 	})
 }
 
-// PanelView 画 340px 边缘悬浮面板：顶部 40px 轻量栏、速记卡与只读时间线。
+// PanelView 画 340px 边缘悬浮面板：支持原生 Vibrancy 通透材质、顶部轻量栏、速记卡、时间线与反馈层。
 func (s *State) PanelView() {
 	c := ui.Current()
 	sig := s.sig()
 	applyWindowTheme(c, sig.theme)
+	applyVibrancyRoot(c)
 	texts := s.textsMemo(c)
 	s.startLiveClock(c)
+	installChromePolish(c, texts)
 
 	gMemo := ui.NewMemo(func() geometry {
 		if s.Clock != nil {
@@ -616,11 +662,14 @@ func (s *State) PanelView() {
 		}
 		return lh
 	}
+	panelBg := func() style.Color {
+		return vibrancyBg(c, style.Palette.Background, colPanelGlassBg)
+	}
 
 	rootStyle := []style.Attr{
 		style.Width(style.Fill),
 		style.Height(style.Fill),
-		style.Background(style.Palette.Background),
+		style.Background(panelBg),
 	}
 	if !s.NativeChrome {
 		rootStyle = append(rootStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(16))
@@ -679,6 +728,7 @@ func (s *State) PanelView() {
 			s.listEl.ScrollTo(0, style.Start)
 		}
 	})
+	s.errorBarLayer(texts, gMemo)
 }
 
 func (s *State) bindPanelKeys() {
@@ -701,15 +751,15 @@ func (s *State) bindPanelKeys() {
 	})
 }
 
-// panelTop 是面板的 40px 极简顶栏：Dayline 字标、钉住、在主窗口打开、收起。
+// panelTop 是面板的 40px 极简顶栏：Dayline 字标、钉住（激活态带 Accent 底囊）、在主窗口打开、收起。
 func (s *State) panelTop(texts *ui.Memo[text], wFn func() float32) {
 	sig := s.sig()
-	ui.Column().Style(style.Width(wFn), style.Background(style.Palette.Background)).Children(func() {
-		ui.Row().Style(style.Width(wFn), style.Height(39), style.Padding(0, 10, 0, 16), style.Align(style.Center), style.Gap(2)).Children(func() {
-			ui.Text("Dayline").Style(style.FontSize(13), style.FontWeight(600), style.TextColor(colEdgeInkMuted))
+	ui.Column().Style(style.Width(wFn)).Children(func() {
+		ui.Row().Style(style.Width(wFn), style.Height(39), style.Padding(0, 10, 0, 16), style.Align(style.Center), style.Gap(3)).Children(func() {
+			ui.Text("Dayline").Style(style.FontSize(13), style.FontWeight(style.Semibold), style.TextColor(colEdgeInkMuted))
 			ui.Box().Style(style.Grow(1))
 
-			iconButtonTint(
+			pinBtn := iconButtonTint(
 				iconPin,
 				func() string { return texts.Get().pinPanel },
 				func() string { return texts.Get().pinPanel },
@@ -720,7 +770,9 @@ func (s *State) panelTop(texts *ui.Memo[text], wFn func() float32) {
 					}
 					return style.Palette.TextMuted
 				},
-			).OnClick(func() {
+			)
+			pinBtn.Style(style.When(sig.pinned.Get, style.Background(colPinActiveBg)))
+			pinBtn.OnClick(func() {
 				if s.OnPin != nil {
 					s.OnPin()
 				}
